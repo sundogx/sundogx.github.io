@@ -1,10 +1,17 @@
 # Round 17: play17 (robot card play: js/bots.js botPlay and endgame, js/leads.js, js/ddplay.js)
 
 ## Resume here
-- 13:35 HKT. Shipped and committed: (1) endgame limits read the penalty double as ddView does. (2) dropped (flat/negative).
-  (3) not started at this commit; next: a leak scan or other botPlay idea, only if it can be measured by 14:30.
+- 21:00 HKT (resumed after usage reset; deadline 22:15). Committed: (1) shipped, (2) dropped (see below).
+- Doing (3): botPlay declarer rule 'drawTrumpLow' (js/bots.js ~469) leads the lowest trump even when a higher trump of
+  ours is the top of a sequence (KJT874: low loses to the 9, the J forces). Experiment EXP 'dtSolid': lead the lowest
+  non-lowest trump x with solid(x). Exploratory r17dt 3,000 boards: decl +0.014 +- 0.009 IMPs/board (28 changed).
+  Confirmation (pre-registered, ship if > 2 SE): `BASE=js/bots.js NEWEXP=end,dtSolid OLDEXP=end node tests/heurstim.js
+  20000 cmp r17dt2 13` (~11 min). If it wins: make it default (BOT_OFF 'dtSolid'), build, test, commit.
 - Harness: tests/heurstim.js XONLY=1 (only doubled boards). Bases used: copies of js/bots.js in js/_basebots.js (main) and
   js/_base2.js (with (1)); scratch, never commit them. Recreate with `git show main:bridge/js/bots.js > js/_basebots.js`.
+- Leak scan (server mode, `NEWEXP=end node tests/heurstim.js 1500 leak r17lk 13`): tricks lost per board decl 1.07,
+  def 1.00; biggest: decl suit leads 0.41 (dlFit 0.13, drawTrump 0.09), def switches (defSwitch) 0.27 suit / 0.16 NT,
+  opening leads 0.13 NT / 0.12 suit.
 
 ## 1. Endgame (botEndgame, endLimits0) reads a penalty double like the DD sampler (shipped)
 - js/ddplay.js ddEndXpen(auction, seat, vul, k): applies DD_XPEN / DD_XPENH (ddXpenLimit, ddXpenHcp via ddFinalPenX) to
