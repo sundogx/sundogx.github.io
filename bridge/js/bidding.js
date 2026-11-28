@@ -195,7 +195,7 @@ function fourNTMeaning(ctx) {
   let tr = ctx.agree;
   const pl = [...ctx.pards].reverse().find(x => bidValue(x.call) >= 0);
   if (!tr && pl && pl.call[1] === 'N' && !(pl.m && pl.m.art)) return MM(0, 37, { a: 'Quantitative: invites 6NT', t: 'quant' });
-  if (!tr && BID_K('gq4') && gfNoFit(ctx)) return MM(0, 37, { a: 'Quantitative: invites 6NT', t: 'quant' }); // round 17: a jump to 4NT in a game-forcing auction with no fit
+  if (!tr && BID_K('gq4') && gfNoFit(ctx)) return MM(0, 37, { a: 'Quantitative: invites 6NT', t: 'quant' }); // round 17, opt-in (--k=gq4:1, flat +50/80k): a jump to 4NT in a game-forcing auction with no fit
   if (!tr) { const nat = [...ourBids].reverse().find(x => x.call[1] !== 'N' && !(x.m && x.m.art)); tr = nat ? nat.call[1] : null; }
   if (!tr) return MM(0, 37, { a: 'Quantitative: invites 6NT', t: 'quant' });
   return MM(0, 37, { a: `Roman Key Card Blackwood (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king)`, t: 'rkcb', trump: tr, art: true, f: 1 });
@@ -2011,7 +2011,7 @@ function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty 
   if (dblMeaning(ctx).tag !== 'xpen') return false;
   const lv = +lb.call[0], st = lb.call[1];
   if (lv < (BID_K('pxl') ?? 2)) return false;
-  if (!BID_OFF('xfln') && st === 'N' && h.H < (BID_K('xfln') ?? 6)) return false; // round 17 test: no penalty double of notrump with 0-5 HCP
+  if (!BID_OFF('xfln') && st === 'N' && h.H < (BID_K('xfln') ?? 6)) return false; // round 17: no penalty double of notrump with 0-5 HCP (card play +0.0011 ± 0.0004 a board over 1.1M trials; double dummy -0.002: perfect defence rewards these doubles)
   const [pPts] = pointShares(ctx, h);
   let D = defTricks(ctx, h, pPts);
   if (!BID_OFF('dtfit')) D = defFit(ctx, h, D);
