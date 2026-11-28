@@ -21,3 +21,7 @@
    Same rules: both sheets parsed by Chrome (CSSStyleSheet.replaceSync): 550 rules each, identical cssText except spaces
    after commas inside values that use var() (Chrome keeps those as written; insignificant). Custom properties JS reads
    (--cw, --ch, --tk, --handW) keep their exact text.
+3. Your mistakes' play solver worker (js/drills.js drWorker) imported raw js/engine.js and js/ddplay.js, which perf10 took
+   out of sw.js CORE. Repro (scratchpad perf11/offdr.js): first visit, go offline, reload, start drWorker and solve a
+   position: main -> "worker failed"; branch (imports min/engine.js, min/ddplay.js, as the other blob workers) -> solved.
+   Also no extra raw download online on first use. The bidding worker also loads offline (same script).
