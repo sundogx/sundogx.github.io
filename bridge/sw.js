@@ -114,3 +114,4 @@ self.addEventListener('fetch', e => {
   })().catch(() => Response.error()));
 });
 CORE.push('js/min/drills.js'); // feature: drills (its own line, so CORE above merges cleanly)
+CORE.push('js/drbid-worker.js'); // feature: perf11 (the Your mistakes bidding check's worker)
