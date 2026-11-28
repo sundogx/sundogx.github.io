@@ -12,5 +12,7 @@
 - gq4 v3 (also needs 3+ natural suit calls on our side, so 1D 2C 4N stays key card) vs basebid17, --off=xfln:
   h16a-l +73, rv16a-e -34, f17a-c +11: +50 / 80,000 boards (about ±72): NOT a measured win. Losses: responder with a
   fit for partner's new minor used to jump to 4NT as key card (1S 2H 3D 4N). Now opt-in only (--k=gq4:1), default off.
-- Running: xfln double-dummy on h16a-l, rv16a-e, f17a-c (r17/xflndd.log); xfln card play seeds 173/174 (r17/xfln2.log).
-- Next: decide xfln (ship only if card play AND bidhuman are >= 0), build, npm test, sim, commit, final handoff.
+- 20:55 resumed after usage reset (new deadline 22:15). xfln double-dummy vs basebid17 (gq4 off): h16a-l -184, rv16a-e -42,
+  f17a-c +57: -169 / 80,000. Card play (bidsim, sum over changed boards ± SE): seeds 171-175: +96±127, +78±125, +138±122,
+  -7±126, +207±128. bidhuman f17a-c +54, +26, +3. Running card-play seeds 176-181 (r17/xfln2.log).
+- Next: decide xfln (ship only if card play clearly > 0 and bidhuman >= 0; else make it opt-in), build, test, commit.
