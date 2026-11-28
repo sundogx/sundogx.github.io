@@ -114,3 +114,4 @@ self.addEventListener('fetch', e => {
   })().catch(() => Response.error()));
 });
 CORE.push('js/min/drills.js'); // feature: drills (its own line, so CORE above merges cleanly)
+CORE.push('js/min/counting.js'); // feature: counting (its own line, so CORE above merges cleanly)

@@ -25,6 +25,7 @@ Play bridge with friends or robots in the browser. Up to four people play from t
 | `ben/` | BEN robots (GPL-3.0, a separate program): the worker `ben-worker.js` and its models. The messages are in `ben/INTERFACE.md`. |
 | `js/minibridge.js`, `js/rubber.js` | MiniBridge and the New practice options; rubber and Chicago scoring and the score sheet (see below). |
 | `js/dealgen.js` | Deal setup: practice deals with constraints for all four hands, saved setups, PBN download (see below). |
+| `js/counting.js` | Counting practice: watch the robots play a few tricks of your contract, then count the defenders' cards (see below). |
 | `js/app.js` | Everything on screen: drawing the table, bidding box, options, keyboard, lobby. |
 | `js/dds-worker.js`, `js/wasm/` | The WebAssembly solver (see below); it also picks the practice robots' cards. |
 | `src/worker.js` | The Cloudflare Worker: one Durable Object per table, plus the lobby. |
@@ -224,6 +225,15 @@ Speed: a 13-card lead solve is slow (median ~75 ms on one desktop core, with a t
 - **Play these deals** sets Options > Deals in practice to "My deal setup" and opens practice. A practice board nobody has called on yet is dealt again (keeping its number); otherwise the setup starts with the next board. **Download PBN** writes 4-32 boards (in at most 1.5 s in all; off when no deal fits) (numbered from 1 with their usual dealer and vulnerability) to play in other programs or print.
 - Dealing is rejection sampling on card numbers (no strings until a deal fits), about 300-450 deals a millisecond on a desktop, so a setup that fits 1 deal in 10,000 still deals in a practice board's 0.1 s budget (the other deal types have 80 ms); when nothing fits in time the board is random and a toast says so. Practice only (online tables deal on the server).
 - Tests: `node tests/dealgentest.js [n]` (in `npm test`: parsing, every check, n random setups whose deals are checked independently, the presets, rotation, PBN read back by `js/share.js`) and `NODE_PATH=<dir with playwright-core> node tests/dealgen.pw.mjs [--shots=dir]` (phone and desktop).
+
+## Counting practice (count the hand as declarer)
+`js/counting.js`, from the home page ("Counting practice") or the table's More menu. Counting the defenders' cards is the skill the other aids don't drill (Bridge Master-style problems and counting lessons do; BBO, Funbridge, NeuralPlay and Shark have no quick drill for it).
+- **The deal.** The robots bid a random deal (`botCall`) until your side declares, turned 180 degrees when North declares so you are South; a menu picks any contract, suit contracts or notrump. The robots then play the first 3-5, 5-8 (default) or 8-11 tricks for all four hands with the heuristic card play (`botPlay`, no endgame search).
+- **Watch.** You see dummy and your hand (as they are after the tricks shown), the auction (every call can be tapped for its meaning), and one trick at a time in a small compass (the leader's seat letter in bold), with who won it. Next trick (or N / →). By default the earlier tricks are gone, as at the table; "Earlier tricks" lists them (easier).
+- **Questions** (two or three): how many trumps the defenders still hold; how many cards of a suit a defender started with (asked only after the other defender showed out, so the count is known); how many cards of a suit are still out; how many high-card points a defender has shown. Answer on the number pad (0-9 at least, so the pad gives nothing away) or type the number (two digits quickly for 10 and up). Each answer says right or gives the answer with the count ("13 ♠ − 4 in your hand − 3 in dummy − 4 the defenders have played = 2"). Then the tricks, the deal, and Next deal (or N).
+- **Kept in this browser:** `bridge-ct` (questions right, deals all right, streak), `bridge-ct-len`, `bridge-ct-kind`, `bridge-ct-open`.
+- **Speed.** Dealing runs in a worker made from the same file (`js/min/counting.js` loads `engine.js`, `bidding.js`, `leads.js`, `bots.js`), since a robots' auction or a few tricks of heuristic play usually takes under 1 ms but has a tail past 100 ms; without workers it falls back to 30 ms slices on the page. The worker closes after 30 s idle and when the screen closes. A problem takes about 12 ms on average in Node.
+- **Tests.** `node tests/countingtest.js [n]` (n problems: South declares, trick counts, every card legal and every trick winner, each answer recomputed from the hands, show-outs real) and `NODE_PATH=<dir with playwright-core> node tests/counting.pw.mjs [--shots=dir]` (390 and 1280 px: worker, keys, focus, answers by tap and typing, score, no long task over 50 ms, More menu and Leave back to the table, Escape).
 
 ## MiniBridge, rubber and Chicago (practice)
 
