@@ -46,7 +46,7 @@ async function probe(page) {
     const b = new Worker(URL.createObjectURL(new Blob([bsrc], { type: 'text/javascript' })));
     const br = await new Promise(res => { b.onmessage = e => res(e.data); setTimeout(() => res({}), 8000); });
     b.terminate();
-    const css = (await fetch('style.css')).headers.get('x-ver');
+    const css = (await fetch('style.min.css')).headers.get('x-ver');
     return { html: document.querySelector('meta[name=ver]').content, page: one(self.__V), worker: one(wr.__probe) + '/' + wr.wasm, blob: one(br.v) + '/' + br.wasm, css, caches: (await caches.keys()).filter(k => k.startsWith('bridge-v')).sort().join(',') };
   }, new URL('.', page.url()).href);
 }
