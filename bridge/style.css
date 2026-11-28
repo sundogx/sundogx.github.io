@@ -709,6 +709,31 @@ table.daily-lb tr.you td { font-weight: 600; }
    pushed the menu and Leave to a new row and the hand below 24-36 px down (layout shift 0.024 at 390 px). Narrow screens
    give it its own line under them, kept while empty. */
 @media (max-width: 760px) { #leadTrainer #ltScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
+/* feature: counting */
+#counting { max-width: 980px; margin: 0 auto; padding: 12px; }
+#counting .topbar select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
+#counting .ct-open { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+#counting .red { color: #d32f2f; }
+.ct-table { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 8px 0; }
+.ct-hand .lbl { font-size: 12px; color: var(--ink-soft); margin-bottom: 2px; }
+.ct-hand .rows { border: 1px solid var(--line); }
+.ct-trick { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 40px); gap: 4px; justify-content: center; align-items: center; }
+.ct-c { border: 1px solid var(--line); border-radius: 6px; background: #fff; height: 40px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 18px; position: relative; }
+.ct-c .ct-seat { position: absolute; top: 1px; left: 4px; font-size: 10px; color: var(--ink-soft); }
+.ct-c.ct-lead .ct-seat { color: var(--ink); font-weight: 700; }
+.ct-n { grid-area: 1 / 2; } .ct-w { grid-area: 2 / 1; } .ct-e { grid-area: 2 / 3; } .ct-s { grid-area: 3 / 2; }
+.ct-mid { grid-area: 2 / 2; text-align: center; font-size: 12px; color: var(--ink-soft); }
+.ct-go { align-items: center; gap: 10px; justify-content: center; }
+.ct-rows td, .ct-rows th { padding: 2px 6px; font-size: 13px; }
+.ct-rows td.ct-w { font-weight: 700; grid-area: auto; }
+.ct-pad { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.ct-pad .btn { min-width: 44px; min-height: 40px; }
+.ct-ans { padding-left: 20px; margin: 4px 0 8px; }
+.ct-ans li { margin: 4px 0; }
+.ct-ans li.ct-ok b { color: #1b7f3b; }
+.ct-ans li.ct-no b { color: #b3261e; }
+@media (max-width: 640px) { #counting .topbar { flex-wrap: wrap; } }
+@media (max-width: 760px) { #counting #ctScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: playfrom */
 ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-height: 0; font: inherit; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* feature: minibridge — declarer's contract panel, and the new-practice dialog */

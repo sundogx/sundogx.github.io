@@ -1,0 +1,118 @@
+// Counting practice (js/counting.js) in real Chrome, phone (390 px) and desktop (1280 px).
+//   NODE_PATH=<dir with node_modules/playwright-core> node tests/counting.pw.mjs [--shots=<dir>] [--headed]
+// Opens the screen from the home page (dealt in the worker), steps through the tricks by click and by key, the
+// "Earlier tricks" box, answers by tapping (right and wrong) and by typing digits, checks the explanations, score
+// and focus, Next deal, the More menu at a practice table (Leave goes back to the table), Escape to home, no
+// sideways scrolling, no main-thread long task over 50 ms while on the screen, and no page errors.
+import { createRequire } from 'node:module';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
+const { chromium } = require('playwright-core');
+const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split(/[?#]/)[0]);
+  if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("window.BRIDGE_API = '';"); }
+  if (p.endsWith('/')) p += 'index.html';
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://localhost:${server.address().port}/`;
+const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
+let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
+const shots = A.shots ? path.resolve(A.shots) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
+
+for (const vp of ['phone', 'desktop']) {
+  const phone = vp === 'phone', W = phone ? 390 : 1280;
+  console.log(`-- ${W} px`);
+  const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e.stack || e).split('\n').slice(0, 2).join(' ')));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push('console: ' + m.text()); });
+  const tap = sel => phone ? page.tap(sel, { timeout: 5000 }) : page.click(sel, { timeout: 5000 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const phase = () => page.evaluate(() => CT.phase);
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.evaluate(() => { localStorage.removeItem('bridge-ct'); localStorage.removeItem('bridge-ct-open'); });
+  await sleep(1500); // page start-up (solver compile...) is not this screen's
+  await page.evaluate(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: false }); });
+
+  await tap('#countingBtn');
+  await page.waitForFunction(() => CT.phase === 'watch', null, { timeout: 15000 });
+  check(await page.evaluate(() => !!CT.w), 'dealt in the worker');
+  check(await page.evaluate(() => !document.getElementById('counting').classList.contains('hidden') && document.getElementById('home').classList.contains('hidden')), 'screen shown, home hidden');
+  const n = await page.evaluate(() => CT.d.tricks.length);
+  check(n >= 5 && n <= 8, `5-8 tricks by default (${n})`);
+  check(await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-ctstep]')), 'focus on Next trick');
+  check(await page.evaluate(() => document.querySelectorAll('#ctTable .ct-trick .ct-c b').length === 4), 'trick 1: four cards on the table');
+  check(await page.evaluate(() => document.querySelectorAll('#ctAuction .agrid').length > 0 || document.getElementById('ctAuction').textContent.length > 0), 'auction shown');
+  // South's hand loses the card played to trick 1
+  const before = await page.evaluate(() => CT.d.hands.S.length - document.querySelectorAll('#ctTable .ct-hand:last-child .rk').length);
+  check(before === 1, 'your hand without the card on the table');
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-watch.png`), fullPage: true });
+  await tap('[data-ctstep]');
+  check(await page.evaluate(() => CT.shown) === 2, 'Next trick (tap)');
+  await page.keyboard.press('ArrowRight');
+  check(await page.evaluate(() => CT.shown) === 3, 'Next trick (ArrowRight)');
+  check(await page.evaluate(() => !document.querySelector('#ctTable .ct-rows')), 'earlier tricks hidden by default');
+  await tap('#ctOpen');
+  check(await page.evaluate(() => document.querySelectorAll('#ctTable .ct-rows tr').length === 3), 'Earlier tricks: two rows shown');
+  await tap('#ctOpen');
+  for (let i = 3; i < n; i++) await page.keyboard.press('n');
+  check(await page.evaluate(() => !!document.querySelector('[data-ctask]')), 'last trick: Questions button');
+  check(overflow ? (await overflow()) <= 0 : true, 'no sideways scrolling (watch)');
+  await page.keyboard.press('ArrowRight');
+  check(await phase() === 'ask', 'Questions');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.matches('.ct-pad button')), 'focus on the answer pad');
+  const qs = await page.evaluate(() => CT.qs.map(q => ({ ans: q.ans, max: q.max, text: q.text })));
+  console.log('     questions:', qs.map(q => q.text.replace(/<[^>]+>/g, '') + ' = ' + q.ans).join(' | '));
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-ask.png`), fullPage: true });
+  await tap(`[data-ctans="${qs[0].ans}"]`); // right
+  check(await page.evaluate(() => document.querySelector('.ct-ans li.ct-ok') && /right/.test(document.querySelector('.ct-ans li').textContent)), 'right answer marked and explained');
+  const wrong = qs[1].ans === 0 ? 1 : 0;
+  await page.keyboard.press(String(wrong)); await sleep(Math.max(qs[1].max, 9) >= 10 && wrong === 1 ? 1100 : 100); // typed
+  check(await page.evaluate(() => CT.qs[1].got) === wrong, 'answer by typing a digit');
+  check(await page.evaluate(() => document.querySelectorAll('.ct-ans li.ct-no').length === 1 && /the answer is/.test(document.querySelector('.ct-ans li.ct-no').textContent)), 'wrong answer shows the right one and the count');
+  if (qs[2]) { await tap(`[data-ctans="${qs[2].ans}"]`); }
+  check(await phase() === 'done', 'all answered');
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('bridge-ct')));
+  check(st && st.n === qs.length && st.good === qs.length - 1 && st.deals === 1 && st.perfect === 0, 'score kept: ' + JSON.stringify(st));
+  check(/Right \d+ of \d+/.test(await page.textContent('#ctScore')), 'score line');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-ctnext]')), 'focus on Next deal');
+  await page.evaluate(() => document.querySelectorAll('#counting details').forEach(d => { d.open = true; }));
+  check(await page.evaluate(() => document.querySelectorAll('#counting .ct-rows tr').length === CT.d.tricks.length + 1 && document.querySelectorAll('#counting .diagram .rows').length === 4), 'the tricks and the deal');
+  check((await overflow()) <= 0, 'no sideways scrolling (answers)');
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-done.png`), fullPage: true });
+  await page.keyboard.press('n');
+  await page.waitForFunction(() => CT.phase === 'watch', null, { timeout: 15000 });
+  check(true, 'Next deal (N)');
+  // a call in the auction explains itself
+  const call = await page.$('#ctAuction [data-alert]');
+  if (call) { await call.click(); check(await page.evaluate(() => !!document.getElementById('explainPop')), 'tap a call: its meaning'); await page.keyboard.press('Escape'); check(await page.evaluate(() => !document.getElementById('explainPop') && CT.on), 'Escape closes the meaning first'); }
+  await page.selectOption('#ctLen', 'long');
+  await page.waitForFunction(() => CT.phase === 'watch', null, { timeout: 15000 });
+  check(await page.evaluate(() => CT.d.tricks.length >= 8), 'menu: 8-11 tricks deals again');
+  const longs = await page.evaluate(() => window.__long.slice());
+  check(!longs.some(x => x > 50), `no long task over 50 ms on the screen (${JSON.stringify(longs)})`);
+  await page.keyboard.press('Escape');
+  check(await page.evaluate(() => !document.getElementById('home').classList.contains('hidden') && document.getElementById('counting').classList.contains('hidden') && !CT.w), 'Escape: home, worker closed');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'countingBtn'), 'focus back on Counting practice');
+  // from a practice table's More menu; Leave goes back to the table
+  await tap('#practiceBtn');
+  await page.waitForFunction(() => typeof T !== 'undefined' && T && !document.getElementById('tableView').classList.contains('hidden'), null, { timeout: 10000 });
+  if (phone) await page.evaluate(() => document.querySelector('#moreBox [data-counting]').click()); // the phone's More sits in the side menu
+  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-tablebar.png`) }); await tap('#moreBox [data-counting]'); } // desktop: the More items sit in the top bar
+  await page.waitForFunction(() => CT.phase === 'watch', null, { timeout: 15000 });
+  check(await page.evaluate(() => document.getElementById('tableView').classList.contains('hidden')), 'More > Counting practice opens over the table');
+  await tap('#ctLeave');
+  check(await page.evaluate(() => !document.getElementById('tableView').classList.contains('hidden') && document.getElementById('counting').classList.contains('hidden')), 'Leave: back to the table');
+  check(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await ctx.close();
+}
+await browser.close(); server.close();
+console.log(fails ? `${fails} FAILED` : 'all ok');
+process.exitCode = fails ? 1 : 0;
