@@ -11,6 +11,7 @@
 //         rule in botPlay that chose the card, from botWhyLast() in js/bots.js).
 // OLDEXP=a,b: experiments on for the old heuristic (BASE=js/bots.js NEWEXP=a,b OLDEXP=a measures b on top of a).
 // NEWOFF=a,b sets globalThis.BOT_OFF (the features switched off) for the new heuristic only, e.g. NEWOFF=fin,hold.
+// XONLY=1: only boards whose contract was doubled (the rest are bid but not played or counted).
 // LOCAL=1: the tables are the page's (t.local: js/bots.js uses its page budgets).
 // OVER=k: every contract is doubled and its level set so declarer needs k tricks more than double dummy (an overbid
 // doubled; the auction stays the robots' own).
@@ -93,6 +94,7 @@ if (isMainThread) {
     while (!auctionOver(auction)) { const s = auctionTurn(dealer, auction); const r = NEWB.botCall(hands[s], s, dealer, auction, vul); auction.push(r.alert ? { call: r.call, by: s, alert: r.alert } : { call: r.call, by: s }); }
     let ct = finalContract(auction);
     if (!ct) return parentPort.postMessage({ g, played: false });
+    if (process.env.XONLY && !ct.doubled) return parentPort.postMessage({ g, played: false }); // XONLY=1: only boards whose auction ended doubled
     if (process.env.OVER) { // an overbid, doubled: the level is set OVER tricks above the double-dummy result
       const dd0 = await ddDecl(hands, ct), lv = Math.min(7, Math.max(1, dd0 - 6 + +process.env.OVER));
       ct = { ...ct, level: lv, doubled: 1 };
