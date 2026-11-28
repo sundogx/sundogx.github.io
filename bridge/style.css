@@ -718,14 +718,14 @@ table.daily-lb tr.you td { font-weight: 600; }
 .ct-hand .lbl { font-size: 12px; color: var(--ink-soft); margin-bottom: 2px; }
 .ct-hand .rows { border: 1px solid var(--line); }
 .ct-trick { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 40px); gap: 4px; justify-content: center; align-items: center; }
-.ct-c { border: 1px solid var(--line); border-radius: 6px; background: #fff; height: 40px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 18px; position: relative; }
-.ct-c .ct-seat { position: absolute; top: 1px; left: 4px; font-size: 10px; color: var(--ink-soft); }
-.ct-c.ct-lead .ct-seat { color: var(--ink); font-weight: 700; }
+.ct-c { border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #000; height: 40px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 18px; position: relative; }
+.ct-c .ct-seat { position: absolute; top: 1px; left: 4px; font-size: 10px; color: #555; }
+.ct-c.ct-lead .ct-seat { color: #000; font-weight: 700; }
 .ct-n { grid-area: 1 / 2; } .ct-w { grid-area: 2 / 1; } .ct-e { grid-area: 2 / 3; } .ct-s { grid-area: 3 / 2; }
 .ct-mid { grid-area: 2 / 2; text-align: center; font-size: 12px; color: var(--ink-soft); }
 .ct-go { align-items: center; gap: 10px; justify-content: center; }
 .ct-rows td, .ct-rows th { padding: 2px 6px; font-size: 13px; }
-.ct-rows td.ct-w { font-weight: 700; grid-area: auto; }
+.ct-rows td.ct-won { font-weight: 700; }
 .ct-pad { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .ct-pad .btn { min-width: 44px; min-height: 40px; }
 .ct-ans { padding-left: 20px; margin: 4px 0 8px; }

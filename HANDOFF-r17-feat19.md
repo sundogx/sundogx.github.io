@@ -1,9 +1,17 @@
 # Round 17, feat19: Counting practice (count the hand as declarer)
 
 ## Resume here
-- State: feature done, tested and committed on `r17-feat19`. Nothing half done.
-- Next steps if continuing: 1) at merge bump CACHE in sw.js (not bumped here); 2) add `['countingtest.js']` to `TESTS` in `tests/all.js` (left out so the file stays unowned); 3) optional ideas under "Not done".
-- Key numbers: a problem ~12 ms average in Node (up to 40 tries); a single try (deal + auction + play) has a tail past 100 ms, so dealing runs in a worker; Playwright saw no long task over 50 ms on the screen at 390 or 1280 px.
+- State: review fixes (coordinator, "merge with fixes") done, tested, committed. Nothing half done.
+- Next steps if continuing: 1) at merge bump CACHE in sw.js (not bumped here); 2) add `['countingtest.js']` to `TESTS` in `tests/all.js`; 3) optional ideas under "Not done".
+- Key numbers: a problem ~6-12 ms average in Node; a single try has a tail past 100 ms, so dealing runs in a worker; Playwright: no long task over 50 ms on the screen at 390 or 1280 px (4 runs in a row all ok).
+
+## Review fixes (2026-11-28 evening)
+1. Dark mode: `.ct-c` (the trick's white cards) now `color: #000`, seat letters #555/#000 (were the dark theme's light ink on white). Playwright: dark colour scheme, card text computed `rgb(0, 0, 0)`; screenshot `*-counting-dark.png`.
+2. Phones: `ctFocus` calls `scrollIntoView({ block: 'nearest' })` in the ask and done phases, so the pad and Next deal are visible. Playwright: both inside the viewport at 390 px.
+3. Typed answers are no longer clamped to the pad's top (15 with a 0-13 pad was taken as 13, a possibly "right" answer). Playwright types top+1 when the pad goes past 9 and checks it is kept.
+4. Stray Enter: the ask phase focuses the pad group (`tabindex="-1"`), not its 0 button, and repeated keydowns (held keys) are ignored on the screen. Playwright: Enter on the pad records nothing.
+5. "1 point" singular in the HCP explanation; the trick-row winner class renamed `ct-w` -> `ct-won` (it shared a name with the compass's West cell).
+- Test-only: the dark-mode check runs after the long-task check (switching the colour scheme restyles the whole page, an 56-86 ms task caused by the test itself).
 
 ## What and why
 Research (BBO, Funbridge, NeuralPlay, Shark, IntoBridge, Bridge Baron, Jack; app-store pages and reviews): the app already has nearly every practice mode those apps list (play/bid-only practice, lead trainer, bidding quizzes, deal generator, own-mistake drills, hints, DD review, rubber/Chicago, MiniBridge, system card, played cards). What none of the big apps has as a quick drill is **counting**: Bridge Master-style problems and counting lessons (rfrick.info "Counting", Bridge Trainer's Declarer Room) teach it, and it is the skill most club players name as their weakness. It fits the app's existing screen style (lead practice / Your mistakes) and needs no server.

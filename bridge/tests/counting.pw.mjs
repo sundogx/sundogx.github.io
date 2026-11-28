@@ -67,15 +67,21 @@ for (const vp of ['phone', 'desktop']) {
   check(overflow ? (await overflow()) <= 0 : true, 'no sideways scrolling (watch)');
   await page.keyboard.press('ArrowRight');
   check(await phase() === 'ask', 'Questions');
-  check(await page.evaluate(() => document.activeElement && document.activeElement.matches('.ct-pad button')), 'focus on the answer pad');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.matches('.ct-pad')), 'focus on the answer pad group');
+  const inView = sel => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= -1 && r.bottom <= window.innerHeight + 1; /* subpixel */ }, sel);
+  check(await inView('.ct-pad'), 'answer pad scrolled into view');
+  await page.keyboard.press('Enter'); await sleep(100);
+  check(await page.evaluate(() => CT.qi === 0 && CT.qs[0].got == null), 'a stray Enter answers nothing');
   const qs = await page.evaluate(() => CT.qs.map(q => ({ ans: q.ans, max: q.max, text: q.text })));
   console.log('     questions:', qs.map(q => q.text.replace(/<[^>]+>/g, '') + ' = ' + q.ans).join(' | '));
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-ask.png`), fullPage: true });
   await tap(`[data-ctans="${qs[0].ans}"]`); // right
   check(await page.evaluate(() => document.querySelector('.ct-ans li.ct-ok') && /right/.test(document.querySelector('.ct-ans li').textContent)), 'right answer marked and explained');
-  const wrong = qs[1].ans === 0 ? 1 : 0;
-  await page.keyboard.press(String(wrong)); await sleep(Math.max(qs[1].max, 9) >= 10 && wrong === 1 ? 1100 : 100); // typed
-  check(await page.evaluate(() => CT.qs[1].got) === wrong, 'answer by typing a digit');
+  // a pad going past 9: type one above its top (two digits), kept as typed, not clamped; a 0-9 pad: a wrong digit
+  const top = Math.max(qs[1].max, qs[1].ans, 9), wrong = top >= 10 ? top + 1 : (qs[1].ans === 0 ? 1 : 0);
+  for (const ch of String(wrong)) await page.keyboard.press(ch);
+  await sleep(1100);
+  check(await page.evaluate(() => CT.qs[1].got) === wrong, `typed answer kept as typed (${wrong}, pad 0-${top})`);
   check(await page.evaluate(() => document.querySelectorAll('.ct-ans li.ct-no').length === 1 && /the answer is/.test(document.querySelector('.ct-ans li.ct-no').textContent)), 'wrong answer shows the right one and the count');
   if (qs[2]) { await tap(`[data-ctans="${qs[2].ans}"]`); }
   check(await phase() === 'done', 'all answered');
@@ -83,6 +89,7 @@ for (const vp of ['phone', 'desktop']) {
   check(st && st.n === qs.length && st.good === qs.length - 1 && st.deals === 1 && st.perfect === 0, 'score kept: ' + JSON.stringify(st));
   check(/Right \d+ of \d+/.test(await page.textContent('#ctScore')), 'score line');
   check(await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-ctnext]')), 'focus on Next deal');
+  await sleep(50); check(await inView('[data-ctnext]'), 'Next deal scrolled into view ' + await page.evaluate(() => { const r = document.querySelector('[data-ctnext]').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight, scrollY, document.documentElement.scrollHeight].join(' '); }));
   await page.evaluate(() => document.querySelectorAll('#counting details').forEach(d => { d.open = true; }));
   check(await page.evaluate(() => document.querySelectorAll('#counting .ct-rows tr').length === CT.d.tricks.length + 1 && document.querySelectorAll('#counting .diagram .rows').length === 4), 'the tricks and the deal');
   check((await overflow()) <= 0, 'no sideways scrolling (answers)');
@@ -98,6 +105,11 @@ for (const vp of ['phone', 'desktop']) {
   check(await page.evaluate(() => CT.d.tricks.length >= 8), 'menu: 8-11 tricks deals again');
   const longs = await page.evaluate(() => window.__long.slice());
   check(!longs.some(x => x > 50), `no long task over 50 ms on the screen (${JSON.stringify(longs)})`);
+  // dark mode (after the long-task check: switching the colour scheme restyles the whole page): the trick's cards stay black on white
+  await page.emulateMedia({ colorScheme: 'dark' });
+  check(await page.evaluate(() => { const b = document.querySelector('#ctTable .ct-c b'); return !!b && getComputedStyle(b).color === 'rgb(0, 0, 0)'; }), 'dark mode: trick cards readable (black on white)');
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-dark.png`) });
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('Escape');
   check(await page.evaluate(() => !document.getElementById('home').classList.contains('hidden') && document.getElementById('counting').classList.contains('hidden') && !CT.w), 'Escape: home, worker closed');
   check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'countingBtn'), 'focus back on Counting practice');

@@ -97,7 +97,7 @@ function ctQuestions(d, tricks, rand = Math.random) {
     if (!hc.length) continue;
     const a = ctPts(hc);
     extra.push({ id: 'hcp', seat: def, text: `How many high-card points has ${SEAT_NAME[def]} shown in the play?`, ans: a, max: Math.min(37, 40 - ctPts(H.S) - ctPts(H.N)),
-      why: `${SEAT_NAME[def]} has played ${hc.map(c => sy(c[0]) + ctRank(c[1])).join(' ')}: <b>${a}</b> points.` });
+      why: `${SEAT_NAME[def]} has played ${hc.map(c => sy(c[0]) + ctRank(c[1])).join(' ')}: <b>${a}</b> point${a === 1 ? '' : 's'}.` });
   }
   while (qs.length < 3 && extra.length) qs.push(extra.splice(Math.floor(rand() * extra.length), 1)[0]);
   return qs;
@@ -226,7 +226,7 @@ function ctTrickHTML(t, n) {
 }
 function ctRowHTML(t, n) {
   const order = [0, 1, 2, 3].map(i => t.cards[i]);
-  return `<tr><td>${n}</td>${order.map(x => `<td class="${x.seat === t.win ? 'ct-w' : ''}">${x.seat} ${ctSuit(x.card[0])}${ctRank(x.card[1])}</td>`).join('')}</tr>`;
+  return `<tr><td>${n}</td>${order.map(x => `<td class="${x.seat === t.win ? 'ct-won' : ''}">${x.seat} ${ctSuit(x.card[0])}${ctRank(x.card[1])}</td>`).join('')}</tr>`;
 }
 function ctRemaining(seat, upto) {
   const used = new Set(); CT.d.tricks.slice(0, upto).forEach(t => t.cards.forEach(x => used.add(x.card)));
@@ -267,7 +267,7 @@ function ctAskHTML() {
   let cur = '';
   if (CT.phase === 'ask') {
     const q = CT.qs[CT.qi], max = Math.max(q.max, q.ans, 9);
-    cur = `<div class="ct-q"><p><b>Question ${CT.qi + 1} of ${CT.qs.length}.</b> ${q.text}</p><div class="ct-pad" role="group" aria-label="Your answer">${Array.from({ length: Math.min(max, 37) + 1 }, (_, v) => `<button class="btn" data-ctans="${v}">${v}</button>`).join('')}</div>
+    cur = `<div class="ct-q"><p><b>Question ${CT.qi + 1} of ${CT.qs.length}.</b> ${q.text}</p><div class="ct-pad" role="group" tabindex="-1" aria-label="Your answer">${Array.from({ length: Math.min(max, 37) + 1 }, (_, v) => `<button class="btn" data-ctans="${v}">${v}</button>`).join('')}</div>
       <p class="note">Keys: type the number (two digits quickly for 10 and up).</p></div>`;
   } else {
     const right = CT.qs.filter(q => q.got === q.ans).length;
@@ -284,8 +284,11 @@ function ctDiagramHTML() {
 }
 function ctFocus() {
   const r = ctEl('counting'); if (!r) return;
-  const b = r.querySelector(CT.phase === 'done' ? '[data-ctnext]' : CT.phase === 'ask' ? '.ct-pad button' : '[data-ctstep], [data-ctask]');
-  if (b) b.focus({ preventScroll: true });
+  // ask: the pad group itself (tabindex -1), not its 0 button, so a stray Enter can't answer 0
+  const b = r.querySelector(CT.phase === 'done' ? '[data-ctnext]' : CT.phase === 'ask' ? '.ct-pad' : '[data-ctstep], [data-ctask]');
+  if (!b) return;
+  b.focus({ preventScroll: true });
+  if (CT.phase !== 'watch' && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); // phones: the pad / Next deal below the hands
 }
 function ctAnswer(v) {
   if (CT.phase !== 'ask') return;
@@ -320,6 +323,7 @@ if (typeof document !== 'undefined') {
     e.stopPropagation();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') { if (ctEl('explainPop')) hideExplain(); else ctLeave(); return; }
+    if (e.repeat) { e.preventDefault(); return; } // a held Enter or digit must not answer or deal again
     if (/select|textarea/i.test(e.target.tagName || '') || (/input/i.test(e.target.tagName || '') && e.target.type !== 'checkbox')) return;
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#counting .agrid [data-alert]')) { e.preventDefault(); if (ctEl('explainPop')) hideExplain(); else showExplain(e.target, e.target.dataset.alert); return; }
     if (CT.phase === 'watch' && (e.key === 'ArrowRight' || e.key === 'n' || e.key === 'N')) {
@@ -331,7 +335,7 @@ if (typeof document !== 'undefined') {
       clearTimeout(ctDig.timer);
       const s = (now - ctDig.t < 900 ? ctDig.s : '') + e.key;
       Object.assign(ctDig, { s, t: now });
-      const go = () => { ctDig.s = ''; ctDig.t = 0; if (CT.phase === 'ask') ctAnswer(Math.min(+s, max)); };
+      const go = () => { ctDig.s = ''; ctDig.t = 0; if (CT.phase === 'ask') ctAnswer(+s); };
       if (s[0] === '0' || +(s + '0') > max || s.length >= 2) go(); // no longer number possible: answer now
       else ctDig.timer = setTimeout(go, 900);
     }
