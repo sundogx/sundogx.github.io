@@ -64,6 +64,11 @@ for (const vp of ['phone', 'desktop']) {
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push('console: ' + m.text()); });
   const tap = sel => phone ? page.tap(sel, { timeout: 5000 }) : page.click(sel, { timeout: 5000 });
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // count the bidding check's workers and the boards sent to them (js/drbid-worker.js, perf11)
+  await page.addInitScript(() => {
+    const OW = window.Worker; window.__bw = { made: 0, posts: 0 };
+    window.Worker = function (u, o) { const w = new OW(u, o); if (/drbid-worker/.test(String(u))) { window.__bw.made++; const pm = w.postMessage.bind(w); w.postMessage = (...a) => { window.__bw.posts++; return pm(...a); }; } return w; };
+  });
   await page.goto(BASE); await sleep(500);
   const seeded = await page.evaluate(SEED);
   check(seeded === 16, `${vp}: 16 boards with a call of yours unlike the robots' put in History`);
@@ -132,6 +137,11 @@ for (const vp of ['phone', 'desktop']) {
   check(await page.isVisible('#drills'), `${vp}: Escape closes the record, the screen stays`);
   await page.keyboard.press('Escape'); await sleep(200);
   check(await page.isVisible('#home') && await page.isHidden('#drills'), `${vp}: Escape leaves`);
+  const bw = await page.evaluate(() => window.__bw);
+  check(bw.made >= 1 && bw.posts === 16, `${vp}: the bidding check's worker got each board once (${bw.posts} sent, ${bw.made} worker)`);
+  await page.evaluate(() => { window.__bw.made = 0; window.__bw.posts = 0; startDrills(); }); await sleep(1500);
+  const bw2 = await page.evaluate(() => { const v = { ...window.__bw, bw: !!DR.bw }; leaveDrills(); return v; });
+  check(bw2.made === 0 && bw2.posts === 0 && !bw2.bw, `${vp}: all boards checked: opening again starts no bidding worker`);
   check(!errs.length, `${vp}: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }

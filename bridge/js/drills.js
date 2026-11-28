@@ -20,7 +20,7 @@ const DR = {
   BV: 2, // version of the bidding check (s.bscanned)
   on: false, kind: 'all', cur: null, pick: null, sol: null, solErr: false, anyway: false,
   scanRec: null, timer: 0, w: null, url: null, idle: 0, n: 0, wait: new Map(), noSolver: false, done: 0,
-  bw: null, bwFail: false, bpend: new Map(), bchanged: false, bidle: 0, // the bidding check's worker (perf11)
+  bw: null, bwFail: false, bpend: new Map(), bids: new Set(), bchanged: false, bidle: 0, // the bidding check's worker (perf11)
 };
 
 // ---- Pure helpers (also used by tests/drilltest.js) ----
@@ -454,18 +454,19 @@ function drBidStep() {
     if (Date.now() - (DD.failedAt || 0) > 120e3) { const r = drBidToScan()[0]; if (r) requestDD(r.h.hands, false); }
     if (DD.failed) return false;
   }
-  const s = drS(), t0 = Date.now(), w = drBidWorker();
+  const s = drS(), t0 = Date.now();
   let changed = DR.bchanged, asked = 0;
   DR.bchanged = false;
   for (const r of drBidToScan()) {
-    if (DR.bpend.has(r.id)) continue; // with the worker
+    if (DR.bids.has(r.id)) continue; // with the worker
     const en = ddEntry(r.h.hands);
     if (en && en.done) {
+      const w = drBidWorker(); // made only when a board is ready to check
       if (w && drBidPost(w, r, en.table)) continue;
       // a board that can't be checked (a damaged record) is marked checked too, so it doesn't stop the others
       try { s.items = drMerge(s.items, drBidExtract(r, en.table), DR.MAX); } catch (e) { console.error(e); }
       s.bscanned[r.id] = DR.BV; changed = true;
-      if (!w && Date.now() - t0 > 12) break; // keep the screen responsive: after a slow board, the rest wait for the next step
+      if (!DR.bw && Date.now() - t0 > 12) break; // keep the screen responsive: after a slow board, the rest wait for the next step
     } else if (asked++ < 2) requestDD(r.h.hands, false); else break;
   }
   return changed;
@@ -477,7 +478,7 @@ function drBidWorker() {
   try { DR.bw = new Worker('js/drbid-worker.js'); } catch (e) { DR.bwFail = true; return null; }
   DR.bw.onmessage = e => {
     const m = e.data, id = DR.bpend.get(m.k); if (id === undefined) return;
-    DR.bpend.delete(m.k);
+    DR.bpend.delete(m.k); DR.bids.delete(id);
     const s = drS();
     if (m.error) console.error(m.error); else s.items = drMerge(s.items, m.items, DR.MAX);
     s.bscanned[id] = DR.BV; DR.bchanged = true;
@@ -494,11 +495,11 @@ function drBidPost(w, r, dd) {
   const h = r.h, k = ++DR.n;
   try { w.postMessage({ k, r: { id: r.id, seat: r.seat, date: r.date, h: { auction: h.auction, hands: h.hands, dealer: h.dealer, vul: h.vul } }, dd }); } catch (e) { return false; }
   clearTimeout(DR.bidle);
-  DR.bpend.set(k, r.id);
+  DR.bpend.set(k, r.id); DR.bids.add(r.id);
   return true;
 }
 function drBidDrop() {
-  clearTimeout(DR.bidle); DR.bpend.clear();
+  clearTimeout(DR.bidle); DR.bpend.clear(); DR.bids.clear();
   if (DR.bw) { try { DR.bw.terminate(); } catch (e) { } DR.bw = null; }
 }
 

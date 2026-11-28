@@ -2,13 +2,24 @@
 
 ## Resume here
 - Branch r17-perf11, worktree .claude/worktrees/r17-perf11. bridge/node_modules is an untracked symlink; never add it.
-- Status: done. Changes 1-3 committed with measurements below. Nothing half done.
+- Status: done, including the review fixes (section "Review fixes"). Nothing half done.
 - If someone continues: the one remaining long task when Your mistakes opens is the first drNext (first problem drawn,
   61-73 ms at 4-6x CPU, same on main); see Open.
 - Harness (scratchpad, may be cleared): perf11/bidchk.js <bridgeRoot> <cpuRate> [boards] [seed] (ONLY=b1,b2 keeps those
   boards; seeds History, reloads the page, throttles, opens Your mistakes, logs drStep times, 10 ms heartbeat gaps, rAF
   frames, drNext time, and writes the problems found to items-*.json), perf11/slow.js (node, per-board drBidExtract time),
   perf11/csscmp.js (CSSOM compare), perf11/offdr.js (offline worker repro); perf10/serve.js and load.js reused.
+
+## Review fixes (MERGE WITH FIXES)
+1. Boards in flight were re-posted every step: drBidStep tested DR.bpend.has(r.id), but bpend is keyed by message number.
+   Now DR.bids (Set of record ids) is added in drBidPost, deleted in onmessage, cleared in drBidDrop, and tested.
+   bidchk.js 200 boards x4: 200 postMessage calls for 200 boards, 1 worker (review saw 306); problems still identical to main.
+2. The worker is made only when a board's DD table is ready (inside the loop), not at every step, so the 30 s idle drop
+   holds and no worker starts when nothing needs checking.
+3. README.md:13 mentions style.min.css.
+Check added to tests/drillbid.pw.mjs (Worker wrapped by an init script): 16 boards -> 16 posts; reopening Your mistakes
+when all boards are checked makes no bidding worker. The old code fails the second check at both widths (the first passes
+there: with 16 boards each DD table arrives in a different step).
 
 ## Changes
 1. "Your mistakes" bidding check in a worker (js/drbid-worker.js, new; js/drills.js drBidStep, drBidWorker, drBidPost, drBidDrop).
