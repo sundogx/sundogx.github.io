@@ -172,8 +172,10 @@ function endLimits(auction, seat, vul) {
   return k;
 }
 function endLimits0(auction, seat, vul) { // js/ddplay.js is loaded with this file in the page, its workers and the server bundle
-  const f = typeof ddAuctionLimits === 'function' ? ddAuctionLimits : (() => { const req = require; return req('./ddplay.js').ddAuctionLimits; })();
-  return f(auction, seat, vul, true, true);
+  const D = typeof ddAuctionLimits === 'function' ? { ddAuctionLimits, ddEndXpen } : (() => { const req = require; return req('./ddplay.js'); })();
+  const k = D.ddAuctionLimits(auction, seat, vul, true, true);
+  // (round 17) a defender's penalty double of the final contract: no trump or HCP minimum from the double (DD_XPEN, DD_XPENH)
+  return OFF('endXpen') ? k : D.ddEndXpen(auction, seat, vul, k);
 }
 function botEndgame(t, seat, rc) {
   const play = t.play, c = t.contract, hands = t.hands;
