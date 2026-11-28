@@ -172,8 +172,10 @@ function endLimits(auction, seat, vul) {
   return k;
 }
 function endLimits0(auction, seat, vul) { // js/ddplay.js is loaded with this file in the page, its workers and the server bundle
-  const f = typeof ddAuctionLimits === 'function' ? ddAuctionLimits : (() => { const req = require; return req('./ddplay.js').ddAuctionLimits; })();
-  return f(auction, seat, vul, true, true);
+  const D = typeof ddAuctionLimits === 'function' ? { ddAuctionLimits, ddEndXpen } : (() => { const req = require; return req('./ddplay.js'); })();
+  const k = D.ddAuctionLimits(auction, seat, vul, true, true);
+  // (round 17) a defender's penalty double of the final contract: no trump or HCP minimum from the double (DD_XPEN, DD_XPENH)
+  return OFF('endXpen') ? k : D.ddEndXpen(auction, seat, vul, k);
 }
 function botEndgame(t, seat, rc) {
   const play = t.play, c = t.contract, hands = t.hands;
@@ -464,6 +466,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
               if (m.length) return R('drawTrump', cashIn(high(m)));
               if (T.B.length && rankOf(T.B[0]) > rankOf(T.A[0])) return R('drawTrumpToward', low(T.A));
               if (solid(T.A[0])) return R('drawTrumpSeq', T.A[0]);
+              // (round 17) not the lowest when a higher trump of ours tops a sequence (KJT874: the J forces, low loses to the 9):
+              // the lowest such card. Fresh seed r17dt2, 20,000 boards, server budget: decl +0.009 +- 0.004 IMPs/board.
+              if (!OFF('dtSolid')) { const sq = T.A.filter(x => x !== low(T.A) && solid(x)); if (sq.length) return R('drawTrumpSolid', low(sq)); }
               return R('drawTrumpLow', low(T.A));
             }
             for (const s of SUITS) if (s !== trump && info[s].A.length && info[s].B.some(isMaster)) return R('toDrawTrump', low(info[s].A));

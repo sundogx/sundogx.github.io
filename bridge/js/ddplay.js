@@ -140,6 +140,16 @@ function ddXpenHcp(view, vul, opts) {
   d.lim.hcpMin = Math.min(d.lim.hcpMin, d.before().hcpMin);
 }
 
+// The same two readings for one hidden seat's limits k from ddAuctionLimits (js/bots.js endgame, endLimits0; round 17):
+// only when this seat made the defenders' penalty double of the final contract.
+function ddEndXpen(auction, seat, vul, k) {
+  const ct = finalContract(auction); if (!ct || !ct.doubled) return k;
+  const view = { contract: ct, auction, limits: { [seat]: k } }, o = { limx: {} };
+  if (DD_XPEN >= 0) ddXpenLimit(view, DD_XPEN, vul, o);
+  if (DD_XPENH) ddXpenHcp(view, vul, o);
+  return k;
+}
+
 function ddLegal(view) {
   const hand = view.known[view.seat];
   const tr = view.tricks[view.tricks.length - 1];
@@ -636,4 +646,4 @@ function ddDecide(view, results, weights, opts) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { DD_LIMX, ddEnumerate, ddSeatPen, ddConsistency, ddAuctionLimits, ddView, ddLegal, ddClasses, ddLeadCards, ddSample, ddPBN, ddJob, ddRun, ddSolveRaw, ddTableRaw, ddInstance, ddSolver, ddPick, ddWorthIt, ddChoose, ddOpts, ddDeals, ddSolveDeals, ddDecide };
+if (typeof module !== 'undefined') module.exports = { DD_LIMX, ddEndXpen, ddEnumerate, ddSeatPen, ddConsistency, ddAuctionLimits, ddView, ddLegal, ddClasses, ddLeadCards, ddSample, ddPBN, ddJob, ddRun, ddSolveRaw, ddTableRaw, ddInstance, ddSolver, ddPick, ddWorthIt, ddChoose, ddOpts, ddDeals, ddSolveDeals, ddDecide };
