@@ -20,6 +20,7 @@ const DR = {
   BV: 3, // version of the bidding check (s.bscanned)
   on: false, kind: 'all', cur: null, pick: null, sol: null, solErr: false, anyway: false,
   scanRec: null, timer: 0, w: null, url: null, idle: 0, n: 0, wait: new Map(), noSolver: false, done: 0,
+  bw: null, bwFail: false, bpend: new Map(), bids: new Set(), bchanged: false, bidle: 0, // the bidding check's worker (perf11)
 };
 
 // ---- Pure helpers (also used by tests/drilltest.js) ----
@@ -139,7 +140,7 @@ function drFound() { drSave(); if (!DR.cur) drNext(!document.activeElement || do
 function drWorker() {
   if (DR.w) return DR.w;
   const u = p => JSON.stringify(new URL('js/' + p, location.href).href);
-  const src = `importScripts(${u('wasm/compiled.js')}, ${u('engine.js')}, ${u('ddplay.js')});
+  const src = `importScripts(${u('wasm/compiled.js')}, ${u('min/engine.js')}, ${u('min/ddplay.js')}); // the page's minified copies, precached by sw.js (perf10, perf11)
 let mod = null, solve = null;
 self.onmessage = async e => {
   const m = e.data;
@@ -215,7 +216,7 @@ function startDrills() {
 function leaveDrills(toHome = true) {
   DR.on = false; DR.cur = null; DR.pick = null; DR.scanRec = null;
   clearInterval(DR.timer); DR.timer = 0;
-  drDropWorker(); DR.wait.clear();
+  drDropWorker(); DR.wait.clear(); drBidDrop(); if (DR.bchanged) { DR.bchanged = false; drSave(); }
   const s = drEl('drills'); if (s) s.classList.add('hidden');
   if (!toHome) return;
   drEl('home').classList.remove('hidden');
@@ -454,17 +455,52 @@ function drBidStep() {
     if (DD.failed) return false;
   }
   const s = drS(), t0 = Date.now();
-  let changed = false, asked = 0;
+  let changed = DR.bchanged, asked = 0;
+  DR.bchanged = false;
   for (const r of drBidToScan()) {
+    if (DR.bids.has(r.id)) continue; // with the worker
     const en = ddEntry(r.h.hands);
     if (en && en.done) {
+      const w = drBidWorker(); // made only when a board is ready to check
+      if (w && drBidPost(w, r, en.table)) continue;
       // a board that can't be checked (a damaged record) is marked checked too, so it doesn't stop the others
       try { s.items = drMerge(s.items, drBidExtract(r, en.table), DR.MAX); } catch (e) { console.error(e); }
       s.bscanned[r.id] = DR.BV; changed = true;
-      if (Date.now() - t0 > 12) break; // keep the screen responsive: after a slow board, the rest wait for the next step
+      if (!DR.bw && Date.now() - t0 > 12) break; // keep the screen responsive: after a slow board, the rest wait for the next step
     } else if (asked++ < 2) requestDD(r.h.hands, false); else break;
   }
   return changed;
+}
+// The check runs in a worker of its own (js/drbid-worker.js, the same drBidExtract) when the browser has workers;
+// without one (or if it fails) the boards are checked here, as above. /* feature: perf11 */
+function drBidWorker() {
+  if (DR.bw || DR.bwFail || typeof Worker === 'undefined' || typeof document === 'undefined') return DR.bw;
+  try { DR.bw = new Worker('js/drbid-worker.js'); } catch (e) { DR.bwFail = true; return null; }
+  DR.bw.onmessage = e => {
+    const m = e.data, id = DR.bpend.get(m.k); if (id === undefined) return;
+    DR.bpend.delete(m.k); DR.bids.delete(id);
+    const s = drS();
+    if (m.error) console.error(m.error); else s.items = drMerge(s.items, m.items, DR.MAX);
+    s.bscanned[id] = DR.BV; DR.bchanged = true;
+    if (!DR.bpend.size) { // all answered: show what was found now rather than at the next step
+      DR.bchanged = false; if (DR.on) drFound(); else drSave();
+      clearTimeout(DR.bidle); DR.bidle = setTimeout(() => { if (!DR.bpend.size) drBidDrop(); }, 30e3);
+    }
+  };
+  DR.bw.onerror = e => { if (e && e.preventDefault) e.preventDefault(); DR.bwFail = true; drBidDrop(); }; // the boards sent are checked here instead
+  return DR.bw;
+}
+// send one board; false when it can't be sent (then it is checked on the main thread)
+function drBidPost(w, r, dd) {
+  const h = r.h, k = ++DR.n;
+  try { w.postMessage({ k, r: { id: r.id, seat: r.seat, date: r.date, h: { auction: h.auction, hands: h.hands, dealer: h.dealer, vul: h.vul } }, dd }); } catch (e) { return false; }
+  clearTimeout(DR.bidle);
+  DR.bpend.set(k, r.id); DR.bids.add(r.id);
+  return true;
+}
+function drBidDrop() {
+  clearTimeout(DR.bidle); DR.bpend.clear(); DR.bids.clear();
+  if (DR.bw) { try { DR.bw.terminate(); } catch (e) { } DR.bw = null; }
 }
 
 // the problem: your hand, the auction so far (every call explained by the system), the bidding box
