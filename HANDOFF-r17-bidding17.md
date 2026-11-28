@@ -9,4 +9,8 @@
   -0.002 (46 changed), seeds 171/172: removed. xfln (NT floor <6 HCP): +0.001 ± 0.001 on both (328 / 322 changed); more seeds running.
 - gq4 v1 (any no-fit GF auction): h16b-h -14+31... flat; found a loss: 1S 2D 2H 4N was RKCB for hearts before (responder's
   fit is unknown to opener), so v2 (knob gq4m, on) keeps 4NT key card when partner's last suit is a major. Measuring v2.
-- Next: finish gq4 / xfl measurements (bidddsim held out + fresh, bidsim card play, bidhuman fresh), keep only wins, commit.
+- gq4 v3 (also needs 3+ natural suit calls on our side, so 1D 2C 4N stays key card) vs basebid17, --off=xfln:
+  h16a-l +73, rv16a-e -34, f17a-c +11: +50 / 80,000 boards (about ±72): NOT a measured win. Losses: responder with a
+  fit for partner's new minor used to jump to 4NT as key card (1S 2H 3D 4N). Now opt-in only (--k=gq4:1), default off.
+- Running: xfln double-dummy on h16a-l, rv16a-e, f17a-c (r17/xflndd.log); xfln card play seeds 173/174 (r17/xfln2.log).
+- Next: decide xfln (ship only if card play AND bidhuman are >= 0), build, npm test, sim, commit, final handoff.

@@ -182,12 +182,20 @@ function dblMeaning(ctx) {
 }
 
 // ---- 4NT: Roman Key Card Blackwood (1430) or quantitative ----
+function gfNoFit(ctx) { // game forcing, quiet, both of us have bid suits naturally, none bid by both, and 3NT is still free (so 4NT jumps)
+  if (!ctx.gf || !ctx.quiet || ctx.cheap('N') > 3) return false;
+  const nat = xs => xs.filter(x => bidValue(x.call) >= 0 && x.call[1] !== 'N' && !(x.m && x.m.art)).map(x => x.call[1]);
+  const a = nat(ctx.mine), b = nat(ctx.pards);
+  if (!BID_OFF('gq4m') && b.length && MAJ(b[b.length - 1])) return false; // partner's last suit a major: 4NT stays key card for it
+  return a.length > 0 && b.length > 0 && a.length + b.length >= 3 && !a.some(s => b.includes(s)) && !SUITS.some(s => (ctx.P.mn[s] || 0) + (ctx.Me.mn[s] || 0) >= 8);
+}
 function fourNTMeaning(ctx) {
   const ourBids = ctx.ours.filter(x => bidValue(x.call) >= 0);
   if (!ourBids.length) return MM(8, 37, { a: 'Two lowest unbid suits', t: 'unusual4', art: true });
   let tr = ctx.agree;
   const pl = [...ctx.pards].reverse().find(x => bidValue(x.call) >= 0);
   if (!tr && pl && pl.call[1] === 'N' && !(pl.m && pl.m.art)) return MM(0, 37, { a: 'Quantitative: invites 6NT', t: 'quant' });
+  if (!tr && BID_K('gq4') && gfNoFit(ctx)) return MM(0, 37, { a: 'Quantitative: invites 6NT', t: 'quant' }); // round 17: a jump to 4NT in a game-forcing auction with no fit
   if (!tr) { const nat = [...ourBids].reverse().find(x => x.call[1] !== 'N' && !(x.m && x.m.art)); tr = nat ? nat.call[1] : null; }
   if (!tr) return MM(0, 37, { a: 'Quantitative: invites 6NT', t: 'quant' });
   return MM(0, 37, { a: `Roman Key Card Blackwood (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king)`, t: 'rkcb', trump: tr, art: true, f: 1 });
@@ -1800,6 +1808,7 @@ function natural(ctx, h, reserved) {
     }
     if (strain === 'N' && totLo >= 33 - SD() && ok('6N')) return '6N';
     if (strain === 'N' && ok('4N') && cheapS <= 4 && P.nt) return '4N';
+    if (strain === 'N' && BID_K('gq4') && ok('4N') && fourNTMeaning(ctx).tag === 'quant' && gfNoFit(ctx)) return '4N'; // round 17: quantitative in a 2/1 auction
     const c6 = (target === 7 && totLo >= 37 ? 7 : 6) + strain;
     if (ok(c6) && (totLo >= 32 - SD() || fitLen >= 9) && !(strain !== 'N' && openSuits(ctx, h, strain) > 0 && !BID_OFF('szo2k'))) return c6; // szo2k: with an open side suit only via key cards
     target = gl;
@@ -2002,6 +2011,7 @@ function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty 
   if (dblMeaning(ctx).tag !== 'xpen') return false;
   const lv = +lb.call[0], st = lb.call[1];
   if (lv < (BID_K('pxl') ?? 2)) return false;
+  if (!BID_OFF('xfln') && st === 'N' && h.H < (BID_K('xfln') ?? 6)) return false; // round 17 test: no penalty double of notrump with 0-5 HCP
   const [pPts] = pointShares(ctx, h);
   let D = defTricks(ctx, h, pPts);
   if (!BID_OFF('dtfit')) D = defFit(ctx, h, D);
