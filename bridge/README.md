@@ -26,6 +26,7 @@ Play bridge with friends or robots in the browser. Up to four people play from t
 | `js/minibridge.js`, `js/rubber.js` | MiniBridge and the New practice options; rubber and Chicago scoring and the score sheet (see below). |
 | `js/dealgen.js` | Deal setup: practice deals with constraints for all four hands, saved setups, PBN download (see below). |
 | `js/counting.js` | Counting practice: watch the robots play a few tricks of your contract, then count the defenders' cards (see below). |
+| `js/scoring.js` | Scoring: practice (contract scores, IMPs, matchpoints, points and losing tricks, each answer worked out step by step) and a score pad for rubber or Chicago at a real table (see below). |
 | `js/app.js` | Everything on screen: drawing the table, bidding box, options, keyboard, lobby. |
 | `js/dds-worker.js`, `js/wasm/` | The WebAssembly solver (see below); it also picks the practice robots' cards. |
 | `src/worker.js` | The Cloudflare Worker: one Durable Object per table, plus the lobby. |
@@ -234,6 +235,21 @@ Speed: a 13-card lead solve is slow (median ~75 ms on one desktop core, with a t
 - **Kept in this browser:** `bridge-ct` (questions right, deals all right, streak), `bridge-ct-len`, `bridge-ct-kind`, `bridge-ct-open`.
 - **Speed.** Dealing runs in a worker made from the same file (`js/min/counting.js` loads `engine.js`, `bidding.js`, `leads.js`, `bots.js`), since a robots' auction or a few tricks of heuristic play usually takes under 1 ms but has a tail past 100 ms; without workers it falls back to 30 ms slices on the page. The worker closes after 30 s idle and when the screen closes. A problem takes about 12 ms on average in Node.
 - **Tests.** `node tests/countingtest.js [n]` (n problems: South declares, trick counts, every card legal and every trick winner, each answer recomputed from the hands, show-outs real) and `NODE_PATH=<dir with playwright-core> node tests/counting.pw.mjs [--shots=dir]` (390 and 1280 px: worker, keys, focus, answers by tap and typing, score, no long task over 50 ms, More menu and Leave back to the table, Escape).
+
+## Scoring: practice and a score pad
+`js/scoring.js`, from the home page ("Scoring") or the table's More menu, with two tabs (the last one used is kept in `bridge-sq-tab`).
+
+**Practice.** Teaching apps and club courses drill scoring, and the losing trick count is the hand evaluation the bidding aids don't teach; none of the other screens asks you to work a score out. A menu picks the questions (kept in `bridge-sq-kind`):
+- **Contract scores** and **Doubled contracts:** a contract, the vulnerability and declarer's tricks; type what declarer's side scores (minus when it fails; the ± button gives the minus on phones). The answer lists each part: tricks bid (× 2 or × 4 doubled), the part-score or game bonus, slam bonus, the insult, overtricks, or each undertrick.
+- **IMPs:** a board at both tables of a team match (your N-S at table 1, your E-W teammates at table 2); type the IMPs your team wins (minus if you lose). The answer nets the two scores and gives the IMP band.
+- **Matchpoints:** a traveller of 5-9 N-S scores with yours marked; type your matchpoints (1 for each score beaten, ½ a tie; `3.5` or `3½`). The answer gives the count and the percentage.
+- **Points and losers:** a hand; its high-card points, its losers by the losing trick count (top three cards of each suit; a singleton has at most 1, a doubleton at most 2), and half the time partner's hand too, with an 8-card fit, and the tricks LTC expects (24 − both hands' losers).
+- **Mixed** (default) draws from all five. The results tables come from one made-up deal: each table bids about the same contract a level higher or lower, takes a trick more or less now and then, and E-W sometimes outbid N-S (never more than 3 down).
+- A **Scoring table** (trick values, bonuses, overtricks, undertricks, and the IMP scale read off `toImps`) is under the questions. Score and streak in `bridge-sq`. Keys: Enter checks, N next, Escape leaves (back to the table when opened from one).
+
+**Score pad** (for a game with real cards, like the score-pad apps): pick Rubber bridge or Chicago (four deals) and Honours on or off. For each deal tap declarer, level, strain and X/XX, pick the result ("Made +1 (11 tricks)", "Down 2 (8 tricks)"…) and the honours if on, then Add deal, or Passed out. The screen says who deals next and who is vulnerable, and shows the score sheet (We = N-S, They = E-W) drawn by `js/rubber.js` (`Rubber.sheet`, `Rubber.next`, `RubberUI.sheetHTML`, read-only, the same sheet as practice Results): below and above the line, games ruled off, the rubber bonus, "if stopped now", and finished rubbers. The deals are listed; Undo last deal and New score sheet. Kept in `bridge-pad`. Deal 1 is dealt by North (sit so that the first dealer is North); declarer stays selected for the next deal.
+
+- **Tests.** `node tests/scoringtest.js [n]` (28 hand-worked scores; the step-by-step total against `scoreContract` for every contract, doubling, vulnerability and trick count; IMP bands; matchpoints; losing tricks by suit; answer parsing; n generated problems with every answer recomputed independently; the pad's result menu, entries, a rubber and a Chicago entered deal by deal) and `NODE_PATH=<dir with playwright-core> node tests/scoring.pw.mjs [--shots=dir]` (390 and 1280 px, light and dark: every practice kind, keys, the scoring table, a rubber in the score pad with Undo, Passed out, reload, Chicago).
 
 ## MiniBridge, rubber and Chicago (practice)
 

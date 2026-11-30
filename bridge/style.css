@@ -734,6 +734,46 @@ table.daily-lb tr.you td { font-weight: 600; }
 .ct-ans li.ct-no b { color: #b3261e; }
 @media (max-width: 640px) { #counting .topbar { flex-wrap: wrap; } }
 @media (max-width: 760px) { #counting #ctScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
+/* feature: scoring */
+#scoring { max-width: 760px; margin: 0 auto; padding: 12px; }
+#scoring .topbar select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
+#scoring .rs, #scoring .red { color: var(--card-red); }
+.sq-hands { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 8px 0; }
+.sq-qt { margin: 4px 0; }
+.sq-in { gap: 8px; flex-wrap: nowrap; align-items: center; margin: 8px 0 2px; }
+.sq-in input { width: 9em; font-size: 18px; padding: 6px 8px; }
+.sq-in .btn { min-height: 40px; min-width: 44px; }
+.sq-err { min-height: 1.4em; margin: 0; color: #b3261e; }
+.sq-ans .sq-why { margin-top: 2px; color: var(--ink-soft); }
+.sq-ans li .sq-why b, .sq-ans li .sq-qt b { color: var(--ink); }
+.sq-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bp-cmp.sq-parts td:nth-child(-n+2), .bp-cmp.sq-trav td:nth-child(-n+2) { font-weight: 400; white-space: normal; }
+.sq-parts tr.sq-tot td { font-weight: 700 !important; border-bottom: 0; }
+.sq-trav tr.sq-me td { font-weight: 700 !important; box-shadow: inset 0 -2px 0 var(--brass); }
+.sq-ref { margin-top: 16px; }
+.sq-refs { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-start; }
+.sq-refs .bp-cmp { font-size: 14px; }
+.sq-refs .bp-cmp td:nth-child(-n+2) { font-weight: 400; }
+.sq-refs th { padding-top: 8px; }
+.sq-tabs { display: inline-flex; gap: 4px; }
+.sq-tabs .btn[aria-pressed="true"], #sqPad .btn.sq-on { box-shadow: inset 0 0 0 2px var(--brass); font-weight: 700; background: var(--panel-2); }
+#scoring.sq-onpad .sq-pr { display: none !important; }
+.sq-padset { gap: 12px; align-items: center; margin: 6px 0 10px; }
+.sq-lab { gap: 6px; align-items: center; }
+#sqPad select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; max-width: 100%; }
+.sq-padwrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+.sq-padform { flex: 1 1 320px; min-width: 0; }
+.sq-dealer { margin: 0 0 8px; }
+.sq-padrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.sq-padrow .lbl { width: 64px; font-size: 13px; color: var(--ink-soft); }
+.sq-padrow .btn { min-width: 44px; min-height: 40px; padding: 4px 8px; }
+.sq-padgo { gap: 8px; margin-top: 10px; }
+.sq-sheet { flex: 0 1 260px; min-width: 200px; }
+.sq-deals ol { padding-left: 22px; margin: 4px 0 8px; }
+.sq-deals li { margin: 2px 0; }
+@media (max-width: 640px) { .sq-sheet { flex-basis: 100%; } .sq-padrow { gap: 5px; } .sq-padrow .lbl { width: 54px; } .sq-padrow .btn { min-width: 38px; padding: 4px 6px; } }
+@media (prefers-color-scheme: dark) { .ct-ans li.ct-no b { color: #ff7a70; } .ct-ans li.ct-ok b { color: #6fd08c; } #scoring .rs, #scoring .red, .sq-err { color: #ff7a70; } #scoring .rows .rs, #scoring .rows .red { color: var(--card-red); } }
+@media (max-width: 640px) { #scoring .topbar { flex-wrap: wrap; } #scoring #sqScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: playfrom */
 ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-height: 0; font: inherit; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* feature: minibridge — declarer's contract panel, and the new-practice dialog */
