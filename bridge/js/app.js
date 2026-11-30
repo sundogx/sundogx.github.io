@@ -134,9 +134,10 @@ function cardHTML(c, cls = '', attrs = '') {
 function rowsHTML(cards, legal = [], seat = '', order = UI_SUITS) {
   return `<div class="rows">${order.map(s => {
     const cs = cards.filter(c => suitOf(c) === s).sort((a, b) => rankOf(b) - rankOf(a));
+    const al = c => ` aria-label="${rankLabel(c[1])} of ${STRAIN_WORD[s]}"`; // screen readers hear the suit too, not the rank alone (stab4)
     const ranks = cs.length ? cs.map(c => legal.includes(c)
-      ? `<button class="rk play ${c === selCard ? 'sel' : ''} ${isHint(c) ? 'hint' : ''}${c[1] === 'T' ? ' ten' : ''}" data-play="${c}" data-seat="${seat}">${rankLabel(c[1])}</button>`
-      : `<button class="rk${c[1] === 'T' ? ' ten' : ''}" disabled>${rankLabel(c[1])}</button>`).join('') : '<span class="void">–</span>';
+      ? `<button class="rk play ${c === selCard ? 'sel' : ''} ${isHint(c) ? 'hint' : ''}${c[1] === 'T' ? ' ten' : ''}" data-play="${c}" data-seat="${seat}"${al(c)}>${rankLabel(c[1])}</button>`
+      : `<button class="rk${c[1] === 'T' ? ' ten' : ''}" disabled${al(c)}>${rankLabel(c[1])}</button>`).join('') : '<span class="void">–</span>';
     return `<div class="r"><span class="s ${isRed(s) ? 'red' : ''} s-${s}">${SYM[s]}</span><span class="rr">${ranks}</span></div>`;
   }).join('')}</div>`;
 }

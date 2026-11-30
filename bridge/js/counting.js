@@ -171,13 +171,14 @@ function ctWorker() {
   if (CT.w || CT.noW) return CT.w;
   try {
     const w = new Worker('js/min/counting.js');
-    w.onmessage = e => { const m = e.data; if (m && m.gen === CT.gen && CT.phase === 'dealing') { if (m.d) ctShow(m.d); else ctSlices(m.gen); } };
-    w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); ctDrop(); CT.noW = true; if (CT.phase === 'dealing') ctSlices(CT.gen); };
+    w.onmessage = e => { const m = e.data; if (CT.w === w && m && m.gen === CT.gen && CT.phase === 'dealing') { if (m.d) ctShow(m.d); else ctSlices(m.gen); } };
+    // a late error from a worker already dropped (Leave and back) must not drop the new one (stab4)
+    w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); if (CT.w !== w) return; ctDrop(); CT.noW = true; if (CT.phase === 'dealing') ctSlices(CT.gen); };
     CT.w = w;
   } catch (e) { CT.noW = true; }
   return CT.w;
 }
-function ctDrop() { clearTimeout(CT.idle); if (CT.w) try { CT.w.terminate(); } catch (e) { } CT.w = null; }
+function ctDrop() { clearTimeout(CT.idle); const w = CT.w; CT.w = null; if (w) { w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } } }
 function ctShow(d) {
   Object.assign(CT, { d, shown: 1, phase: 'watch', qs: d.qs.map(q => ({ ...q, got: null })) });
   clearTimeout(CT.idle); CT.idle = setTimeout(ctDrop, CT_IDLE_MS);

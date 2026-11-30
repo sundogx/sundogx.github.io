@@ -5,12 +5,15 @@
 // 3. rapid double tap on Next / Practice buttons opens one table, one board
 // 4. storage blocked or full: practice, daily, explorer, flash cards (incl. Reset), lead and bidding practice run without errors
 // 5. hidden tab / pagehide mid-board then reload restores
+// 6. counting practice: a late error from the worker dropped by Leave leaves the new worker alone
+// --only=6 runs just that check (and --only=4 just the storage checks)
 import { createRequire } from 'node:module';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
 const { chromium } = require('playwright-core');
 const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
 const phone = (A.vp || 'phone') === 'phone', CPU = +(A.cpu || 4);
+const want = n => !A.only || A.only.split(',').includes(String(n));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
@@ -67,7 +70,7 @@ async function playUntil(page, cond, ms = 40000) {
 }
 
 // --- 1 + 5: reload mid-board restores the board exactly
-{
+if (want(1)) {
   const page = await newPage();
   await page.tapIt('#practiceBtn'); await sleep(800);
   // get into the play with some cards played: pass out boards until a robot opens and the auction ends in a contract
@@ -100,7 +103,7 @@ async function playUntil(page, cond, ms = 40000) {
 }
 
 // --- 3: double tap on home buttons
-for (const btn of ['#practiceBtn', '#dailyBtn', '#bidPracticeBtn', '#leadTrainerBtn', '#explorerBtn', '#flashBtn']) {
+if (want(3)) for (const btn of ['#practiceBtn', '#dailyBtn', '#bidPracticeBtn', '#leadTrainerBtn', '#explorerBtn', '#flashBtn']) {
   const page = await newPage();
   const bb = await (await page.$(btn)).boundingBox();
   for (let i = 0; i < 2; i++) { if (phone) await page.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2); else await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await sleep(50); }
@@ -111,7 +114,7 @@ for (const btn of ['#practiceBtn', '#dailyBtn', '#bidPracticeBtn', '#leadTrainer
 }
 
 // --- 4: storage blocked / full
-for (const storage of ['off', 'full']) {
+if (want(4)) for (const storage of ['off', 'full']) {
   const page = await newPage(storage);
   const tryMode = async (btn, act) => { await page.evaluate(() => { try { if (typeof BP !== 'undefined' && BP.on) leaveBidPractice(); if (typeof LT !== 'undefined' && LT.on) leaveLeadTrainer(false); goHome(); } catch (e) { } }); await sleep(200); await page.tapIt(btn).catch(e => page.errs.push(btn + ': ' + e.message.split('\n')[0])); await sleep(700); if (act) await act(); };
   await tryMode('#practiceBtn', () => playUntil(page, async () => { const s = await state(page); return s && s.phase === 'play'; }, 30000));
@@ -123,6 +126,23 @@ for (const storage of ['off', 'full']) {
   await page.reload(); await sleep(800);
   await tryMode('#practiceBtn');
   check(!page.errs.length, `storage ${storage}: no errors in practice, daily, explorer, flash cards (Reset), lead and bidding practice ${page.errs.join(' / ')}`);
+  await page.context().close();
+}
+
+// --- 6: a late error from a counting-practice worker dropped by Leave must not drop the new worker (stab4).
+// The queued event is played by calling the first worker's handler after Leave and re-entry made the new one.
+if (want(6)) {
+  const page = await newPage();
+  await page.evaluate(() => {
+    startCounting();
+    const old = CT.w, onerr = old.onerror, onmsg = old.onmessage;
+    ctLeave(); startCounting();
+    window.__ctNew = CT.w;
+    onerr.call(old, new Event('error')); if (onmsg) onmsg.call(old, { data: { gen: CT.gen, d: null } });
+  });
+  await page.waitForFunction(() => CT.phase === 'watch', null, { timeout: 20000 }).catch(() => { });
+  const r = await page.evaluate(() => ({ same: !!CT.w && CT.w === window.__ctNew, noW: !!CT.noW, phase: CT.phase }));
+  check(r.same && !r.noW && r.phase === 'watch' && !page.errs.length, `counting: late error from a worker dropped by Leave leaves the new worker (same ${r.same}, noW ${r.noW}, ${r.phase}) ${page.errs.join(' / ')}`);
   await page.context().close();
 }
 

@@ -235,7 +235,7 @@ function dgLoad() {
   try { const x = JSON.parse(localStorage.getItem('bridge-dealgen') || 'null'); if (x) { DG.spec = dgNormalize(x.spec); for (const [k, v] of Object.entries(x.saved || {})) DG.saved[String(k).slice(0, 40)] = dgNormalize(v); } } catch (e) { }
 }
 function dgSave() { try { localStorage.setItem('bridge-dealgen', JSON.stringify({ spec: DG.spec, saved: DG.saved })); } catch (e) { } }
-if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') dgLoad();
+try { if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') dgLoad(); } catch (e) { } // stab4: storage blocked threw at load (typeof reads the getter) and the rest of this file never ran
 
 // Practice boards with Options > "Deals in practice" set to "My deal setup" (deals.js's practiceDeal, extended
 // here; table.js calls practiceDeal(t) for every new practice board)
