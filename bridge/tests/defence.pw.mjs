@@ -114,7 +114,7 @@ for (const vp of ['phone', 'desktop']) {
   await tap('#practiceBtn');
   await page.waitForFunction(() => typeof T !== 'undefined' && T && !document.getElementById('tableView').classList.contains('hidden'), null, { timeout: 10000 });
   if (phone) await page.evaluate(() => document.querySelector('#moreBox [data-defence]').click());
-  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); if (shots) await page.screenshot({ path: path.join(shots, `${W}-defence-tablebar.png`) }); await tap('#moreBox [data-defence]'); }
+  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); if (shots) await page.screenshot({ path: path.join(shots, `${W}-defence-tablebar.png`) }); await tap('#moreBtn'); await tap('#moreBox [data-defence]'); } // desktop: the tools open from More (ux4)
   await page.waitForFunction(() => DF.phase === 'ask', null, { timeout: 30000 });
   check(await page.evaluate(() => document.getElementById('tableView').classList.contains('hidden')), 'More > Defence practice opens over the table');
   await tap('#dfLeave');

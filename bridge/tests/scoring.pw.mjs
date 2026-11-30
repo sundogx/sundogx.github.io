@@ -151,7 +151,7 @@ for (const vp of ['phone', 'desktop']) for (const scheme of ['light', 'dark']) {
   await tap('#practiceBtn');
   await page.waitForFunction(() => typeof T !== 'undefined' && T && !document.getElementById('tableView').classList.contains('hidden'), null, { timeout: 10000 });
   if (phone) await page.evaluate(() => document.querySelector('#moreBox [data-scoring]').click());
-  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); await tap('#moreBox [data-scoring]'); }
+  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); await tap('#moreBtn'); await tap('#moreBox [data-scoring]'); } // desktop: the tools open from More (ux4)
   check(await page.evaluate(() => document.getElementById('tableView').classList.contains('hidden') && !document.getElementById('scoring').classList.contains('hidden')), 'More > Scoring practice opens over the table');
   // table keys don't leak: 'u' (undo) etc. typed in the answer box stays there
   await tap('#sqLeave');

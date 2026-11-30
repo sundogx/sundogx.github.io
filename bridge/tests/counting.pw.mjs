@@ -117,7 +117,7 @@ for (const vp of ['phone', 'desktop']) {
   await tap('#practiceBtn');
   await page.waitForFunction(() => typeof T !== 'undefined' && T && !document.getElementById('tableView').classList.contains('hidden'), null, { timeout: 10000 });
   if (phone) await page.evaluate(() => document.querySelector('#moreBox [data-counting]').click()); // the phone's More sits in the side menu
-  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-tablebar.png`) }); await tap('#moreBox [data-counting]'); } // desktop: the More items sit in the top bar
+  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-tablebar.png`) }); await tap('#moreBtn'); await tap('#moreBox [data-counting]'); } // desktop: the tools open from More, as a menu (ux4)
   await page.waitForFunction(() => CT.phase === 'watch', null, { timeout: 15000 });
   check(await page.evaluate(() => document.getElementById('tableView').classList.contains('hidden')), 'More > Counting practice opens over the table');
   await tap('#ctLeave');

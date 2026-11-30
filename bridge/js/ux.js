@@ -13,8 +13,30 @@
   };
   new MutationObserver(name).observe(root, { childList: true, subtree: true });
 })();
+// ux4: the table's More menu (a drop-down on wide screens) closes on Escape or a click outside it; Escape puts focus back on More.
+(function () {
+  const btn = document.getElementById('moreBtn'), bar = btn && btn.closest('.topbar');
+  if (!bar) return;
+  const close = () => { bar.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
+  document.addEventListener('click', e => { if (bar.classList.contains('open') && !bar.contains(e.target)) close(); });
+  // wide screens: the menu is #toolsBox (a drop-down); phones: the whole More row (#moreBox)
+  const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 561px) and (not ((orientation: landscape) and (max-height: 520px)))') : null;
+  const menu = () => document.getElementById(wide && wide.matches ? 'toolsBox' : 'moreBox');
+  const sync = () => { const m = menu(); if (m) btn.setAttribute('aria-controls', m.id); };
+  sync(); if (wide && wide.addEventListener) wide.addEventListener('change', sync);
+  // focus leaving the menu (Tab past its last item, or anywhere else) closes it
+  document.addEventListener('focusin', e => { if (!bar.classList.contains('open')) return; const m = menu(); if (e.target !== btn && !(m && m.contains(e.target))) close(); });
+  // wide screens: More sits at the right end but before the bar's other buttons in the page, so move focus into the menu it opens
+  btn.addEventListener('click', () => {
+    const tools = document.getElementById('toolsBox');
+    if (!bar.classList.contains('open') || !tools || getComputedStyle(tools).position !== 'absolute') return;
+    const first = [...tools.querySelectorAll('button')].find(b => b.offsetParent);
+    if (first) first.focus();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && bar.classList.contains('open') && !document.querySelector('#modalRoot .modal')) { close(); btn.focus(); } });
+})();
 // Home screen labels from saved state (Continue practice, Daily deals board n of 4) before the home screen is shown
 // (style.css keeps it hidden until .home-ready): init in app.js sets them only after an await, and the longer daily label
 // wrapped the mode buttons onto a third row, moving everything below by 46 px (layout shift 0.075 on reload).
-try { if (typeof renderPracticeBtn === 'function') renderPracticeBtn(); if (typeof Daily !== 'undefined') Daily.renderHome(); } catch (e) { }
+try { if (typeof renderPracticeBtn === 'function') renderPracticeBtn(); if (typeof Notify !== 'undefined' && Notify.lobbyUI) Notify.lobbyUI(); /* ux4: the open tables filter, which notify.js adds at DOMContentLoaded and so moved Refresh after the first paint */ if (typeof Daily !== 'undefined') Daily.renderHome(); } catch (e) { }
 document.documentElement.classList.add('home-ready'); // style.css shows the home screen from here on
