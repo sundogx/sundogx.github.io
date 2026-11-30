@@ -1,0 +1,162 @@
+// Declarer play practice (js/declarer.js) in real Chrome, phone (390 px) and desktop (1280 px), light and dark.
+//   NODE_PATH=<dir with node_modules/playwright-core> node tests/declarer.pw.mjs [--shots=<dir>] [--headed]
+// Opens the screen from the home page (problems found in the worker), checks the position (your hand and dummy face
+// up, the defenders hidden, only legal cards playable), answers right by tap and wrong by keyboard, the
+// explanation (tricks per card, the sampled check, the two lines of play, the deal), score and focus, the next problem
+// coming from the worker's spare, Count the hand, the menu of moments (ruffs and discards only), the More menu at a practice table (Leave goes back to the table), Escape to home
+// (worker closed), no sideways scrolling, dark mode readable, no main-thread long task over 50 ms, no page errors;
+// and without the solver (wasm blocked) a message instead of an endless wait.
+import { createRequire } from 'node:module';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
+const { chromium } = require('playwright-core');
+const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split(/[?#]/)[0]);
+  if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("window.BRIDGE_API = '';"); }
+  if (p.endsWith('/')) p += 'index.html';
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://localhost:${server.address().port}/`;
+const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
+let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
+const shots = A.shots ? path.resolve(A.shots) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
+
+for (const vp of ['phone', 'desktop']) {
+  const phone = vp === 'phone', W = phone ? 390 : 1280;
+  console.log(`-- ${W} px`);
+  const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e.stack || e).split('\n').slice(0, 2).join(' ')));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push('console: ' + m.text()); });
+  const tap = sel => phone ? page.tap(sel, { timeout: 5000 }) : page.click(sel, { timeout: 5000 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.removeItem('bridge-dc'));
+  await sleep(1500); // page start-up (solver compile...) is not this screen's
+  await page.evaluate(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: false }); });
+
+  check(await page.evaluate(() => { const b = document.getElementById('declarerBtn'); return !!b && b.previousElementSibling && b.previousElementSibling.id === 'defenceBtn' && document.querySelectorAll('#declarerBtn').length === 1; }), 'home button after Defence practice');
+  await tap('#declarerBtn');
+  check(await page.evaluate(() => DC.phase === 'finding' && /Finding a problem/.test(document.getElementById('dcInfo').textContent)), 'finding message while the worker works');
+  const t0 = Date.now();
+  await page.waitForFunction(() => DC.phase === 'ask', null, { timeout: 30000 });
+  console.log(`     first problem in ${Date.now() - t0} ms`);
+  check(await page.evaluate(() => !!DC.w), 'found in the worker');
+  check(await page.evaluate(() => !document.getElementById('declarer').classList.contains('hidden') && document.getElementById('home').classList.contains('hidden')), 'screen shown, home hidden');
+  const P = await page.evaluate(() => ({ seat: DC.p.seat, legal: DC.p.legal, best: DC.p.best, dd: DC.p.dd, kind: DC.p.kind.id, decl: DC.p.contract.declarer }));
+  console.log(`     ${P.kind}: ${P.seat}, best ${P.best.join(' ')}, legal ${P.legal.join(' ')}`);
+  check(P.decl === 'S' && (P.seat === 'S' || P.seat === 'N'), 'South declares, you play from your hand or dummy');
+  check(P.legal.some(c => P.dd[c] < P.dd[P.best[0]]), 'some card costs a trick');
+  const playable = await page.evaluate(() => [...document.querySelectorAll('#dcTable .rk.play')].map(b => b.dataset.play).sort());
+  check(JSON.stringify(playable) === JSON.stringify(P.legal.slice().sort()), 'exactly the legal cards are playable');
+  check(await page.evaluate(() => document.querySelectorAll('#dcTable .dc-hid').length === 2 && document.querySelectorAll('#dcTable .rows').length === 2), 'your hand and dummy face up, the defenders hidden');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.matches('#dcTable .rk.play')), 'focus on a playable card');
+  check(await page.evaluate(() => document.getElementById('dcAuction').textContent.length > 0), 'auction shown');
+  check((await overflow()) <= 0, 'no sideways scrolling (problem)');
+  await page.evaluate(() => { document.querySelector('#dcInfo .dc-count').open = true; });
+  check(await page.evaluate(() => /Sure tricks .* you need \d+ more[\s\S]*You hold \d+ HCP and dummy \d+/.test(document.querySelector('#dcInfo .dc-count').textContent)), 'Count your tricks: sure tricks and HCP');
+  check((await overflow()) <= 0, 'no sideways scrolling (count open)');
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-declarer-ask.png`), fullPage: true });
+  // right answer by tap
+  await tap(`#dcTable [data-play="${P.best[0]}"]`);
+  check(await page.evaluate(() => DC.phase === 'done' && /^Right\./.test(document.querySelector('#dcResult .dc-ok').textContent)), 'right card: Right');
+  check(await page.evaluate(() => /Not a guess: on \d+ layouts/.test(document.getElementById('dcResult').textContent)), 'the sampled check is explained');
+  check(await page.evaluate(() => document.querySelectorAll('#dcResult .dc-line').length === 2 && document.querySelectorAll('#dcResult .dc-line li').length >= 2), 'two lines of play');
+  check(await page.evaluate(() => document.querySelectorAll('#dcTable .dc-hid').length === 0), 'all hands shown after the answer');
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('bridge-dc')));
+  check(st && st.n === 1 && st.good === 1 && st.streak === 1, 'score kept: ' + JSON.stringify(st));
+  check(/Right 1 of 1/.test(await page.textContent('#dcScore')), 'score line');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-dcnext]')), 'focus on Next problem');
+  const inView = sel => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= -1 && r.bottom <= window.innerHeight + 1; }, sel);
+  await sleep(50); check(await inView('[data-dcnext]'), 'Next problem scrolled into view');
+  await page.evaluate(() => document.querySelectorAll('#declarer details').forEach(d => { d.open = true; }));
+  check((await overflow()) <= 0, 'no sideways scrolling (answer)');
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-declarer-right.png`), fullPage: true });
+  // the next problem: from the worker's spare (wait for it), then a wrong card by keyboard
+  await page.waitForFunction(() => !!DC.ahead, null, { timeout: 30000 });
+  await page.keyboard.press('n');
+  check(await page.evaluate(() => DC.phase === 'ask'), 'N: next problem at once (the spare)');
+  const Q = await page.evaluate(() => ({ legal: DC.p.legal, dd: DC.p.dd, best: DC.p.best }));
+  const wrong = Q.legal.find(c => Q.dd[c] < Q.dd[Q.best[0]]);
+  await page.focus(`#dcTable [data-play="${wrong}"]`); await page.keyboard.press('Enter');
+  check(await page.evaluate(() => DC.phase === 'done' && /costs \d+ tricks?\./.test(document.querySelector('#dcResult .dc-bad').textContent)), 'wrong card (Enter): costs n tricks');
+  check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bridge-dc')); return s.n === 2 && s.good === 1 && s.streak === 0; }), 'wrong answer scored, streak reset');
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-declarer-wrong.png`), fullPage: true });
+  // the menu: ruffs and discards only (the spare is dropped; a new search starts)
+  await page.selectOption('#dcGroup', 'void');
+  await page.keyboard.press('n').catch(() => { });
+  await page.waitForFunction(() => DC.phase === 'ask' && DC.p && ['ruff', 'noruff', 'discard'].includes(DC.p.kind.id), null, { timeout: 60000 }).catch(() => { });
+  check(await page.evaluate(() => DC.phase === 'ask' && ['ruff', 'noruff', 'discard'].includes(DC.p.kind.id) && localStorage.getItem('bridge-dc-group') === 'void'), 'menu: ruffs and discards only (' + await page.evaluate(() => DC.p && DC.p.kind.id) + ')');
+  await page.selectOption('#dcGroup', 'all');
+  await page.waitForFunction(() => DC.phase === 'ask', null, { timeout: 30000 });
+  await tap(`#dcTable [data-play="${await page.evaluate(() => DC.p.legal[0])}"]`);
+  const call = await page.$('#dcAuction [data-alert]');
+  if (call) { await call.click(); check(await page.evaluate(() => !!document.getElementById('explainPop')), 'tap a call: its meaning'); await page.keyboard.press('Escape'); check(await page.evaluate(() => !document.getElementById('explainPop') && DC.on), 'Escape closes the meaning first'); }
+  const longs = await page.evaluate(() => window.__long.slice());
+  check(!longs.some(x => x > 50), `no long task over 50 ms on the screen (${JSON.stringify(longs)})`);
+  // dark mode (after the long-task check: switching the colour scheme restyles the whole page)
+  await page.emulateMedia({ colorScheme: 'dark' });
+  check(await page.evaluate(() => { const r = document.querySelector('#dcTable .rows'); const cs = getComputedStyle(r); return cs.backgroundColor === 'rgb(255, 255, 255)' && cs.color === 'rgb(17, 17, 17)'; }), 'dark mode: hands dark on white');
+  check(await page.evaluate(() => { const p = document.querySelector('#dcResult p'), c = getComputedStyle(p).color; const m = c.match(/\d+/g).map(Number); return m[0] + m[1] + m[2] > 380; }), 'dark mode: explanation text light');
+  if (shots) await page.screenshot({ path: path.join(shots, `${W}-declarer-dark.png`), fullPage: true });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.keyboard.press('Escape');
+  check(await page.evaluate(() => !document.getElementById('home').classList.contains('hidden') && document.getElementById('declarer').classList.contains('hidden') && !DC.w && !DC.on), 'Escape: home, worker closed');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'declarerBtn'), 'focus back on Declarer practice');
+  // from a practice table's More menu; Leave goes back to the table
+  await tap('#practiceBtn');
+  await page.waitForFunction(() => typeof T !== 'undefined' && T && !document.getElementById('tableView').classList.contains('hidden'), null, { timeout: 10000 });
+  if (phone) await page.evaluate(() => document.querySelector('#moreBox [data-declarer]').click());
+  else { check((await overflow()) <= 0, 'table top bar still fits with the new button'); if (shots) await page.screenshot({ path: path.join(shots, `${W}-declarer-tablebar.png`) }); await tap('#moreBtn'); await tap('#moreBox [data-declarer]'); } // desktop: the tools open from More (ux4)
+  await page.waitForFunction(() => DC.phase === 'ask', null, { timeout: 30000 });
+  check(await page.evaluate(() => document.getElementById('tableView').classList.contains('hidden')), 'More > Declarer practice opens over the table');
+  await tap('#dcLeave');
+  check(await page.evaluate(() => !document.getElementById('tableView').classList.contains('hidden') && document.getElementById('declarer').classList.contains('hidden') && !DC.w), 'Leave: back to the table, worker closed');
+  check(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await ctx.close();
+}
+// fast open/Escape and rapid menu changes: old workers (closed or replaced) must not count as failures
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.evaluate(() => { window.__old = []; });
+  for (let i = 0; i < 4; i++) {
+    await page.click('#declarerBtn');
+    await page.evaluate(() => { if (DC.w) window.__old.push(DC.w); });
+    await page.keyboard.press('Escape');
+  }
+  await page.click('#declarerBtn');
+  for (const g of ['lead', 'void', 'follow', 'all', 'lead', 'all']) { await page.evaluate(() => { if (DC.w) window.__old.push(DC.w); }); await page.selectOption('#dcGroup', g); }
+  // a late error event from each old worker (as a terminated or replaced worker can send) is ignored
+  const n = await page.evaluate(() => { let k = 0; for (const w of window.__old) if (w !== DC.w) { w.dispatchEvent(new ErrorEvent('error', { message: 'late' })); k++; } return k; });
+  await page.waitForFunction(() => DC.phase === 'ask', null, { timeout: 30000 }).catch(() => { });
+  check(n >= 4 && await page.evaluate(() => DC.phase === 'ask' && !DC.noW && !DC.err && DC.fails === 0), `fast open/Escape and menu changes: still works (${n} old workers sent errors)`);
+  check(!errs.length, 'fast open/Escape: no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await ctx.close();
+}
+// no solver (the wasm can't be fetched): a message, not an endless "Finding"
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await ctx.route(/compiled\.wasm/, r => r.abort());
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.click('#declarerBtn');
+  await page.waitForFunction(() => /failed|stopped|doesn't allow/.test(document.getElementById('dcInfo').textContent), null, { timeout: 15000 }).catch(() => { });
+  check(await page.evaluate(() => /failed|stopped|doesn't allow/.test(document.getElementById('dcInfo').textContent)), 'no solver: says so (' + await page.textContent('#dcInfo') + ')');
+  check(await page.evaluate(() => !!document.querySelector('#dcInfo [data-dcretry]')), 'no solver: Try again button');
+  check(!errs.length, 'no solver: no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await ctx.close();
+}
+await browser.close(); server.close();
+console.log(fails ? `${fails} FAILED` : 'all ok');
+process.exitCode = fails ? 1 : 0;

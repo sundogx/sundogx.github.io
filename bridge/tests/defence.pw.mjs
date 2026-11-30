@@ -42,7 +42,7 @@ for (const vp of ['phone', 'desktop']) {
   await sleep(1500); // page start-up (solver compile...) is not this screen's
   await page.evaluate(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: false }); });
 
-  check(await page.evaluate(() => { const b = document.getElementById('defenceBtn'); return !!b && b.previousElementSibling && ['countingBtn', 'scoringBtn'].includes(b.previousElementSibling.id) && document.querySelectorAll('#defenceBtn, #scoringBtn').length <= 2 && !b.nextElementSibling; }), 'home button last, after Counting practice / Scoring');
+  check(await page.evaluate(() => { const b = document.getElementById('defenceBtn'); return !!b && b.previousElementSibling && ['countingBtn', 'scoringBtn'].includes(b.previousElementSibling.id) && document.querySelectorAll('#defenceBtn, #scoringBtn').length <= 2 && (!b.nextElementSibling || b.nextElementSibling.id === 'declarerBtn'); }), 'home button after Counting practice / Scoring (Declarer practice may follow)');
   await tap('#defenceBtn');
   check(await page.evaluate(() => DF.phase === 'finding' && /Finding a problem/.test(document.getElementById('dfInfo').textContent)), 'finding message while the worker works');
   const t0 = Date.now();

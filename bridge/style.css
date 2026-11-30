@@ -829,6 +829,36 @@ table.daily-lb tr.you td { font-weight: 600; }
 #defence .df-count { margin: 0 0 6px; font-size: 14px; } #defence .df-count ul { margin: 4px 0; padding-left: 18px; } #defence .df-count .red { color: #d32f2f; }
 @media (max-width: 640px) { #defence .topbar { flex-wrap: wrap; } #defence { padding: 8px; } #defence .diagram { column-gap: 4px; } #defence .diagram .rows { font-size: 15px; padding: 2px 3px; } }
 @media (max-width: 760px) { #defence #dfScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
+/* feature: declarer */
+#declarer { max-width: 980px; margin: 0 auto; padding: 12px; }
+#declarer .dc-head { margin: 4px 0; line-height: 1.45; }
+#declarer .topbar select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
+#declarer .dc-table { border-top: 0; margin-top: 0; padding-top: 0; }
+#declarer .diagram { grid-template-columns: auto auto auto; justify-content: start; column-gap: 8px; margin: 6px 0 8px; }
+#declarer .diagram .rows .rr { flex-wrap: nowrap; gap: 0; }
+#declarer .diagram .rows { font-size: 17px; background: #fff; color: #111; padding: 2px 6px; }
+#declarer .diagram .rows .red, #declarer .bp-res .red, #declarer .dc-tricks .red { color: #d32f2f; }
+#declarer .diagram .rows .rk { padding: 1px 2px; min-width: 15px; }
+#declarer .dc-mover .rows .rk.play { min-width: 26px; min-height: 30px; padding: 1px 4px; font-weight: 700; }
+#declarer .dc-mover .rows { box-shadow: inset 0 0 0 1.5px var(--brass); }
+#declarer .dc-hid { min-width: 70px; text-align: center; }
+#declarer .card.dc-you { box-shadow: inset 0 0 0 2px var(--brass); }
+#declarer .dc-youc { box-shadow: inset 0 0 0 1.5px var(--brass); padding: 0 2px; }
+#declarer .dc-cards td:first-child { padding-left: 4px; }
+#declarer .dc-cards td:nth-child(2) { font-weight: 400; white-space: normal; }
+#declarer .dc-tricks { margin: 8px 0; font-size: 14px; }
+#declarer .dc-tricks ol, #declarer .dc-line { list-style: none; padding: 0; margin: 4px 0; }
+#declarer .dc-tricks li, #declarer .dc-line li { margin: 1px 0; white-space: nowrap; }
+#declarer .dc-line { font-size: 14px; }
+#declarer .dc-lines { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0; }
+#declarer .dc-lines .lbl { font-size: 13px; color: var(--ink-soft); }
+#declarer .dc-win { font-weight: 700; }
+#declarer .dc-ok b { color: #1b7f3b; } #declarer .dc-bad b { color: #b3261e; }
+#declarer .dc-auc .agrid { margin-bottom: 4px; }
+#declarer .replay .tr.cmp { height: 124px; } #declarer .replay .at-W, #declarer .replay .at-E { top: 33px; } /* your card and the one led from the other hand both show (N and S don't overlap) */
+#declarer .dc-count { margin: 0 0 6px; font-size: 14px; } #declarer .dc-count ul { margin: 4px 0; padding-left: 18px; } #declarer .dc-count .red { color: #d32f2f; }
+@media (max-width: 640px) { #declarer .topbar { flex-wrap: wrap; } #declarer { padding: 8px; } #declarer .diagram { column-gap: 4px; } #declarer .diagram .rows { font-size: 15px; padding: 2px 3px; } }
+@media (max-width: 760px) { #declarer #dcScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: playfrom */
 ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-height: 0; font: inherit; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* feature: minibridge — declarer's contract panel, and the new-practice dialog */
