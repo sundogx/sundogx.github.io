@@ -21,6 +21,7 @@ const DR = {
   on: false, kind: 'all', cur: null, pick: null, sol: null, solErr: false, anyway: false,
   scanRec: null, timer: 0, w: null, url: null, idle: 0, n: 0, wait: new Map(), noSolver: false, done: 0,
   bw: null, bwFail: false, bpend: new Map(), bids: new Set(), bchanged: false, bidle: 0, // the bidding check's worker (perf11)
+  go: 0, fgen: 0, // the first problem's steps and the focus after drawing (perf12)
 };
 
 // ---- Pure helpers (also used by tests/drilltest.js) ----
@@ -153,14 +154,15 @@ self.onmessage = async e => {
   DR.url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
   const w = DR.w = new Worker(DR.url);
   if (typeof ddGiveWasm === 'function') ddGiveWasm(w);
-  w.onmessage = e => { const f = DR.wait.get(e.data.k); if (f) { DR.wait.delete(e.data.k); f(e.data); } drIdle(); };
-  w.onerror = () => { const fs = [...DR.wait.values()]; DR.wait.clear(); drDropWorker(); for (const f of fs) f({ error: 'worker failed' }); };
+  // a worker already dropped (Leave, then back within a moment) must not touch the new one (perf12 review)
+  w.onmessage = e => { if (DR.w !== w) return; const f = DR.wait.get(e.data.k); if (f) { DR.wait.delete(e.data.k); f(e.data); } drIdle(); };
+  w.onerror = () => { if (DR.w !== w) return; const fs = [...DR.wait.values()]; DR.wait.clear(); drDropWorker(); for (const f of fs) f({ error: 'worker failed' }); };
   return w;
 }
 // the worker and its blob URL go when the screen closes, or after a while with nothing to solve (frees the solver's memory)
 function drDropWorker() {
   clearTimeout(DR.idle); DR.idle = 0;
-  if (DR.w) { try { DR.w.terminate(); } catch (e) { } DR.w = null; }
+  if (DR.w) { const w = DR.w; DR.w = null; w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } }
   if (DR.url) { try { URL.revokeObjectURL(DR.url); } catch (e) { } DR.url = null; }
 }
 function drIdle() {
@@ -205,16 +207,40 @@ function startDrills() {
   drEl('drKind').value = DR.kind;
   clearInterval(lobbyTimer);
   drEl('drInfo').innerHTML = '<p class="note">Loading your boards…</p>';
+  const go = ++DR.go;
   Stats.open().then(() => {
-    if (!DR.on) return;
+    if (!DR.on || go !== DR.go) return;
     drState = drLoad(); drSave();
-    drNext(true);
-    clearInterval(DR.timer); DR.timer = setInterval(() => { try { drStep(); } catch (e) { console.error(e); } }, 300);
-    drStep();
+    // The first problem in short steps, each its own task, so none is long on a slow phone (perf12; at 4x CPU it was one
+    // 110-145 ms task): the first date shown (Intl starts up, ~40 ms), the problem's auction explained (into app.js's
+    // cache, ~30 ms the first time, in slices), then the problem drawn (drNext), focus once it is on screen (drFocusSoon).
+    // A step that returns true runs again in the next task.
+    const warm = { n: 0 };
+    const steps = [drWarmDate, () => drWarmAuction(warm), () => {
+      drNext(true);
+      clearInterval(DR.timer); DR.timer = setInterval(() => { try { drStep(); } catch (e) { console.error(e); } }, 300);
+      drStep();
+    }];
+    const run = () => { if (!DR.on || go !== DR.go) return; try { if (steps[0]() !== true) steps.shift(); } catch (e) { console.error(e); steps.shift(); } if (steps.length) setTimeout(run, 0); };
+    setTimeout(run, 0);
   });
 }
+const drWarmDate = () => new Date(0).toLocaleDateString();
+// The auction the next problem shows (as drRender / drBidRender pass it), explained ahead; a miss only costs the time.
+// The first time on a page this is mostly the browser compiling bidding.js's code (60-85 ms in one go at 6x CPU), so
+// it is done a call at a time (the first 1, 2, 3... calls: each compiles a little more), ~12 ms a task; true: not done.
+function drWarmAuction(w) {
+  if (!w.a) {
+    const it = drQueueNow()[0], r = it && drRec(it.rec);
+    if (!r || typeof callDescriptions !== 'function') return false;
+    w.a = it.kind === 'bid' ? r.h.auction.slice(0, it.i) : r.h.auction; w.vul = r.h.vul;
+  }
+  const t = Date.now();
+  while (w.n < w.a.length && Date.now() - t < 12) callDescriptions(w.a.slice(0, ++w.n), w.vul);
+  return w.n < w.a.length;
+}
 function leaveDrills(toHome = true) {
-  DR.on = false; DR.cur = null; DR.pick = null; DR.scanRec = null;
+  DR.on = false; DR.cur = null; DR.pick = null; DR.scanRec = null; DR.go++;
   clearInterval(DR.timer); DR.timer = 0;
   drDropWorker(); DR.wait.clear(); drBidDrop(); if (DR.bchanged) { DR.bchanged = false; drSave(); }
   const s = drEl('drills'); if (s) s.classList.add('hidden');
@@ -224,14 +250,14 @@ function leaveDrills(toHome = true) {
   if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 10000); }
 }
 
+const drQueueNow = () => drQueue(drS().items, DR.kind, Date.now(), DR.anyway).filter(it => drRec(it.rec));
 function drNext(focus) {
-  const s = drS(), now = Date.now();
   DR.pick = null; DR.sol = null; DR.solErr = false; DR.level = null; DR.bres = null;
-  let q = drQueue(s.items, DR.kind, now, DR.anyway).filter(it => drRec(it.rec));
+  let q = drQueueNow();
   if (q.length > 1 && DR.cur) q = q.filter(it => it.k !== DR.cur.k).concat(q.filter(it => it.k === DR.cur.k)); // not the same one twice running
   DR.cur = q[0] || null;
   drRender();
-  if (focus) drFocus();
+  if (focus) drFocusSoon();
   if (DR.cur && DR.cur.kind !== 'bid') {
     const it = DR.cur, r = drRec(it.rec), pos = drPosition(r.h, it.i);
     drSolve(r.h, pos).then(sol => { if (DR.cur !== it) return; DR.sol = sol; DR.solErr = !sol; if (DR.pick) drRender(); });
@@ -359,6 +385,13 @@ function drChoose(card) {
     if (DR.sol || DR.solErr) { clearInterval(wait); grade(); drRender(); drFocus(); }
   }, 50);
 }
+// focus after the frame is painted: focusing at once forces the new screen's layout inside this task (20-45 ms at
+// 4x CPU the first time); after the paint the layout is done. Not if you have moved on or focused something else.
+function drFocusSoon() {
+  const it = DR.cur, gen = ++DR.fgen;
+  const go = () => { if (gen !== DR.fgen || DR.cur !== it) return; const a = document.activeElement; if (!a || a === document.body || drEl('drills').contains(a) && !drEl('drTable').contains(a)) drFocus(); };
+  if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
+}
 function drFocus() {
   const sc = drEl('drills'); if (!sc || !DR.on) return;
   const b = sc.querySelector(DR.pick ? '[data-drnext]' : DR.cur ? (DR.cur.kind === 'bid' ? '#drTable .bbox button:not(:disabled)' : '#drTable .rk.play') : '#drInfo button') || sc.querySelector('#drKind');
@@ -475,8 +508,11 @@ function drBidStep() {
 // without one (or if it fails) the boards are checked here, as above. /* feature: perf11 */
 function drBidWorker() {
   if (DR.bw || DR.bwFail || typeof Worker === 'undefined' || typeof document === 'undefined') return DR.bw;
-  try { DR.bw = new Worker('js/drbid-worker.js'); } catch (e) { DR.bwFail = true; return null; }
-  DR.bw.onmessage = e => {
+  let w;
+  try { w = DR.bw = new Worker('js/drbid-worker.js'); } catch (e) { DR.bwFail = true; return null; }
+  // a worker already dropped (Leave, then back within a moment) must not touch the new one (perf12 review)
+  w.onmessage = e => {
+    if (DR.bw !== w) return;
     const m = e.data, id = DR.bpend.get(m.k); if (id === undefined) return;
     DR.bpend.delete(m.k); DR.bids.delete(id);
     const s = drS();
@@ -487,8 +523,8 @@ function drBidWorker() {
       clearTimeout(DR.bidle); DR.bidle = setTimeout(() => { if (!DR.bpend.size) drBidDrop(); }, 30e3);
     }
   };
-  DR.bw.onerror = e => { if (e && e.preventDefault) e.preventDefault(); DR.bwFail = true; drBidDrop(); }; // the boards sent are checked here instead
-  return DR.bw;
+  w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); if (DR.bw !== w) return; DR.bwFail = true; drBidDrop(); }; // the boards sent are checked here instead
+  return w;
 }
 // send one board; false when it can't be sent (then it is checked on the main thread)
 function drBidPost(w, r, dd) {
@@ -500,7 +536,7 @@ function drBidPost(w, r, dd) {
 }
 function drBidDrop() {
   clearTimeout(DR.bidle); DR.bpend.clear(); DR.bids.clear();
-  if (DR.bw) { try { DR.bw.terminate(); } catch (e) { } DR.bw = null; }
+  if (DR.bw) { const w = DR.bw; DR.bw = null; w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } }
 }
 
 // the problem: your hand, the auction so far (every call explained by the system), the bidding box

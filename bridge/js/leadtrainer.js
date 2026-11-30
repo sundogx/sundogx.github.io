@@ -11,6 +11,7 @@ const LT = {
   phase: 'idle', // 'dealing', 'lead' (your choice), 'eval' (solving), 'done'
   res: null, actual: null, t0: 0, ms: 0, err: null, scored: false, gen: 0,
   ws: [], n: 0, wait: new Map(), timer: null, prog: null,
+  dw: null, dwFail: false, dwait: new Map(), pre: null, want: null, // the dealing worker (perf12)
   // layouts wanted, soft time budget (each worker stops before a solve that would end past it) and hard stop.
   // A lead solve (13 cards each) is slow: ~70-680 ms per layout on a desktop core, heavy tail, so on a slow phone
   // the budget, not K, decides how many layouts are used (see README).
@@ -56,7 +57,7 @@ function startLeadTrainer() {
 }
 // toHome false: another screen (the practice table) takes over
 function leaveLeadTrainer(toHome = true) {
-  LT.on = false; LT.gen++; ltStop(); ltClose();
+  LT.on = false; LT.gen++; ltStop(); ltClose(); ltDealDrop();
   const s = ltEl('leadTrainer'); if (s) s.classList.add('hidden');
   if (!toHome) return;
   ltEl('home').classList.remove('hidden');
@@ -80,27 +81,98 @@ function ltWanted(c, kind) {
   if (kind === 'suit') return c.strain !== 'N';
   return true;
 }
-// Deals in slices of ~40 ms so the page stays responsive (an auction takes ~15 ms; about 1 deal in 4 has East declaring).
+// One deal of the kind wanted, or null when none turned up before `end` (Date.now()). Also run by js/ltdeal-worker.js.
+// A rare kind (notrump games...) that doesn't turn up within 3 s of t0: take any contract East declares.
+function ltSearch(kind, t0, end) {
+  while (Date.now() < end) {
+    const board = 1 + Math.floor(Math.random() * 16), dealer = boardDealer(board), vul = boardVul(board), hands = deal();
+    const auction = ltAuction(hands, dealer, vul), c = finalContract(auction);
+    if (ltWanted(c, kind) || (Date.now() - t0 > 3000 && ltWanted(c, 'any'))) return { board, dealer, vul, hands, auction, contract: c };
+  }
+  return null;
+}
+// Without the worker: deals here in slices of ~40 ms so the page stays responsive (about 1 deal in 4 has East declaring).
 function ltFind(kind, gen, done) {
   const t0 = Date.now(), slice = () => {
     if (gen !== LT.gen) return;
-    const end = Date.now() + 40;
-    while (Date.now() < end) {
-      const board = 1 + Math.floor(Math.random() * 16), dealer = boardDealer(board), vul = boardVul(board), hands = deal();
-      const auction = ltAuction(hands, dealer, vul), c = finalContract(auction);
-      // a rare kind (notrump games...) that doesn't turn up within 3 s: take any contract East declares
-      if (ltWanted(c, kind) || (Date.now() - t0 > 3000 && ltWanted(c, 'any'))) return done({ board, dealer, vul, hands, auction, contract: c });
-    }
-    setTimeout(slice, 0);
+    const d = ltSearch(kind, t0, Date.now() + 40);
+    if (d) done(d); else setTimeout(slice, 0);
   };
   slice();
 }
+// The deals come from a worker of its own (js/ltdeal-worker.js, the same ltSearch), one ahead: while you think about
+// your lead the next deal of the same kind is found, so Next shows it at once. Without workers (or after a worker
+// error) ltFind deals here as before. /* feature: perf12 */
+function ltDealWorker() {
+  if (LT.dw || LT.dwFail || typeof Worker === 'undefined') return LT.dw;
+  let w;
+  try { w = LT.dw = new Worker('js/ltdeal-worker.js'); } catch (e) { LT.dwFail = true; return null; }
+  // a worker already dropped (Leave, then back within a moment) must not touch the new one
+  w.onmessage = e => { if (LT.dw !== w) return; const f = LT.dwait.get(e.data.k); if (f) { LT.dwait.delete(e.data.k); f(e.data.d); } };
+  w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); if (LT.dw !== w) return; LT.dwFail = true; ltDealDrop(true); };
+  return w;
+}
+// a deal asked of the worker: { kind, d (once found), cb (wants it now), gen } or null without the worker
+function ltAsk(kind) {
+  const w = ltDealWorker(); if (!w) return null;
+  const p = { kind, d: null, cb: null, gen: 0 }, k = ++LT.n;
+  LT.dwait.set(k, d => {
+    if (LT.want === p) LT.want = null;
+    if (!d) { if (p.cb) ltFind(kind, p.gen, p.cb); return; } // the worker failed: deal here
+    if (p.cb) p.cb(d); else p.d = d;
+  });
+  try { w.postMessage({ k, kind }); } catch (e) { LT.dwait.delete(k); LT.dwFail = true; return null; }
+  return p;
+}
+// The worker also explains the auction's calls and the page puts them in app.js's callDescriptions cache under the
+// same key, so the auction box is drawn without working them out here (~50 ms at 6x CPU the first time on the page).
+// ltDescKey and ltCallDescs are callDescriptions' key and body (js/app.js; keep the two the same, or have app.js call
+// these). tests/ltdeal.pw.mjs checks the worker's explanations equal callDescriptions'.
+const ltDescKey = (auction, vul) => (vul || '') + '|' + auction.map(a => a.by + a.call).join(' ');
+function ltCallDescs(auction, vul) {
+  let r = auction.map(() => ({ text: null, alert: null }));
+  try {
+    const metas = auctionMetas(auction, vul);
+    r = auction.map((a, i) => ({ text: describeCall(auction, i, vul, metas), alert: (metas[i] && metas[i].alert) || null }));
+  } catch (e) { /* no explanations rather than no auction */ }
+  return r;
+}
+function ltDescsIn(auction, vul, descs) {
+  if (!Array.isArray(descs) || descs.length !== auction.length || typeof callDescCache === 'undefined') return;
+  const key = ltDescKey(auction, vul);
+  if (callDescCache.has(key)) return;
+  if (callDescCache.size > 40) callDescCache.delete(callDescCache.keys().next().value);
+  callDescCache.set(key, descs);
+}
+// focus once the deal is painted (focusing at once forces the layout inside this task: 20-40 ms at 4-6x CPU, first time)
+function ltFocusSoon() {
+  const gen = LT.gen, go = () => { const a = document.activeElement; if (gen === LT.gen && LT.phase === 'lead' && (!a || a === document.body || ltEl('leadTrainer').contains(a))) ltFocus(); };
+  if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
+}
+// the worker goes when the screen closes (or fails: what it still owed is dealt here)
+function ltDealDrop(failed) {
+  const fs = [...LT.dwait.values()]; LT.dwait.clear(); LT.pre = LT.want = null;
+  if (LT.dw) { const w = LT.dw; LT.dw = null; w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } }
+  if (failed) for (const f of fs) f(null);
+}
 function ltNext() {
   ltStop();
-  const gen = ++LT.gen;
+  const gen = ++LT.gen, kind = LT.kind;
   Object.assign(LT, { phase: 'dealing', pick: null, res: null, actual: null, err: null, scored: false });
+  const show = ({ descs, ...d }) => {
+    if (gen !== LT.gen) return;
+    ltDescsIn(d.auction, d.vul, descs);
+    Object.assign(LT, d, { phase: 'lead' }); ltRender(); ltFocusSoon();
+    if (!LT.pre && LT.on) LT.pre = ltAsk(kind); // the next one, found while you choose
+  };
+  // the deal found ahead, or the one still being looked for, if of this kind; else ask for one
+  let p = LT.pre && LT.pre.kind === kind ? LT.pre : LT.want && LT.want.kind === kind ? LT.want : null;
+  LT.pre = LT.want = null;
+  if (p && p.d) { show(p.d); return; }
   ltRender();
-  ltFind(LT.kind, gen, d => { if (gen !== LT.gen) return; Object.assign(LT, d, { phase: 'lead' }); ltRender(); ltFocus(); });
+  p = p || ltAsk(kind);
+  if (!p) { ltFind(kind, gen, show); return; }
+  p.cb = show; p.gen = gen; LT.want = p;
 }
 
 // ---- Workers: the page's DDS worker (js/dds-worker.js leadSamples), kept while this screen is open ----
@@ -291,10 +363,12 @@ function ltClick(e) {
   else return;
   e.stopPropagation();
 }
+if (typeof document !== 'undefined') { // not in js/ltdeal-worker.js
 document.addEventListener('keydown', e => { // N for the next deal once the analysis is shown
   if (!LT.on || LT.phase !== 'done' || e.ctrlKey || e.metaKey || e.altKey || /input|textarea|select/i.test(e.target.tagName || '')) return;
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); ltNext(); }
 });
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-leadtrainer]')) startLeadTrainer(); });
+}
 // the practice table's More menu offers it at practice tables only
 const LeadTrainer = { render(t) { const b = ltEl('ltMoreBtn'); if (b) b.classList.toggle('hidden', !(t && t.local)); } };
