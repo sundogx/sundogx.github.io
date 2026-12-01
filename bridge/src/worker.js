@@ -4,6 +4,10 @@
 // they are allowed to see. A single Lobby object keeps the list of public tables.
 import { DurableObject } from 'cloudflare:workers';
 import * as G from './game.js';
+import { warmRobots } from './warm.js';
+
+// (round 19) compile the robots' search code while the isolate starts (global scope), not in the first robot's request
+try { warmRobots(G); } catch (e) { console.error(e); }
 
 const { SEATS, A } = G;
 const IDLE_DELETE_MS = 3 * 24 * 3600e3; // tables nobody has touched for 3 days are deleted

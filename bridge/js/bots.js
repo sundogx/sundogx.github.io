@@ -207,12 +207,14 @@ function botRollout(t, seat, rc) {
   for (const x of play.tricks) for (const pc of x.cards.slice(1)) if (pc.card[0] !== x.cards[0].card[0] && out[pc.seat]) out[pc.seat].add(x.cards[0].card[0]);
   const n0 = rem[hidden[0]].length, n1 = rem[hidden[1]].length;
   const rand = seededRand('roll:' + seat + ':' + SEATS.map(s => visible.has(s) ? rem[s].join('') : '').join('|') + ':' + pool.join('') + ':' + play.tricks.map(x => x.cards.map(pc => pc.card).join('')).join(''));
+  const free = []; // (scratch, emptied by each deal; the hands dealt are new arrays)
   const deal1 = () => {
-    const h = { [hidden[0]]: [], [hidden[1]]: [] }, free = [];
-    for (const x of pool) { if (out[hidden[0]].has(x[0])) h[hidden[1]].push(x); else if (out[hidden[1]].has(x[0])) h[hidden[0]].push(x); else free.push(x); }
-    if (h[hidden[0]].length > n0 || h[hidden[1]].length > n1) return null;
+    const h0 = [], h1 = [], h = { [hidden[0]]: h0, [hidden[1]]: h1 }, o0 = out[hidden[0]], o1 = out[hidden[1]];
+    free.length = 0;
+    for (let i = 0; i < pool.length; i++) { const x = pool[i]; if (o0.has(x[0])) h1.push(x); else if (o1.has(x[0])) h0.push(x); else free.push(x); }
+    if (h0.length > n0 || h1.length > n1) return null;
     for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = free[i]; free[i] = free[j]; free[j] = z; }
-    for (const x of free) (h[hidden[0]].length < n0 ? h[hidden[0]] : h[hidden[1]]).push(x);
+    for (let i = 0; i < free.length; i++) (h0.length < n0 ? h0 : h1).push(free[i]);
     return h;
   };
   // The budget, in heuristic cards, covers all the work: the auction limits and the pool of layouts as well as the
@@ -242,7 +244,7 @@ function botRollout(t, seat, rc) {
   for (let k = 0; k < P; k++) {
     const h = deal1(); if (!h) return null;
     for (let i = 0; i < 5; i++) { a0[i] = base[0][i]; a1[i] = base[1][i]; }
-    for (const x of h[hidden[0]]) { const v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; }
+    { const hh = h[hidden[0]]; for (let q = 0; q < hh.length; q++) { const x = hh[q], v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; } }
     lays.push(h); pens.push(lims ? pen1(lims[0], a0[4], a0) + pen1(lims[1], a1[4], a1) : 0);
   }
   lays = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]).slice(0, K).map(i => lays[i]);
@@ -358,12 +360,14 @@ function botEndgame(t, seat, rc) {
   const hv = new Array(16).fill(0), hid = hidden.map(s => SEATS.indexOf(s) * 4);
   for (let i = 0; i < 4; i++) if (visible.has(SEATS[i])) for (const x of rem[SEATS[i]]) hv[i * 4 + CL_SUIT[x[0]]] |= 1 << rankOf(x);
   // a random layout: cards of a suit one hand has shown out of go to the other, the rest at random
+  const free = []; // (scratch, emptied by each deal; the hands dealt are new arrays)
   const deal1 = () => {
-    const h = { [hidden[0]]: [], [hidden[1]]: [] }, free = [];
-    for (const x of pool) { if (out[hidden[0]].has(x[0])) h[hidden[1]].push(x); else if (out[hidden[1]].has(x[0])) h[hidden[0]].push(x); else free.push(x); }
-    if (h[hidden[0]].length > n0 || h[hidden[1]].length > n1) return null;
+    const h0 = [], h1 = [], h = { [hidden[0]]: h0, [hidden[1]]: h1 }, o0 = out[hidden[0]], o1 = out[hidden[1]];
+    free.length = 0;
+    for (let i = 0; i < pool.length; i++) { const x = pool[i]; if (o0.has(x[0])) h1.push(x); else if (o1.has(x[0])) h0.push(x); else free.push(x); }
+    if (h0.length > n0 || h1.length > n1) return null;
     for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = free[i]; free[i] = free[j]; free[j] = z; }
-    for (const x of free) (h[hidden[0]].length < n0 ? h[hidden[0]] : h[hidden[1]]).push(x);
+    for (let i = 0; i < free.length; i++) (h0.length < n0 ? h0 : h1).push(free[i]);
     return h;
   };
   // (round 11) deal a pool of END_POOL layouts and solve the ones that fit the auction best first (what each hidden
@@ -389,7 +393,7 @@ function botEndgame(t, seat, rc) {
     for (let k = 0; k < P; k++) {
       const h = deal1(); if (!h) return null;
       for (let i = 0; i < 5; i++) { a0[i] = base[0][i]; a1[i] = base[1][i]; }
-      for (const x of h[hidden[0]]) { const v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; }
+      { const hh = h[hidden[0]]; for (let q = 0; q < hh.length; q++) { const x = hh[q], v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; } }
       lays.push(h); pens.push(pen1(lims[0], a0[4], a0) + pen1(lims[1], a1[4], a1));
     }
     const o = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]); // stable: equal fits keep the dealt order
@@ -412,7 +416,7 @@ function botEndgame(t, seat, rc) {
     const h = lays ? lays[k] : deal1();
     if (!h) return null;
     const hl = hv.slice();
-    for (let j = 0; j < 2; j++) for (const x of h[hidden[j]]) hl[hid[j] + CL_SUIT[x[0]]] |= 1 << rankOf(x);
+    for (let j = 0; j < 2; j++) { const hh = h[hidden[j]]; for (let q = 0; q < hh.length; q++) { const x = hh[q]; hl[hid[j] + CL_SUIT[x[0]]] |= 1 << rankOf(x); } }
     // this side's tricks after each candidate: the heuristic's card exactly, the others compared with it
     const val = cands.map(() => 0), order = [ri, ...cands.keys()].filter((i, j) => j === 0 || i !== ri);
     let ok = true, base = 0;
@@ -1054,7 +1058,7 @@ const clLow = m => 31 - Math.clz32(m & -m);
 // cards by seat) replaces the real ones, for trying other layouts.
 function claimPos(t, hands) {
   const play = t.play, c = t.contract, h = new Array(16).fill(0);
-  for (let i = 0; i < 4; i++) for (const x of hands ? hands[SEATS[i]] : remainingHand(t.hands, play, SEATS[i])) h[i * 4 + CL_SUIT[x[0]]] |= 1 << rankOf(x);
+  for (let i = 0; i < 4; i++) { const hh = hands ? hands[SEATS[i]] : remainingHand(t.hands, play, SEATS[i]); for (let q = 0; q < hh.length; q++) { const x = hh[q]; h[i * 4 + CL_SUIT[x[0]]] |= 1 << rankOf(x); } }
   const tr = play.tricks[play.tricks.length - 1], open = !!(tr && tr.cards.length < 4);
   const cur = open ? tr.cards.map(pc => [SEATS.indexOf(pc.seat), CL_SUIT[pc.card[0]], rankOf(pc.card)]) : [];
   return { h, trump: c.strain === 'N' ? -1 : CL_SUIT[c.strain], leader: SEATS.indexOf(open ? tr.leader : playTurn(play, c)), cur };
@@ -1063,19 +1067,20 @@ function claimPos(t, hands) {
 // side: 0 for N-S, 1 for E-W. Returns { win(n), value(), nodes() }: win(n) says whether `side` takes at least n of
 // the remaining tricks (the one in progress included), value() how many it takes; both null past maxNodes.
 let clTable = null, clBufs = null;
+const clPw = new Int32Array(4);
 function clTT() { // 2^16 entries, made once
   if (!clTable) { const n = 1 << 16; clTable = { K: new Int32Array(n * 4), V: new Int8Array(n * 3), G: new Int32Array(n), mask: n - 1, gen: 0 }; }
   return clTable;
 }
 function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share: {} kept by the caller (the same side and trumps), so its solves share the transposition table
-  const h = Int32Array.from(pos.h), trump = pos.trump, k0 = pos.cur.length;
+  const h = new Int32Array(16), trump = pos.trump, k0 = pos.cur.length;
   // the cards of every trick on the search path (index: 4 * trick + place in the trick), the moves tried there and
   // the keys kept for the search after the card that ends a trick: scratch tables shared by all solvers (a search
   // runs to its end before another starts; win() puts back the cards of the trick in progress)
   if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), scBuf: new Int32Array(14), kBuf: new Int32Array(56 * 14 * 4), kOk: new Uint8Array(56 * 14) };
   const { tSeat, tSuit, tRank, mvBuf, scBuf, kBuf, kOk } = clBufs;
   const setCur = () => { for (let k = 0; k < k0; k++) { const q = pos.cur[k]; tSeat[k] = q[0]; tSuit[k] = q[1]; tRank[k] = q[2]; } };
-  let cards = 0; for (const m of h) cards += clBits(m);
+  let cards = 0; for (let i = 0; i < 16; i++) { h[i] = pos.h[i]; cards += clBits(h[i]); }
   const L0 = (cards + k0) / 4;
   let leader = pos.leader, left = L0, nodes = 0;
   const winnerAt = b => { let w = b; for (let j = b + 1; j < b + 4; j++) if (tSuit[j] === tSuit[w] ? tRank[j] > tRank[w] : tSuit[j] === trump) w = j; return tSeat[w]; };
@@ -1101,7 +1106,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       const tops = m ? clBits(m >>> (clTop(others) + 1)) : 0;
       if (tops < oppTr) return tops;
     }
-    let lc = 0; const pw = [0, 0, 0, 0];
+    let lc = 0; const pw = clPw; // (a scratch table: quick() never runs inside itself)
     for (let su = 0; su < 4; su++) { lc += cash(L, su); pw[su] = cash(P, su); }
     let best = lc;
     for (let s = 0; s < 4; s++) {
