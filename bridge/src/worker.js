@@ -788,6 +788,36 @@ export class TableRoom extends DurableObject {
       await this.planAlarm();
     }
   }
+  // (round 21) A robot on lead at a trick start late in the play first checks whether to claim (A.robotStep, js/table.js
+  // robotClaim: up to ROBOT_CLAIM_NODES solver nodes) and then works out its card (endgame search, rollouts): together
+  // up to ~10 ms of CPU, the free plan's limit for one request. So the check runs here on its own: its answer goes to
+  // robotClaimNote (the same path the page's DD worker uses), and when it doesn't claim the alarm is set again at once,
+  // so the card is worked out in the next alarm, where robotClaim reads the noted answer instead of searching again.
+  // The conditions copy robotClaim's (a check it wouldn't make costs CPU but changes nothing: the note is keyed by the
+  // position). Only with 8 or fewer tricks left: before that the check is capped at 500 nodes (robotClaimCount).
+  // Returns true when this alarm is done (the card is still to come).
+  async claimFirst() {
+    const t = this.t;
+    if (t.local || t.phase !== 'play' || t.claim || t.timeUp || t.undoReq) return false;
+    const by = G.controllerOf(t, G.turnSeat(t)), o = G.occupant(t, by);
+    if (!o || o.kind !== 'robot') return false;
+    if (by !== t.contract.declarer) { const p = G.occupant(t, G.partnerOf(by)); if (!p || p.kind !== 'robot') return false; }
+    const tr = t.play.tricks[t.play.tricks.length - 1];
+    if (!tr || tr.cards.length < 4) return false;
+    const done = G.completedTricks(t.play).length, side = G.sideOf(by);
+    if (13 - done > 8 || 13 - done < 2) return false;
+    const last = t.robotClaimAt && t.robotClaimAt.b === t.board && t.robotClaimAt.side === side ? t.robotClaimAt.d : -9;
+    if (done < last + 2) return false;
+    const key = G.robotClaimKey(t, by, G.ROBOT_CLAIM_NODES);
+    if (this.claimKey === key) return false; // checked in the alarm before: play now
+    let n;
+    try { n = G.robotClaimCount(t, by, G.ROBOT_CLAIM_NODES); } catch (e) { console.error(e); return false; }
+    G.robotClaimNote({ key, n });
+    this.claimKey = key;
+    if (n != null) return false; // it claims: robotStep makes the claim with the noted count, in this alarm
+    await this.setAlarm(Date.now());
+    return true;
+  }
   // No robot to move: wake up when the board's time runs out, when a robot should stand in for an away player
   // the table is waiting for (only if someone else is here to play on), or to delete the table once it is idle.
   async planAlarm() {
@@ -953,6 +983,7 @@ export class TableRoom extends DurableObject {
     if (this.robotPending()) {
       const th = this.getThink(), key = this.t.phase === 'play' ? G.playKey(this.t) : null;
       if (th && key && th.key === key && !th.done && Date.now() < th.at + THINK_MS) { await this.setAlarm(th.at + THINK_MS); return; } // still thinking
+      if (await this.claimFirst()) return; // the robot's claim check alone; its card in the next alarm
       if (th && key && th.key === key && !th.done) this.thinkMissed(th);
       const hint = th && th.done && th.card && th.key === key ? { key, card: th.card } : null;
       const ok = await this.apply({}, t => {
@@ -1127,18 +1158,25 @@ export class Lobby extends DurableObject {
     return 0;
   }
   /* feature: daily (see dailyRoute) */
+  // (round 21) The checks read memory where it can: the rows once listed (dailyRows), and the 'daily' mark, the
+  // address lists and the board counts once read (written through, as only this object writes them; the day's alarm
+  // forgets them with the rows). A post that would have read 4 rows reads none once they are known.
   async dailyPost(rec, ipKey) {
-    const now = Date.now(), st = this.ctx.storage;
-    if (!(await st.get('daily'))) { await st.put('daily', now); await st.setAlarm(now + DAILY_KEEP_MS); }
-    const key = 'r:' + rec.board + ':' + rec.uid;
-    if (await st.get(key)) return { error: 'already played', status: 409 };
-    const ik = 'i:' + ipKey, recent = ((await st.get(ik)) || []).filter(x => now - x < 3600e3);
+    const now = Date.now(), st = this.ctx.storage, m = this.dmem ??= { started: false, ip: new Map(), n: new Map() };
+    if (!m.started) { if (!(await st.get('daily'))) { await st.put('daily', now); await st.setAlarm(now + DAILY_KEEP_MS); } m.started = true; }
+    const key = 'r:' + rec.board + ':' + rec.uid, d = this.dailyD;
+    if (d ? d.byKey.has(key) : await st.get(key)) return { error: 'already played', status: 409 };
+    const ik = 'i:' + ipKey, nk = 'n:' + rec.board;
+    if (!m.ip.has(ik)) { if (m.ip.size >= 5000) m.ip.clear(); m.ip.set(ik, (await st.get(ik)) || []); }
+    const recent = m.ip.get(ik).filter(x => now - x < 3600e3);
     if (recent.length >= DAILY_IP_PER_HOUR) return { error: 'too many results, try again later', status: 429 };
-    const n = (await st.get('n:' + rec.board)) || 0;
+    if (!m.n.has(nk)) m.n.set(nk, (await st.get(nk)) || 0);
+    const n = m.n.get(nk);
     if (n >= DAILY_MAX_PER_BOARD) return { error: 'board full', status: 503 };
     recent.push(now);
     const row = { ...rec, at: now };
-    await st.put({ [ik]: recent, [key]: row, ['n:' + rec.board]: n + 1 });
+    await st.put({ [ik]: recent, [key]: row, [nk]: n + 1 });
+    m.ip.set(ik, recent); m.n.set(nk, n + 1);
     if (this.daily) dailyInsert(await this.daily, key, row); // (not loaded yet: the first read lists it with the rest)
     return { ok: true };
   }
@@ -1151,7 +1189,7 @@ export class Lobby extends DurableObject {
       for (let b = 1; b <= DAILY_BOARDS; b++) d.boards[b] = [];
       for (const [k, r] of await this.ctx.storage.list({ prefix: 'r:' })) if (d.boards[r.board]) { const e = { k, r }; d.boards[r.board].push(e); d.byKey.set(k, e); }
       for (const rs of Object.values(d.boards)) rs.sort((x, y) => y.r.score - x.r.score); // (stable: ties stay in key order)
-      return d;
+      return (this.dailyD = d);
     })().catch(e => { this.daily = null; throw e; });
   }
   async dailyGet(uid) {
@@ -1207,7 +1245,7 @@ export class Lobby extends DurableObject {
     d.order = ranked;
     return { boards, overall: ranked, stamp };
   }
-  async alarm() { if (await this.ctx.storage.get('daily')) { await this.ctx.storage.deleteAll(); this.daily = null; } }
+  async alarm() { if (await this.ctx.storage.get('daily')) { await this.ctx.storage.deleteAll(); this.daily = null; this.dailyD = null; this.dmem = null; } }
   // The public tables: listed from storage once per wake, then kept in memory; every change is written through.
   async tables() {
     return this.tmap ??= (async () => new Map(await this.ctx.storage.list({ prefix: 't:' })))().catch(e => { this.tmap = null; throw e; });

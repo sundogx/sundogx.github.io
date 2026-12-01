@@ -184,19 +184,20 @@ for (const env of [{}, { TEST_TIME_SCALE: '0.0167' }]) {
     const times = []; let alarms = 0;
     while (room.t.history.length < BOARDS && alarms < 400) {
       if (room.t.phase === 'done') { await room.webSocketMessage(socks[0], JSON.stringify({ type: 'act', name: 'next', args: [] })); continue; }
-      fakeNow = Math.max(fakeNow + 1, st.alarm || 0);
+      fakeNow = Math.max(fakeNow, st.alarm || 0); // (an alarm set for now fires at once: the robot's claim check has its own alarm since round 21)
       for (const w of socks) w._a.seen = fakeNow; // everyone still pinging
-      const d0 = deser, c0 = cpu();
+      const d0 = deser, v0 = room.t.version, c0 = cpu();
       await room.alarm(); alarms++;
       times.push({ ms: cpu() - c0, deser: deser - d0 });
-      if (alarms % 7 === 0) await room.webSocketMessage(socks[1 + (alarms % ONLOOKERS)], JSON.stringify({ type: 'act', name: 'chat', args: ['hi ' + alarms] }));
+      // a chat line after every 7th move (moves, not alarms: the round-21 claim check adds alarms that change nothing)
+      if (room.t.version !== v0 && room.t.version % 7 === 0) await room.webSocketMessage(socks[1 + (room.t.version % ONLOOKERS)], JSON.stringify({ type: 'act', name: 'chat', args: ['hi ' + room.t.version] }));
     }
     res[tag] = { hist: JSON.stringify(room.t.history.map(h => [h.board, h.auction, h.play])), sent: sent.join('\n'), alarms, deser: times.reduce((a, x) => a + x.deser, 0) / times.length, ms: times.map(x => x.ms).sort((a, b) => a - b) };
   }
   assert.equal(res.new.hist, res.old.hist, 'robot play differs');
-  assert.equal(res.new.alarms, res.old.alarms);
+  // (alarm counts may differ: since round 21 a robot's claim check can take an alarm of its own)
   assert.equal(res.new.sent, res.old.sent, 'messages differ');
   const q = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))].toFixed(2);
-  console.log(`robot table, ${ONLOOKERS} onlookers, ${BOARDS} boards (${res.new.alarms} alarms): same calls, cards and messages; attachment reads ${res.old.deser.toFixed(1)} -> ${res.new.deser.toFixed(1)} an alarm; alarm CPU p50 ${q(res.old.ms, 0.5)} -> ${q(res.new.ms, 0.5)} ms (robot search included)`);
+  console.log(`robot table, ${ONLOOKERS} onlookers, ${BOARDS} boards (${res.old.alarms} -> ${res.new.alarms} alarms): same calls, cards and messages; attachment reads ${res.old.deser.toFixed(1)} -> ${res.new.deser.toFixed(1)} an alarm; alarm CPU p50 ${q(res.old.ms, 0.5)} -> ${q(res.new.ms, 0.5)} ms (robot search included)`);
 }
 console.log('serverbench: all passed');
