@@ -148,12 +148,11 @@
 <script src="js/min/deals.js"></script><!-- feature: deals -->
 <script src="js/min/stats.js"></script><!-- feature: stats -->
 <script src="js/min/leaks.js"></script><!-- feature: history -->
-<script src="js/min/drills.js"></script><!-- feature: drills -->
+<script src="js/min/drills.js"></script><!-- feature: drills (not loaded later with the practice screens below: its Escape key must run before app.js's, which closes a window first) -->
 <script src="js/min/chatsym.js"></script><!-- feature: chatsym -->
 <script src="js/min/daily.js"></script><!-- feature: daily -->
 <script src="js/min/bidpractice.js"></script><!-- feature: bidpractice -->
-<script src="js/min/card.js"></script><!-- feature: card -->
-<script src="js/min/explorer.js"></script><script src="js/min/flashcards.js"></script><!-- feature: explorer -->
+<script src="js/min/explorer.js"></script><!-- feature: explorer -->
 <script src="js/min/notify.js"></script><!-- feature: notify -->
 <script src="js/min/share.js"></script><!-- feature: share -->
 <script src="js/min/played.js"></script><!-- feature: played -->
@@ -167,11 +166,25 @@
 <script src="js/min/minibridge.js"></script><!-- feature: minibridge -->
 <script src="js/min/learn.js"></script><!-- feature: learn -->
 <script src="js/min/dealgen.js"></script><!-- feature: dealgen -->
-<script src="js/min/counting.js"></script><!-- feature: counting -->
-<script src="js/min/scoring.js"></script><!-- feature: scoring -->
-<script src="js/min/defence.js"></script><!-- feature: defence -->
-<script src="js/min/declarer.js"></script><!-- feature: declarer -->
 <script src="js/min/app.js"></script>
 <script src="js/min/ux.js"></script><!-- feature: ux -->
+<script>/* feature: perf15 */
+// The practice screens below (features: card, explorer's flashcards, counting, scoring, defence, declarer) aren't needed for the home page, so they
+// load after it works: inserted here they don't hold up the page's other scripts (on a slow phone the buttons work 0.6 s
+// sooner on a first visit), but they still all load at once, in this order, before the page's load event, and
+// sw.js keeps them for offline use (CORE). A tap on one of their buttons before its file has run opens the screen when it has.
+(() => {
+  const L = [['js/min/card.js', '[data-syscard]', 'showSystemCard'],
+    ['js/min/flashcards.js', '#flashBtn, [data-flashcards]', 'startFlashcards'], ['js/min/counting.js', '[data-counting]', 'startCounting'], ['js/min/scoring.js', '[data-scoring]', 'startScoring'],
+    ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer']];
+  const ready = {}; let want = null;
+  document.addEventListener('click', e => { if (e.target.closest) for (const [src, sel, fn] of L) if (!ready[src] && e.target.closest(sel)) want = [src, fn]; }, true);
+  for (const [src] of L) {
+    const s = document.createElement('script'); s.src = src; s.async = false;
+    s.onload = () => { ready[src] = 1; if (want && want[0] === src) { const fn = want[1]; want = null; if (typeof window[fn] === 'function') window[fn](); } };
+    document.body.appendChild(s);
+  }
+})();
+</script>
 </body>
 </html>

@@ -44,7 +44,7 @@ console.log('built src/game.js');
 // it is, so js/min/ is committed: run `node build.mjs` (npm test does too) after editing js/ and commit js/min/.
 // `node build.mjs --check` fails when js/min/ is out of date. Without esbuild (no `npm install`) the copies are verbatim.
 const minDir = join(root, 'js', 'min');
-const pageScripts = [...readFileSync(join(root, 'index.html'), 'utf8').matchAll(/src="js\/min\/([\w.-]+\.js)"/g)].map(m => m[1]);
+const pageScripts = [...readFileSync(join(root, 'index.html'), 'utf8').matchAll(/["']js\/min\/([\w.-]+\.js)["']/g)].map(m => m[1]); // its script tags and the files its loader inserts (perf15)
 let esbuild = null;
 try { esbuild = await import('esbuild'); } catch (e) { console.warn('build: esbuild not found (run npm install); js/min/ gets verbatim copies'); }
 const minify = (f, src) => esbuild
