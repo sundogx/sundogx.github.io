@@ -891,15 +891,32 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
 .reslist .aided { font-size: 11px; color: var(--ink-soft); margin-left: 4px; }
 
 /* ---------- ux (round 9) ---------- */
-/* home: the main practice button (and New practice) on the first line, the other modes on the next */
-.hero .brk { flex-basis: 100%; height: 0; }
-.hero .row { gap: 8px; }
-.hero .row > .btn:not(.primary) { padding-left: 10px; padding-right: 10px; }
+/* home (ux5): the hero holds the play actions (Practice, New practice, Daily deals) on one line (phones: Practice, then the other two side by side);
+   the practice tools sit in groups under short headings, in equal-width columns: 4 on wide screens, 2 on phones */
+.hero .row { gap: 8px; justify-content: center; align-items: stretch; }
+.hero .row > .btn:not(.primary) { padding-left: 12px; padding-right: 12px; }
+.modes { padding-bottom: 6px; }
+.modes .mgrp { margin-bottom: 8px; }
+.modes .mgrp h2 { font-size: 15px; color: var(--ink-soft); margin-bottom: 4px; }
+@media (min-width: 900px) { /* the headings in a label column, so each group is one line; the page 80 px wider so the labels fit on one line */
+  #home { max-width: 840px; }
+  .modes { padding-bottom: 8px; }
+  .modes .mgrp { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 0 10px; align-items: center; }
+  .modes .mgrp h2 { margin: 0; white-space: nowrap; }
+}
+.modes .mbtns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.modes .mbtns > .btn { padding: 7px 8px; min-height: 40px; line-height: 1.2; }
+@media (min-width: 561px) {
+  #home .pf2 { display: flex; flex-wrap: wrap; column-gap: 28px; }
+  #home .pf2 > .note { flex-basis: 100%; order: 1; } /* the storage warning under both */
+}
 @media (max-width: 560px) {
   .hero { padding: 16px 12px; }
-  .hero .brk { display: none; }
   .hero #practiceBtn { flex: 1 1 100%; }
-  .hero .row > .btn:not(.primary) { flex: 1 1 40%; padding-left: 6px; padding-right: 6px; } /* the other modes two to a line, equal widths */
+  .hero .row > .btn:not(.primary) { flex: 1 1 40%; padding-left: 6px; padding-right: 6px; } /* two to a line, equal widths */
+  .modes { padding: 12px 12px 4px; }
+  .modes .mbtns { gap: 6px; }
+  .modes .mbtns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* home: a text box and its button share one line on a phone instead of the button wrapping under it */
 #home .block .row > input[type=text] { flex: 1 1 120px; min-width: 0; }

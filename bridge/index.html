@@ -20,17 +20,19 @@
 <section id="home">
   <div class="mast"><h1>Bridge</h1><span class="suits">♠<span class="red">♥</span><span class="red">♦</span>♣</span><button class="btn small" style="margin-left:auto" data-options="1">Options</button></div>
   <div class="block hero">
-    <div class="row" style="justify-content:center"><button class="btn primary big" id="practiceBtn">Practice with robots</button><button class="btn hidden" id="practiceNew">New practice</button><span class="brk" aria-hidden="true"></span><!-- ux: primary row, then the other modes --><button class="btn" id="bidPracticeBtn">Bidding practice</button><!-- feature: bidpractice --><button class="btn" id="dailyBtn">Daily deals</button><!-- feature: daily --><button class="btn" id="explorerBtn">Bidding explorer</button><button class="btn" id="flashBtn">What do you bid?</button><!-- feature: explorer --><button class="btn" id="leadTrainerBtn" data-leadtrainer="1">Lead practice</button><!-- feature: leadtrainer --><button class="btn" id="drillsBtn" data-drills="1">Your mistakes</button><!-- feature: drills (here, not added by drills.js at DOMContentLoaded, which moved the buttons after them once painted) --><button class="btn" id="dealGenBtn" data-dealgen="1">Deal setup</button><!-- feature: dealgen --><button class="btn" id="countingBtn" data-counting="1">Counting practice</button><!-- feature: counting --><button class="btn" id="scoringBtn" data-scoring="1">Scoring</button><!-- feature: scoring --><button class="btn" id="defenceBtn" data-defence="1">Defence practice</button><!-- feature: defence --><button class="btn" id="declarerBtn" data-declarer="1">Declarer practice</button><!-- feature: declarer --></div>
+    <div class="row"><button class="btn primary big" id="practiceBtn">Practice with robots</button><button class="btn hidden" id="practiceNew">New practice</button><button class="btn" id="dailyBtn">Daily deals</button><!-- feature: daily --></div>
     <p class="note" id="practiceNote">You sit South with three robots. Nothing is shared.</p>
   </div>
 
   <div class="block">
     <h2>Play with friends</h2>
+    <div class="pf2"><!-- ux5: name and table code share a line on wide screens -->
     <div class="row" style="margin-bottom:8px"><input type="text" id="nameInput" maxlength="20" placeholder="Your name" aria-label="Your name" autocomplete="nickname" style="max-width:220px"><button class="btn" id="saveName">Save name</button></div>
     <p class="note" id="storageNote"></p>
     <div class="row" style="margin-bottom:8px">
       <input type="text" id="codeInput" maxlength="5" placeholder="Table code" aria-label="Table code" autocomplete="off" style="max-width:140px;text-transform:uppercase">
       <button class="btn" id="joinCodeBtn">Join with code</button>
+    </div>
     </div>
     <p class="note hidden" id="joinState" role="status"></p>
     <div class="row">
@@ -46,6 +48,15 @@
       <p class="note">Private tables don't appear in the list. Share the 5-letter code instead. A team match opens two rooms that play the same deals, with teams swapping directions between them, scored in IMPs.</p>
       <div class="row"><button class="btn small" id="otherDeviceBtn">Play as me on another device</button></div>
     </details>
+  </div>
+
+  <!-- ux5: the practice tools in groups under short headings, after Play with friends so both main actions stay at the top on a phone.
+       Every group is a 4-column grid (2 on phones; 4/2/4 buttons, so no empty slots on a phone) with its heading in a label column from 900 px.
+       Bidding and Review come first so Bidding practice and Your mistakes stay above the fold on a 390x844 phone. New tools go into one of these groups. -->
+  <div class="block modes">
+    <div class="mgrp" role="group" aria-labelledby="mgBid"><h2 id="mgBid">Bidding</h2><div class="mbtns"><button class="btn" id="bidPracticeBtn">Bidding practice</button><!-- feature: bidpractice --><button class="btn" id="flashBtn">What do you bid?</button><button class="btn" id="explorerBtn">Bidding explorer</button><!-- feature: explorer --><button class="btn" id="dealGenBtn" data-dealgen="1">Deal setup</button><!-- feature: dealgen --></div></div>
+    <div class="mgrp" role="group" aria-labelledby="mgTools"><h2 id="mgTools">Review and tools</h2><div class="mbtns"><button class="btn" id="drillsBtn" data-drills="1">Your mistakes</button><!-- feature: drills (here, not added by drills.js at DOMContentLoaded, which moved the buttons after them once painted) --><button class="btn" id="scoringBtn" data-scoring="1">Scoring</button><!-- feature: scoring --></div></div>
+    <div class="mgrp" role="group" aria-labelledby="mgCard"><h2 id="mgCard">Card play</h2><div class="mbtns"><button class="btn" id="leadTrainerBtn" data-leadtrainer="1">Lead practice</button><!-- feature: leadtrainer --><button class="btn" id="countingBtn" data-counting="1">Counting practice</button><!-- feature: counting --><button class="btn" id="defenceBtn" data-defence="1">Defence practice</button><!-- feature: defence --><button class="btn" id="declarerBtn" data-declarer="1">Declarer practice</button><!-- feature: declarer --></div></div>
   </div>
 
   <div class="block">
