@@ -100,7 +100,9 @@ function botPlayOld(t, seat) {
 
 
 const FIN_SHARE = 0.45; // declarer's third hand finesses only if the second hand has at least this share of the opponents' high cards
-const BOT_DEFAULT_OFF = ['trlead', 'holdup']; // measured as neutral or harmful against the previous heuristic (tests/heurstim.js)
+// measured as neutral or harmful against the previous heuristic (tests/heurstim.js); rolldef (round 19): within the
+// server's CPU budget (ROLL_CARDS 150) the defenders' rollouts measured flat (+0.017 +- 0.016 IMPs a board)
+const BOT_DEFAULT_OFF = ['trlead', 'holdup', 'rolldef'];
 const OFF = k => ((typeof globalThis !== 'undefined' && globalThis.BOT_OFF) || BOT_DEFAULT_OFF).includes(k);
 const EXP = k => typeof globalThis !== 'undefined' && !!globalThis.BOT_EXP && globalThis.BOT_EXP.includes(k); // experiments (tests/heurstim.js NEWEXP)
 // ---- Card play v2: finesses, hold-ups, covering honours, ruffing in the short hand, signals ----
@@ -155,8 +157,133 @@ function botPlay(t, seat, want) {
   if (want || OFF('end')) return card;
   if (!EXP('end') && (t.phase !== 'play' || (typeof Learn !== 'undefined' && (() => { try { const lv = Learn.robotLevel(t, seat); return lv && lv.heuristic; } catch (e) { return false; } })()))) return card;
   const e = botEndgame(t, seat, card);
-  return e && e !== card ? R('endSim', e) : card;
+  if (e) return e !== card ? R('endSim', e) : card;
+  if (OFF('roll')) return card;
+  // (a failure here must not stop a server table: the alarm would retry the same position forever)
+  const why = botWhy;
+  let r = null;
+  try { r = botRollout(t, seat, card); } catch (err) { r = null; }
+  botWhy = why; // (the rollouts' simulated cards set it too)
+  return r && r !== card && legalPlays(t.hands, t.play, t.contract, seat).includes(r) ? R('roll', r) : card;
 }
+// (round 19) Rollouts: a lead after the first trick (declarer's suit choice, a defender's switch) with more cards left
+// than the endgame search takes, at a server table (not in the page, whose robots solve double dummy, and not for
+// Beginner). Deal the unseen cards ROLL_K times (as the endgame does: suits shown out of, the layouts that fit the
+// auction best first), play the heuristic's card and the card of the next best suit by the fitted weights (ROLL_NC
+// candidates) in each layout, the rest of the hand by the heuristic for all four seats, and lead the other suit if it
+// beats the heuristic's card by more than ROLL_M IMPs a layout on average (ROLL_MD for the defenders). Within ROLL_CARDS
+// heuristic cards (about 8 microseconds each in Node), fewer layouts with more cards left; under 2 layouts, none.
+// Measured with tests/r19-stim.js (server budget, endgame search on) and against double-dummy-sampling opponents
+// (tests/r19-vsdd.js). BOT_OFF roll: off; rolldecl / rolldef: one side (rolldef is off by default). The budget is set
+// for the free plan's ~10 ms of CPU a request: in a cold Node process, botPlay at these leads p95 ~4 ms. With 300
+// cards the gain was three times larger (declarer +0.24 IMPs a board, defenders +0.15) but p95 ~11 ms, max 25 ms.
+// ROLL_FIXED: the features and auction limits, ROLL_LAY: dealing and scoring one layout of the pool (in heuristic cards).
+// ROLL_WARM: tries in a new isolate that only warm the code.
+const ROLL_K = 3, ROLL_CARDS = 150, ROLL_POOL = 32, ROLL_NC = 2, ROLL_M = 0.5, ROLL_MD = 2;
+const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 6;
+let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
+const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
+function botRollout(t, seat, rc) {
+  if (t.local && !EXP('rollpage')) return null; // (rollpage: in the page too, for tests)
+  const play = t.play, c = t.contract, hands = t.hands;
+  if (currentTrick(play) || !play.tricks.length) return null; // leads after the opening lead only
+  const my = remainingHand(hands, play, seat), left = my.length;
+  if (left <= END_TRICKS || left > (+globalThis.ROLL_MAXLEFT || 12)) return null;
+  const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
+  if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
+  const F = botPlayH(t, seat, onDecl ? 'lead' : 'switch');
+  if (!F) return null;
+  // the heuristic's card and the next best suits by the fitted weights (ROLL_NC candidates in all)
+  const W = (onDecl ? BOT_DLEAD_W : BOT_SWITCH_W)[F.group];
+  const others = F.opts.filter(o => suitOf(o.card) !== suitOf(rc)).map(o => ({ card: o.card, v: W ? bpDot(o.f, W) : 0 })).sort((a, b) => b.v - a.v);
+  const cands = [rc, ...others.slice(0, (+globalThis.ROLL_NC || ROLL_NC) - 1).map(o => o.card)];
+  if (cands.length < 2) return null;
+  const visible = new Set([seat, dummy]); if (onDecl) visible.add(decl);
+  const hidden = SEATS.filter(s => !visible.has(s));
+  if (hidden.length !== 2) return null;
+  const rem = {}; for (const s of SEATS) rem[s] = remainingHand(hands, play, s);
+  const pool = [...rem[hidden[0]], ...rem[hidden[1]]].sort();
+  const out = { [hidden[0]]: new Set(), [hidden[1]]: new Set() };
+  for (const x of play.tricks) for (const pc of x.cards.slice(1)) if (pc.card[0] !== x.cards[0].card[0] && out[pc.seat]) out[pc.seat].add(x.cards[0].card[0]);
+  const n0 = rem[hidden[0]].length, n1 = rem[hidden[1]].length;
+  const rand = seededRand('roll:' + seat + ':' + SEATS.map(s => visible.has(s) ? rem[s].join('') : '').join('|') + ':' + pool.join('') + ':' + play.tricks.map(x => x.cards.map(pc => pc.card).join('')).join(''));
+  const deal1 = () => {
+    const h = { [hidden[0]]: [], [hidden[1]]: [] }, free = [];
+    for (const x of pool) { if (out[hidden[0]].has(x[0])) h[hidden[1]].push(x); else if (out[hidden[1]].has(x[0])) h[hidden[0]].push(x); else free.push(x); }
+    if (h[hidden[0]].length > n0 || h[hidden[1]].length > n1) return null;
+    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = free[i]; free[i] = free[j]; free[j] = z; }
+    for (const x of free) (h[hidden[0]].length < n0 ? h[hidden[0]] : h[hidden[1]]).push(x);
+    return h;
+  };
+  // The budget, in heuristic cards, covers all the work: the auction limits and the pool of layouts as well as the
+  // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
+  // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
+  const warm = botRollStats.tries++ < (globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM);
+  const budget = (+globalThis.ROLL_CARDS || ROLL_CARDS) - ROLL_FIXED;
+  const per = cands.length * (4 * left - 1), lay = ROLL_LAY;
+  const K = warm ? 1 : Math.min(+globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
+  if (K < (warm ? 1 : 2)) return null;
+  // the layouts that fit what each hidden hand's calls showed best first (as botEndgame's eauc), as many as the budget
+  // leaves room for (up to ROLL_POOL)
+  const P = warm ? 1 : Math.max(K, Math.min(+globalThis.ROLL_POOL || ROLL_POOL, Math.floor((budget - K * per) / lay))), lims = warm ? null : hidden.map(w => endLimits(t.auction || [], w, t.vul));
+  const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT, base = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
+  for (const tr of play.tricks) for (const pc of tr.cards) { const j = hidden.indexOf(pc.seat); if (j >= 0) { base[j][4] += HV[pc.card[1]] || 0; base[j][SI[pc.card[0]]]++; } }
+  for (const x of pool) { base[1][4] += HV[x[1]] || 0; base[1][SI[x[0]]]++; }
+  const pen1 = (lim, pts, l) => {
+    let p = 0;
+    if (pts < lim.hcpMin) p += lim.hcpMin - pts;
+    if (pts > lim.hcpMax) p += pts - lim.hcpMax;
+    let short = false;
+    for (let i = 0; i < 4; i++) { const su = SUITS[i], n = l[i]; if (n < lim.lenMin[su]) p += 2 * (lim.lenMin[su] - n); if (n > lim.lenMax[su]) p += 2 * (n - lim.lenMax[su]); if (n < 2) short = true; }
+    return lim.bal && short ? p + 2 : p;
+  };
+  let lays = [], pens = [];
+  const a0 = [0, 0, 0, 0, 0], a1 = [0, 0, 0, 0, 0];
+  for (let k = 0; k < P; k++) {
+    const h = deal1(); if (!h) return null;
+    for (let i = 0; i < 5; i++) { a0[i] = base[0][i]; a1[i] = base[1][i]; }
+    for (const x of h[hidden[0]]) { const v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; }
+    lays.push(h); pens.push(lims ? pen1(lims[0], a0[4], a0) + pen1(lims[1], a1[4], a1) : 0);
+  }
+  lays = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]).slice(0, K).map(i => lays[i]);
+  const playedBy = { [hidden[0]]: [], [hidden[1]]: [] };
+  for (const tr of play.tricks) for (const pc of tr.cards) if (playedBy[pc.seat]) playedBy[pc.seat].push(pc.card);
+  const M = onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
+  if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
+  return rollPick(t, seat, rc, cands, lays, visible, playedBy, M);
+}
+// Plays each candidate in each layout (the hidden hands' whole 13 cards: the cards they played plus the layout's) and
+// the rest of the hand by the heuristic for all four seats; the candidate with the best mean IMPs against the
+// heuristic's card rc if that is more than M a layout, else rc.
+function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
+  const play = t.play, c = t.contract, hands = t.hands, onDecl = sameSide(seat, c.declarer);
+  const left = remainingHand(hands, play, seat).length;
+  botRollStats.calls++;
+  const tm0 = bpNow();
+  const U = globalThis.ROLL_U || 'imp', ri = cands.indexOf(rc);
+  const val = cands.map(() => 0);
+  for (const h of lays) {
+    const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
+    const res = cands.map(x => {
+      const p2 = { tricks: play.tricks.map(tr => ({ leader: tr.leader, cards: tr.cards.slice() })) };
+      const t2 = { hands: H, auction: t.auction, contract: c, vul: t.vul, play: p2 };
+      applyPlay(p2, c, seat, x);
+      for (let j = 4 * left - 1; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); }
+      botRollStats.cards += 4 * left - 1;
+      const d = tricksWon(p2, c).decl;
+      return U === 'tricks' ? (onDecl ? d : 13 - d) : (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
+    });
+    for (let i = 0; i < cands.length; i++) val[i] += U === 'imp' ? toImps(res[i] - res[ri]) : res[i] - res[ri];
+  }
+  let best = ri, bs = M * lays.length;
+  for (let i = 0; i < cands.length; i++) if (val[i] > bs + 1e-9) { bs = val[i]; best = i; }
+  if (best !== ri) botRollStats.changed++;
+  { const dt = bpNow() - tm0; botRollStats.ms += dt; if (dt > botRollStats.max) botRollStats.max = dt; }
+  return cands[best];
+}
+// (round 19) The opening lead the same way (three hidden hands dealt at random, the layouts that fit the auction best
+// first, botLead's card against the next best suit by its prior) lost: r19x6 2,000 boards, def -0.097 +- 0.057 IMPs
+// (margin 1) and -0.167 +- 0.068 (margin 0.5). Not used.
 // The endgame (round 10): with END_TRICKS or fewer cards left, deal the cards this seat can't see at random (keeping
 // to the suits each hand has shown out of), solve each layout double dummy (claimSolver) after each candidate card,
 // and play the card with the best total score over the layouts; the heuristic's card unless another scores higher.
@@ -1314,4 +1441,4 @@ function simulateBoard(hands, dealer, vul) {
   const d = tricksWon(t.play, contract).decl;
   return { auction, contract, declTricks: d, scoreNS: scoreNS(contract, d, vul), tricks: t.play.tricks };
 }
-if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, botPlayOld, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
+if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, botPlayOld, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
