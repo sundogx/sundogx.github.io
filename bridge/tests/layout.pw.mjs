@@ -1,0 +1,153 @@
+// The table draws without forced layouts (round 20): sizes come from observers, and what they give must match a
+// direct measurement, so the page looks the same as when it measured.
+//   NODE_PATH=<dir with node_modules/playwright-core> node tests/layout.pw.mjs [--cpu=4]
+// 1. the felt's observed size equals a direct measurement (phone, desktop, phone turned sideways), and the felt drawn
+//    from it equals the felt drawn from a direct measurement
+// 2. the first trick's card size (--tk) equals the size measured directly
+// 3. the chat sticks to its latest line, stays put when scrolled up, and opens at its latest line
+// 4. a finished board adds its results row: the pane equals a full rebuild
+// 5. the bidding box in full view counts as in view (no scroll needed)
+// 1b. a board box appearing at an unchanged felt size (an online table dealt its first board) is measured
+// 6. deal setup: the opponents' panels are closed on a phone and open on a desktop
+// 7. no forced layout in the practice open click (Long Animation Frame forced style and layout under 5 ms)
+import { createRequire } from 'node:module';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
+const { chromium } = require('playwright-core');
+const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
+const CPU = +(A.cpu || 4);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split(/[?#]/)[0]);
+  if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("window.BRIDGE_API = '';"); }
+  if (p.endsWith('/')) p += 'index.html';
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://localhost:${server.address().port}/`;
+const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
+let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
+const frame = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))));
+
+async function newPage(vp, cpu = CPU) {
+  const phone = vp[0] < 900;
+  const ctx = await browser.newContext({ viewport: { width: vp[0], height: vp[1] }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('bridge-prefs', JSON.stringify({ speed: 'fast' }));
+    window.__loaf = [];
+    try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__loaf.push({ start: e.startTime, dur: e.duration, forced: (e.scripts || []).reduce((s, x) => s + x.forcedStyleAndLayoutDuration, 0) }); }).observe({ type: 'long-animation-frame', buffered: true }); } catch (_) { }
+  });
+  const page = await ctx.newPage(); page.errs = [];
+  page.on('pageerror', e => page.errs.push(String(e.stack || e).split('\n').slice(0, 2).join(' ')));
+  const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  await page.goto(BASE); await sleep(600);
+  page.tapIt = sel => phone ? page.tap(sel, { timeout: 5000 }) : page.click(sel, { timeout: 5000 });
+  page.ctx = ctx; return page;
+}
+// the felt as drawn now, against the felt drawn from a direct measurement
+const feltSame = page => page.evaluate(() => {
+  const ro = JSON.stringify(feltRO), m = JSON.stringify(feltMeasure()), html = document.getElementById('felt').innerHTML;
+  const keep = feltRO; feltRO = feltMeasure(); feltGUsed = null; renderFelt(); const html2 = document.getElementById('felt').innerHTML; feltRO = keep;
+  return { geo: ro === m, ro, m, html: html === html2 };
+});
+async function toPlay(page) { // pass until the play starts
+  for (let k = 0; k < 300; k++) {
+    const s = await page.evaluate(() => ({ ph: T.phase, my: turnSeat(T) === 'S' && !document.querySelector('#modalRoot .modal') }));
+    if (s.ph !== 'auction') return s.ph;
+    if (s.my) { await page.tapIt('#bidArea [data-call="P"]').catch(() => { }); await sleep(100); await page.tapIt('[data-confirmcall]').catch(() => { }); }
+    await sleep(150);
+  }
+}
+
+// 1, 5, 7: phone
+{
+  const page = await newPage([390, 844]);
+  const t0 = await page.evaluate(() => performance.now());
+  await page.tapIt('#practiceBtn'); await sleep(1200);
+  const lf = await page.evaluate(t0 => { const l = window.__loaf.find(l => l.start >= t0); return l ? l.forced : 0; }, t0); // the click's frame
+  check(lf < 5, `practice open: forced style and layout ${lf.toFixed(1)} ms`);
+  let f = await feltSame(page); check(f.geo && f.html, `phone: observed felt size equals a measurement (${f.ro})${f.html ? '' : ' (felt differs)'}`);
+  for (let k = 0; k < 100 && !(await page.evaluate(() => turnSeat(T) === 'S')); k++) await sleep(100);
+  if (await page.evaluate(() => T.phase === 'auction')) {
+    await page.evaluate(() => document.getElementById('bidArea').scrollIntoView({ block: 'nearest' })); await frame(page); await frame(page);
+    check(await page.evaluate(() => bidInView), 'bidding box in full view counts as in view');
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  // a table shown before its first deal (no board box) and then dealt: the felt's size doesn't change, but the box's
+  // width counts (scaled down on phones), so the new box is measured before the frame is painted
+  await page.evaluate(() => { const b = T.board; T.board = 0; renderFelt(); feltRO = feltMeasure(); feltGUsed = feltRO; T.board = b; renderFelt(); });
+  await frame(page);
+  f = await feltSame(page); check(f.geo && f.html, `board box added at an unchanged felt size: felt redrawn for it (${f.ro})`);
+  // turned sideways: the observer sees the new size, and the felt is drawn for it
+  await page.setViewportSize({ width: 844, height: 390 }); await sleep(800);
+  f = await feltSame(page); check(f.geo && f.html, `sideways: observed felt size equals a measurement (${f.ro})${f.html ? '' : ' (felt differs)'}`);
+  await page.setViewportSize({ width: 390, height: 844 }); await sleep(800);
+  f = await feltSame(page); check(f.geo && f.html, 'upright again: observed felt size equals a measurement');
+  // 2: the first trick
+  check(await toPlay(page) === 'play', 'reached the play');
+  for (let k = 0; k < 60 && !(await page.evaluate(() => !!document.querySelector('#felt .trick .card'))); k++) {
+    if (await page.evaluate(() => turnSeat(T) === 'S')) await page.evaluate(() => { const c = document.querySelector('[data-play][data-seat]'); if (c) c.click(); });
+    await sleep(200);
+  }
+  await frame(page);
+  const tk = await page.evaluate(() => {
+    const tr = document.querySelector('#felt .trick'); if (!tr) return null;
+    const pc = tr.parentElement, cs = getComputedStyle(tr), v = n => parseFloat(cs.getPropertyValue(n)) || 0;
+    const z = { w: pc.clientWidth, h: pc.clientHeight, tw: v('--tw'), th: v('--th'), tg: v('--tg') };
+    return { got: tr.style.getPropertyValue('--tk'), want: Math.max(0.5, Math.min(1, (z.w - 2) / (2 * (z.tw + z.tg)), (z.h - 2) / (2 * z.th + 8))).toFixed(3) };
+  });
+  if (tk) check(tk.got === tk.want, `first trick card size --tk ${tk.got} (measured ${tk.want})`); else console.log('skip first trick (cleared before the check)');
+  f = await feltSame(page); check(f.geo && f.html, 'in the play: felt equals one drawn from a measurement');
+  // 3: chat
+  const atBottom = () => page.evaluate(() => { const l = document.getElementById('chatLog'); return l.scrollHeight - l.scrollTop - l.clientHeight < 2 && l.scrollHeight > l.clientHeight; });
+  const say = (n, who = 'Ann') => page.evaluate(([n, who]) => { for (let i = 0; i < n; i++) T.chat.push({ from: 'x', name: who, seat: 'N', text: 'line ' + T.chat.length, ts: Date.now(), n: T.chat.length + 1 }); render(); }, [n, who]);
+  await page.evaluate(() => selectTab('auction'));
+  await say(30); await frame(page);
+  await page.evaluate(() => selectTab('chat')); await frame(page);
+  check(await atBottom(), 'chat tab opened: at the latest line');
+  await say(1); await frame(page);
+  check(await atBottom(), 'new line while at the bottom: still at the latest line');
+  await page.evaluate(() => { document.getElementById('chatLog').scrollTop = 0; }); await frame(page); await frame(page);
+  await say(1); await frame(page);
+  check(await page.evaluate(() => document.getElementById('chatLog').scrollTop === 0), 'scrolled up: a new line leaves the log where it is');
+  await page.evaluate(() => selectTab('auction')); await say(2); await page.evaluate(() => selectTab('chat')); await frame(page);
+  check(await atBottom(), 'chat tab opened again: at the latest line');
+  // 4: results rows
+  const res = await page.evaluate(async () => {
+    const out = []; const h0 = { board: 1, contract: { level: 3, strain: 'N', declarer: 'S', doubled: 0 }, declTricks: 9, scoreNS: 400, hands: T.hands, auction: [], tricks: [] };
+    T.history = []; renderResultsPane(T);
+    for (let i = 0; i < 4; i++) {
+      T.history.push({ ...h0, board: i + 1, scoreNS: i % 2 ? -50 : 400, other: i === 2 ? { ...h0, scoreNS: -100 } : null });
+      renderResultsPane(T); const inc = document.getElementById('pane-results').innerHTML;
+      resLast = null; renderResultsPane(T); out.push(inc === document.getElementById('pane-results').innerHTML);
+    }
+    T.history[1] = { ...T.history[1], other: { ...h0, scoreNS: 50 } }; T.history.push({ ...h0, board: 9 }); // an older row changed too
+    renderResultsPane(T); const inc = document.getElementById('pane-results').innerHTML; resLast = null; renderResultsPane(T); out.push(inc === document.getElementById('pane-results').innerHTML);
+    return out;
+  });
+  check(res.every(Boolean), `results pane, new rows added: equals a full rebuild (${res.join(' ')})`);
+  check(!page.errs.length, 'no page errors ' + page.errs.join(' | '));
+  await page.ctx.close();
+}
+// 1: desktop
+{
+  const page = await newPage([1280, 800]);
+  await page.tapIt('#practiceBtn'); await sleep(1200);
+  const f = await feltSame(page); check(f.geo && f.html, `desktop: observed felt size equals a measurement (${f.ro})${f.html ? '' : ' (felt differs)'}`);
+  check(!page.errs.length, 'no page errors ' + page.errs.join(' | '));
+  await page.ctx.close();
+}
+// 6: deal setup panels
+for (const [vp, want] of [[[390, 844], 'NS'], [[1280, 800], 'NESW']]) {
+  const page = await newPage(vp, 1);
+  await page.tapIt('#dealGenBtn'); await sleep(800);
+  const open = await page.evaluate(() => [...document.querySelectorAll('#dealGen .dg-seat')].filter(d => d.open).map(d => d.dataset.seat).sort().join(''));
+  check(open === [...want].sort().join(''), `deal setup ${vp[0]}px: open panels ${open}`);
+  await page.ctx.close();
+}
+console.log(fails ? `${fails} FAILED` : 'all ok');
+await browser.close(); server.close(); process.exit(fails ? 1 : 0);

@@ -184,14 +184,29 @@ function plateHTML(t, seat) {
 const cssPx = (name, dflt) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || dflt;
 // the felt's inner width, height and side-column width as laid out (estimated before the first layout)
 let feltG = null; // feltGeom kept while renderFelt builds the seats (nothing on the page changes meanwhile)
-function feltGeom() {
-  if (feltG) return feltG;
+function feltMeasure() {
   const f = $('felt'), cs = getComputedStyle(f);
   const innerW = (f.clientWidth || 800) - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
   const cols = cs.gridTemplateColumns.split(' ').map(parseFloat).filter(x => x > 0);
   const bx = f.querySelector('.bbx'), boxW = bx ? bx.getBoundingClientRect().width : 92;
   // across the top, the room between the board box and the same margin on the right
-  return feltG = { innerW, h: f.clientHeight || 530, colW: cols.length === 3 ? cols[0] : (innerW - 12) * 1.5 / 4, topW: innerW - 2 * (boxW + 8) };
+  return { innerW, h: f.clientHeight || 530, colW: cols.length === 3 ? cols[0] : (innerW - 12) * 1.5 / 4, topW: innerW - 2 * (boxW + 8) };
+}
+/* feature: perf */ // The felt's size comes from a ResizeObserver (read after the browser's own layout), so drawing the table doesn't
+// force a layout. Before its first call (a table just opened) the last size, or a phone-sized guess, is used, and the
+// seats are drawn again before the frame is painted if the measured size differs. The felt's height is the same with
+// and without the bidding box below it (style.css --feltH), and a size change from any cause calls the observer.
+let feltRO = null, feltGUsed = null, feltBx = null;
+const sameG = (a, b) => a && b && a.innerW === b.innerW && a.h === b.h && a.colW === b.colW && a.topW === b.topW;
+const feltObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+  if (!$('felt').clientWidth) return; // hidden: keep the last size
+  feltRO = feltMeasure();
+  if (T && feltGUsed && !sameG(feltRO, feltGUsed)) renderFelt();
+}) : null;
+if (feltObs) feltObs.observe($('felt'));
+function feltGeom() {
+  if (feltG) return feltG;
+  return feltG = feltGUsed = feltObs ? feltRO || { innerW: 346, h: 446, colW: 88.4062, topW: 219.60000610351562 } /* a 390x844 phone */ : feltMeasure();
 }
 function seatBlock(t, seat, where) {
   const o = occupant(t, seat);
@@ -403,6 +418,10 @@ function renderFelt() {
   const lastOK = t.phase === 'play' && completedTricks(t.play).length > 0;
   parts.push(`<div class="pos-center" ${lastOK ? 'data-lasttrick="1" title="Tap to see the last trick"' : ''}>${center}${bn ? `<div class="bwrap ${t.phase === 'done' ? 'done' : ''}">${bn}</div>` : ''}</div>`);
   patchHTML($('felt'), parts);
+  /* feature: perf */ // the board box's width counts in the felt's geometry: a new box (the first deal at a table shown empty) is
+  // measured by the observer's first call on it, before the frame is painted, and the seats are redrawn if that changes it
+  const bx = feltObs && $('felt').querySelector('.bbx');
+  if (bx && bx !== feltBx) { if (feltBx) feltObs.unobserve(feltBx); feltBx = bx; feltObs.observe(bx); }
   renderPlayInfo(t, t.phase === 'done' && drawerMode.matches && !t.masked && t.history.length ? `<div class="bwrap done">${resultBanner(t)}</div>` : '');
   fitTrick();
   const g = $('felt').querySelector('.agrid'); // a long auction scrolls; show the latest calls
@@ -443,8 +462,11 @@ function fitTrickTo(tr, z) {
 function fitTrick() {
   const tr = $('felt').querySelector('.trick'), pc = tr && tr.parentElement;
   if (!tr) return;
-  if (fitObs && pc !== fitPc) { if (fitPc) fitObs.unobserve(fitPc); fitPc = pc; fitObs.observe(pc); }
-  if (fitObs && fitSz && fitSz.ok) { fitTrickTo(tr, fitSz); return; }
+  if (fitObs) { // feature: perf: not measured yet (the session's first trick): the observer's first call fits it before the frame is painted
+    if (pc !== fitPc || !(fitSz && fitSz.ok)) { if (fitPc) fitObs.unobserve(fitPc); fitPc = pc; fitObs.observe(pc); }
+    if (fitSz && fitSz.ok) fitTrickTo(tr, fitSz);
+    return;
+  }
   if (!pc.clientWidth) return;
   const cs = getComputedStyle(tr), v = n => parseFloat(cs.getPropertyValue(n)) || 0;
   fitTrickTo(tr, { w: pc.clientWidth, h: pc.clientHeight, tw: v('--tw'), th: v('--th'), tg: v('--tg') });
@@ -571,11 +593,24 @@ function renderAuctionPane(t) {
   if (t.masked) { $('pane-auction').innerHTML = '<p class="empty">In a team match, onlookers see each board once both rooms have played it.</p>'; return; }
   $('pane-auction').innerHTML = t.board ? (typeof Mini !== 'undefined' && Mini.on(t) ? '' /* feature: minibridge */ : auctionGridHTML(t)) + pinfoHTML(t) + (t.phase === 'auction' ? '<p class="note">Calls with a red outline are alerted; gold-outlined calls are explained. Tap any to read it.</p>' : '') : '<p class="empty">The auction appears here once the board is dealt.</p>';
 }
+/* feature: perf */ // The chat sticks to its latest line while you are at the bottom. "At the bottom" comes from the log's own scroll
+// events, and the scroll to the bottom waits for a ResizeObserver's first call on the newest line (after the browser's
+// own layout, before the frame is painted), so a new line doesn't force a layout; a hidden pane scrolls when shown.
+let chatAtBottom = true, chatEnd = null;
+$('chatLog').addEventListener('scroll', () => { const l = $('chatLog'); chatAtBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 30; }, { passive: true });
+const chatObs = typeof ResizeObserver === 'function' ? new ResizeObserver(es => { for (const e of es) { chatObs.unobserve(e.target); if (e.target === chatEnd && e.target.isConnected) { const l = $('chatLog'); l.scrollTop = l.scrollHeight; } } }) : null;
+function chatToBottom() {
+  const log = $('chatLog'), end = log.lastElementChild;
+  if (!chatObs) { log.scrollTop = log.scrollHeight; return; }
+  if (chatEnd) chatObs.unobserve(chatEnd);
+  chatEnd = end; if (end) chatObs.observe(end); // a hidden pane: the first call comes once it is shown
+}
+let chatTable = null; // a different table opens at its latest line
 function renderChatPane(t) {
   const log = $('chatLog');
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  if (t.id !== chatTable) { chatTable = t.id; chatAtBottom = true; }
   log.innerHTML = redSym(t.chat.length ? t.chat.map(m => m.sys ? `<div class="msg sys">${esc(m.text)}</div>` : `<div class="msg"><span class="who">${esc(t.local && m.from === me.id && m.name === 'Player' ? 'You' : m.name)}${m.seat ? ' (' + m.seat + ')' : m.kib ? ' (spectators)' : ''}:</span> ${esc(m.text)}</div>`).join('') : '');
-  if (atBottom) log.scrollTop = log.scrollHeight;
+  if (chatAtBottom || $('pane-chat').classList.contains('hidden')) chatToBottom();
 }
 function renderResultsPane(t) {
   let ns = 0, ew = 0, imps = 0, impN = 0;
@@ -592,7 +627,7 @@ function renderResultsPane(t) {
       const o = h.other; const im = o ? toImps(h.scoreNS - o.scoreNS) : null;
       if (im !== null) { imps += im; impN++; }
       return `<tr class="click" data-record="${i}" tabindex="0" aria-label="Board ${h.board}${h.replayOf ? `, board ${h.replayOf} dealt again` : ''}: hand record"><td>${h.board}${againMark(h)}</td><td>${res(h)}</td><td class="num">${h.scoreNS}</td><td>${o ? res(o) : ''}</td><td class="num">${o ? o.scoreNS : ''}</td><td class="num"><b>${im === null ? '' : im ? sgn(im) : '0'}</b></td></tr>`;
-    }).reverse().join('');
+    }).reverse();
     note = 'IMPs against four robots playing the same deals. Tap a board to see its hand record.';
     if (typeof Mini !== 'undefined' && Mini.on(t)) note = Mini.resultsNote; /* feature: minibridge */
   } else if (t.match) {
@@ -608,7 +643,7 @@ function renderResultsPane(t) {
       if (im !== null) { if (im > 0) t1 += im; else t2 -= im; }
       const i = t.history.findIndex(h => h.board === bd);
       return `<tr ${i >= 0 ? `class="click" data-record="${i}" tabindex="0"` : ''}><td>${bd}</td><td>${o ? cShort(o.contract) + (o.contract ? ' ' + resultText(o.contract, o.declTricks) : '') : '…'}</td><td class="num">${o ? o.scoreNS : ''}</td><td>${c ? cShort(c.contract) + (c.contract ? ' ' + resultText(c.contract, c.declTricks) : '') : '…'}</td><td class="num">${c ? c.scoreNS : ''}</td><td class="num">${im === null ? '' : im > 0 ? im + ' T1' : im < 0 ? -im + ' T2' : '0'}</td></tr>`;
-    }).join('');
+    });
     summary = `<div class="totals"><span>Team 1: ${t1} IMPs</span><span>Team 2: ${t2} IMPs</span></div><p class="note" style="margin:-4px 0 8px">Team 1 sits N-S in the Open room and E-W in the Closed room.</p>`;
     note = 'A board is scored once both rooms have finished it.';
   } else {
@@ -618,7 +653,7 @@ function renderResultsPane(t) {
       const im = par ? toImps(h.scoreNS - par.scoreNS) : null;
       if (im !== null) { imps += im; impN++; }
       return `<tr class="click" data-record="${i}" tabindex="0"><td>${h.board}${againMark(h)}</td><td>${cShort(h.contract)}</td><td>${h.contract ? resultText(h.contract, h.declTricks) : ''}</td><td class="num">${h.scoreNS}</td><td class="num">${par ? par.scoreNS : DD.failed ? '–' : '…'}</td><td class="num">${im === null ? '' : sgn(im)}</td></tr>`;
-    }).reverse().join('');
+    }).reverse();
     if (impN) summary = `<p class="note" style="margin:-4px 0 8px">N-S ${sgn(imps)} IMPs against par over ${impN} board${impN === 1 ? '' : 's'}.</p>`;
     // each person over the boards they played (people may change seats between boards); E-W's sign is flipped
     const per = new Map();
@@ -636,11 +671,25 @@ function renderResultsPane(t) {
   }
   const any = t.history.length || (t.match && otherRoom && otherRoom.history.length);
   const totals = t.match ? '' : t.local ? `<div class="totals"><span>${t.history.length} board${t.history.length === 1 ? '' : 's'}</span><span>${impN ? sgn(imps) + ' IMP' + (Math.abs(imps) === 1 ? '' : 's') : ''}</span></div>` : `<div class="totals"><span>N-S ${ns}</span><span>E-W ${ew}</span></div>`;
-  $('pane-results').innerHTML = (typeof RubberUI !== 'undefined' ? RubberUI.sheetHTML(t) : '') /* feature: rubber */ + redSym(any ? `${totals}${summary}
-    <table class="reslist"><tr>${head}</tr>${rowsR}</table><p class="note">${note}</p>
-    ${t.history.length ? '<div class="row"><button class="btn small" id="pbnAll">Download all boards (PBN)</button></div>' : ''}` : '<p class="empty">Finished boards appear here.</p>');
-  const pa = $('pbnAll'); if (pa) pa.addEventListener('click', () => downloadText(`bridge-${t.id}.pbn`, t.history.map(h => pbnBoard(h, t)).join('\n\n') + '\n'));
+  const rubber = typeof RubberUI !== 'undefined' ? RubberUI.sheetHTML(t) : ''; /* feature: rubber */
+  const pane = $('pane-results');
+  if (!any) { pane.innerHTML = rubber + redSym('<p class="empty">Finished boards appear here.</p>'); resLast = null; return; }
+  const pre = rubber + redSym(`${totals}${summary}\n    `), rows = rowsR.map(redSym);
+  const post = redSym(`<p class="note">${note}</p>
+    ${t.history.length ? '<div class="row"><button class="btn small" id="pbnAll">Download all boards (PBN)</button></div>' : ''}`);
+  /* feature: perf */ // a board just finished: put its row at the top (and the new totals) rather than building the whole table again
+  const L = resLast, k = L ? rows.length - L.rows.length : -1;
+  if (L && L.table.parentNode === pane && L.head === head && L.post === post && k >= 0 && L.rows.every((r, i) => r === rows[k + i])) {
+    if (k) L.table.rows[0].insertAdjacentHTML('afterend', rows.slice(0, k).join(''));
+    if (pre !== L.pre) { while (L.table.previousSibling) L.table.previousSibling.remove(); L.table.insertAdjacentHTML('beforebegin', pre); }
+  } else {
+    pane.innerHTML = `${pre}<table class="reslist"><tr>${head}</tr>${rows.join('')}</table>${post}`;
+  }
+  resLast = { table: pane.querySelector(':scope > table.reslist:not(.people)'), head, pre, post, rows };
+  if (!resLast.table) resLast = null;
+  const pa = $('pbnAll'); if (pa) pa.onclick = () => downloadText(`bridge-${t.id}.pbn`, t.history.map(h => pbnBoard(h, t)).join('\n\n') + '\n');
 }
+let resLast = null; // the results table as last drawn (renderResultsPane)
 const cShort = c => contractHTML(c, true);
 // a deal played again: a small "=3" after the board number, the board it repeats
 const againMark = h => h.replayOf ? `<span class="again" title="Board ${h.replayOf} dealt again">=${h.replayOf}</span>` : '';
@@ -662,6 +711,15 @@ function renderTop() {
   $('hintBtn').classList.toggle('hidden', !hintOK(t));
 }
 let explainBoard = null;
+/* feature: perf */ // the bidding box already in full view needs no scroll (scrollIntoView forces a layout); the box keeps its size
+// between your turns, and a box just shown (hidden in the play) still counts as out of view until the observer says otherwise.
+// In view: less than half a pixel cut off (scrollIntoView doesn't move the page for that either); the thresholds near 1
+// call the observer for every fifth of a pixel or so cut off a box of 200 px.
+// A phone's on-screen keyboard (a text box has the focus) doesn't shrink the observer's viewport, so then it always scrolls.
+let bidInView = false;
+if (typeof IntersectionObserver === 'function') new IntersectionObserver(es => {
+  for (const e of es) { const b = e.boundingClientRect, r = e.intersectionRect; bidInView = e.isIntersecting && b.height > 0 && r.height >= b.height - 0.5 && r.width >= b.width - 0.5; }
+}, { threshold: [0, 0.5, 0.9, 0.95, 0.98, ...Array.from({ length: 20 }, (_, i) => 0.981 + i / 1000), 1] }).observe($('bidArea'));
 function render() {
   if (!T) return;
   autoTab(T);
@@ -683,7 +741,7 @@ function render() {
   if (mt && !wasMyTurn) {
     beep();
     // your turn to bid: bring the bidding box into view (laptops and phones may have it below the fold)
-    if (T.phase === 'auction' && bidActive() && !$('modalRoot').firstChild) $('bidArea').scrollIntoView({ block: 'nearest' });
+    if (T.phase === 'auction' && bidActive() && !$('modalRoot').firstChild && !(bidInView && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName))) $('bidArea').scrollIntoView({ block: 'nearest' });
   }
   wasMyTurn = mt;
   claimFeedback(T); chatUnread(T); refreshSeats();
@@ -1444,7 +1502,9 @@ $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendCha
 function sendChat() { let v = $('chatInput').value.trim(); if (!v) return; $('chatInput').value = ''; if (typeof ChatSym !== 'undefined') v = ChatSym.convert(v); /* feature: chatsym */ doAct('chat', v); }
 function selectTab(name) {
   document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === name));
+  const show = name === 'chat' && $('pane-chat').classList.contains('hidden');
   ['auction', 'chat', 'results'].forEach(n => $('pane-' + n).classList.toggle('hidden', n !== name));
+  if (show) { chatAtBottom = true; chatToBottom(); } /* feature: perf: the chat opens at its latest line */
   recheckUnread();
 }
 const currentTab = () => (document.querySelector('.tabs button[aria-selected=true]') || {}).dataset?.tab;

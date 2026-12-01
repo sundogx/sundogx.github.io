@@ -297,12 +297,13 @@ function dgBuild() {
 // spec -> the form
 function dgFill() {
   const s = DG.spec, sec = dgEl('dealGen');
+  const wide = window.matchMedia('(min-width: 761px)').matches; /* feature: perf: window.innerWidth here forced a layout between the form's writes */
   for (const seat of SEATS) {
     const d = sec.querySelector(`.dg-seat[data-seat="${seat}"]`), a = s.seats[seat], f = k => d.querySelector(`[data-f="${k}"]`);
     f('hlo').value = a.hcp[0]; f('hhi').value = a.hcp[1]; f('shape').value = a.shape; f('cards').value = a.cards;
     for (const su of SUITS) { f('l' + su).value = a.len[su][0]; f('h' + su).value = a.len[su][1]; }
     // phones: the opponents' panels start closed unless something is set for them
-    d.open = window.innerWidth > 760 || seat === 'S' || seat === 'N' || !!dgSeatText(a);
+    d.open = wide || seat === 'S' || seat === 'N' || !!dgSeatText(a);
   }
   const g = k => sec.querySelector(`.dg-both [data-f="${k}"]`);
   g('nlo').value = s.ns[0]; g('nhi').value = s.ns[1]; g('nsFit').value = s.nsFit; g('ewFit').value = s.ewFit; g('rotate').checked = s.rotate;
