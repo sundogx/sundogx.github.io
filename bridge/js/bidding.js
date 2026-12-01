@@ -148,7 +148,7 @@ function dblMeaning(ctx) {
   if (ctx.ours.some(x => x.call === 'XX')) return MM(8, 37, { mn: st === 'N' ? {} : { [st]: 4 }, a: 'Penalty', t: 'xpen' });
   if (st === 'N') {
     if (!ourBids.length && lv === 1 && ctx.first && ctx.first.call === '1N' && ctx.first === lb) return MM(15, 37, { a: 'Penalty: 15+ points', t: 'xpen' });
-    return MM(10, 37, { a: lv >= 3 ? 'Penalty: expects to beat the contract' : 'Penalty', t: 'xpen' });
+    return MM(BID_K('xphn') ?? (BID_OFF('xp8') ? 10 : 8), 37, /* round 18 (xp8): 8+ HCP, see below */ { a: lv >= 3 ? 'Penalty: expects to beat the contract' : 'Penalty', t: 'xpen' });
   }
   const balancing = ctx.prefix.length >= 3 && ctx.rhoCall === 'P' && ctx.prefix[ctx.prefix.length - 2].call === 'P' && lb.by === ctx.lho;
   // our side has not bid yet: takeout
@@ -158,7 +158,7 @@ function dblMeaning(ctx) {
   // partner opened a suit, they overcalled, my first action: negative
   const pOpen = ctx.first && ctx.first.by === ctx.p && /^[1][CDHS]$|^[1][CDHS]$/.test(ctx.first.call);
   if (pOpen && !ctx.mine.length && ourBids.length === 1 && lv <= 3 && !(lv === 3 && st === 'S' && false) && ctx.theirs.length && ctx.theirs.every(x => x.call !== 'X') && bidValue(lb.call) <= bidValue('3S')) {
-    const mn = {}; unbidM.forEach(s => { mn[s] = 4; });
+    const mn = {}; if (!(BID_K('xn1') && unbidM.length === 2)) unbidM.forEach(s => { mn[s] = 4; }); // xn1 (test): with both majors unbid the double may hold one
     const what = unbidM.length === 2 ? '4+ cards in both majors' : unbidM.length ? `4+ ${SNAME[unbidM[0]]}` : 'values, length in the minors';
     return MM(lv === 1 ? 6 : lv === 2 ? 8 : 10, 37, { mn, mx: { [st]: 3 }, a: `Negative double: ${what}`, t: 'xneg' });
   }
@@ -178,7 +178,14 @@ function dblMeaning(ctx) {
   // I opened, partner passed, RHO came in: takeout with a strong hand
   if (!BID_OFF('xstrong') && ctx.first && ctx.first.by === ctx.seat && ourBids.length === 1 && ctx.pards.length === 0 && lv <= 2 && lb.by === ctx.rho && ctx.theirs.length === 1 && ctx.mine.length === 1)
     return MM(16, 37, { mx: { [st]: 2 }, a: 'Takeout double: strong hand (16+), short in their suit', t: 'xreopen' });
-  return MM(10, 37, { mn: { [st]: 3 }, a: lv >= 3 ? 'Penalty: expects to beat the contract' : 'Penalty', t: 'xpen' });
+  // round 18 (xpn): the robots' judgement doubles (judgeX) count defensive tricks, not trumps (half of them hold 0-2), so
+  // the double shows no trump length; read as 3+ it made the doubler's partner find a "fit" in their suit and bid it
+  // (1C X 1S X 1N 4S). Card play (tests/bidsim18.js) +223 ± 66 IMPs over 600,000 trials, double dummy +7/4000.
+  const xpt = BID_K('xpt') ?? (BID_OFF('xpn') ? 3 : 0);
+  // round 18 (xp8): 8+ HCP, not 10+ (also the notrump double above): a fifth of the robots' judgement doublers hold less
+  // than 10, and partner credited the double with too much (pulled it, or bid on to game). Card play (tests/bidsim18.js)
+  // r18i +207 ± 91, r18m +341 ± 86, r18n +155 ± 88 = +703 ± 154 IMPs over 600,000 trials; double dummy -9/8000.
+  return MM(BID_K('xph') ?? (BID_OFF('xp8') ? 10 : 8), 37, { mn: xpt ? { [st]: xpt } : {}, a: lv >= 3 ? 'Penalty: expects to beat the contract' : 'Penalty', t: 'xpen' });
 }
 
 // ---- 4NT: Roman Key Card Blackwood (1430) or quantitative ----
@@ -657,6 +664,12 @@ function fsfAnswer(ctx) { // opener answers fourth suit forcing
   return T;
 }
 
+// round 18 test knobs: extra notrump slam value for a 5-card suit with two top honours (nt5) and for tens (ntt: per ten beyond the first)
+function qBonus(h, k = 0) {
+  const n5 = BID_K('nt5') ?? 0, nt = BID_K('ntt') ?? 0; if (!n5 && !nt && !k) return 0;
+  const tens = SUITS.filter(s => h.has[s].includes('T')).length;
+  return (k ? k * (tens >= 2 ? 1 : 0) : 0) + (n5 && SUITS.some(s => h.L[s] === 5 && hon(h, s, 'AKQ') >= 2) ? n5 : 0) + nt * Math.max(0, tens - 1);
+}
 // ---- Notrump systems: Stayman, Jacoby and Texas transfers, Smolen, minor transfer, quantitative ----
 function ntBase(ctx) { // our side's natural notrump opening/overcall/rebid that the system works from, opponents silent since
   for (let k = 0; k < ctx.ours.length; k++) {
@@ -683,7 +696,7 @@ function ntSystem(ctx) {
   const trA = s => `Transfer: 5+ ${SNAME[s]}`;
   const rkS = (h, M) => h.H + (BID_K('ntf') ?? 0) >= quant && h.L[M] >= 6 && openSuits(ctx, h, M) === 0; // slam values in a 6+ major: Texas, then 4NT asks for key cards
   if (!isOpener && k === 1) {
-    const pts = h => h.H + Math.max(0, h.sh[0] - 5) * (BID_K('ntl') ?? 1) + (h.sh[0] >= 6 && [...'CD'].some(m => h.L[m] >= 6 && hon(h, m, 'AKQ') >= 2) ? (BID_K('ntg') ?? 0) : 0);
+    const pts = h => h.H + Math.max(0, h.sh[0] - 5) * (BID_K('ntl') ?? 1) + (h.sh[0] >= 6 && [...'CD'].some(m => h.L[m] >= 6 && hon(h, m, 'AKQ') >= 2) ? (BID_K('ntg') ?? 0) : 0) + qBonus(h);
     T.push(T_('6N', h => pts(h) >= six + 1 && h.sh[0] <= 6 && !(h.L.H >= 5 || h.L.S >= 5), MM(six + 1, 37)));
     T.push(T_('4N', h => pts(h) >= quant && h.H < six + 1 && h.semi && !(h.L.H >= 5 || h.L.S >= 5) && !(h.L.H === 4 || h.L.S === 4), MM(quant, six, { a: 'Quantitative: invites 6NT', t: 'quant' })));
     T.push(T_('4H', h => h.L.S >= 6 && h.H >= gf && (h.H < quant || rkS(h, 'S')), MM(gf, 37, { mn: { S: 6 }, art: true, a: 'Texas transfer: 6+ spades, game values', t: 'texas' })));
@@ -750,7 +763,7 @@ function ntSystem(ctx) {
       const shown = o2[1];
       if (shown === 'H' || shown === 'S') {
         const fit = h => h.L[shown] >= 4;
-        T.push(T_('4N', h => fit(h) && h.H + 1 + (BID_K('ntf') ?? 0) >= quant && openSuits(ctx, h, shown) === 0, MM(quant - 1, 37, { t: 'rkcb', trump: shown, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[shown]}: asks for key cards (4 aces and the trump king)` })));
+        T.push(T_('4N', h => fit(h) && Math.max(h.H + 1, BID_K('sfp') ? supPts(h, shown) + 1 - BID_K('sfp') : 0) + (BID_K('ntf') ?? 0) >= quant && openSuits(ctx, h, shown) === 0, MM(quant - 1, 37, { t: 'rkcb', trump: shown, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[shown]}: asks for key cards (4 aces and the trump king)` })));
         T.push(T_('4' + shown, h => fit(h) && h.H >= gf, MM(gf, quant - 1, { agree: shown })));
         T.push(T_('3' + shown, h => fit(h) && h.H >= inv, MM(inv, gf - 1, { agree: shown, inv: true })));
         T.push(T_('P', h => h.H < inv, MM(0, inv - 1)));
@@ -1066,7 +1079,9 @@ function advanceOvc(ctx) { // partner overcalled (or made a two-suited bid); my 
   if (MAJ(s)) T.push(T_('4' + s, h => h.L[s] >= 3 && (supPts(h, s) >= 15 || (h.L[s] >= (wjo ? 4 : 5) && h.H <= 10)), MM(0, 37, { mn: { [s]: 3 }, agree: s })));
   const cueS = ctx.theirs.length ? ctx.theirs[0].call[1] : null;
   if (cueS && cueS !== 'N' && !wjo && ctx.ok(ctx.cheap(cueS) + cueS) && ctx.cheap(cueS) <= 3 && bidValue(ctx.cheap(cueS) + cueS) < bidValue('3' + s))
-    T.push(T_(ctx.cheap(cueS) + cueS, h => h.L[s] >= 3 && supPts(h, s) >= (ctx.cheap(cueS) >= 3 ? 13 : 10), MM(10, 37, { mn: { [s]: 3 }, agree: s, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[s]}, limit raise or better`, t: 'cueraise' })));
+    // round 18 (crl8): a cue-bid raise reads 8+ HCP, not 10+ (the rule is 10+ support points; a third held under 10 HCP),
+    // so partner no longer bids on to game over it (1C 1H P 2C 3C 4H). Card play (tests/bidsim18.js) r18r +581 ± 160, r18u +445 ± 149.
+    T.push(T_(ctx.cheap(cueS) + cueS, h => h.L[s] >= 3 && supPts(h, s) >= (ctx.cheap(cueS) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [s]: 3 }, agree: s, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[s]}, limit raise or better`, t: 'cueraise' })));
   if (ctx.cheap(s) <= 3) {
     const jl = ctx.cheap(s) + 1;
     if (jl <= 3 && !rhoBid) T.push(T_(jl + s, h => h.L[s] >= 4 && h.H <= 9, MM(0, 9, { mn: { [s]: 4 }, agree: s, a: 'Preemptive raise' })));
@@ -1093,7 +1108,7 @@ function respComp(ctx) { // partner opened one of a suit, RHO came in; my first 
   const lb = ctx.lb;
   if (ctx.theirs.length !== 1 || ctx.theirs[0].by !== ctx.rho) return null;
   if (rc === 'X') {
-    if (MAJ(t)) T.push(T_('2N', h => h.L[t] >= 4 && supPts(h, t) >= 10 && h.H >= 7, MM(10, 37, { mn: { [t]: 4 }, agree: t, art: true, f: 1, a: `Jordan 2NT: 4+ ${SNAME[t]}, limit raise or better`, t: 'jordan' })));
+    if (MAJ(t)) T.push(T_('2N', h => h.L[t] >= 4 && supPts(h, t) >= 10 && h.H >= 7, MM(BID_K('jdl') ?? 10, 37, { mn: { [t]: 4 }, agree: t, art: true, f: 1, a: `Jordan 2NT: 4+ ${SNAME[t]}, limit raise or better`, t: 'jordan' })));
     T.push(T_('XX', h => h.H >= 10, MM(10, 37, { a: 'Redouble: 10+ points, usually no fit', t: 'xx' })));
     T.push(T_('4' + t, h => MAJ(t) && h.L[t] >= 5 && h.H <= 9, MM(0, 9, { mn: { [t]: 5 }, agree: t })));
     T.push(T_('3' + t, h => h.L[t] >= (MAJ(t) ? 4 : 5) && h.H <= 9 && supPts(h, t) < 10 && h.H >= 3, MM(3, 9, { mn: { [t]: 4 }, agree: t, a: 'Preemptive raise' })));
@@ -1116,19 +1131,20 @@ function respComp(ctx) { // partner opened one of a suit, RHO came in; my first 
     T.push(T_('4' + t, h => h.L[t] >= 4 && (supPts(h, t) >= 13 || h.H <= 9 && h.L[t] >= 5), MM(0, 37, { mn: { [t]: 4 }, agree: t })));
     // their overcall at the three level or higher (a jump, or any four-level call) left no cue bid below four of our major: game with three trumps and game values
     if (ctx.cheap(os) > 3 && !BID_OFF('r3g')) T.push(T_('4' + t, h => h.L[t] === 3 && supPts(h, t) >= 13, MM(13, 37, { mn: { [t]: 3 }, agree: t })));
-    if (ctx.cheap(os) <= 3) T.push(T_(ctx.cheap(os) + os, h => h.L[t] >= 3 && supPts(h, t) >= (ctx.cheap(os) >= 3 ? 13 : 10), MM(10, 37, { mn: { [t]: 3 }, agree: t, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[t]}, limit raise or better`, t: 'cueraise' })));
+    if (ctx.cheap(os) <= 3) T.push(T_(ctx.cheap(os) + os, h => h.L[t] >= 3 && supPts(h, t) >= (ctx.cheap(os) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [t]: 3 }, agree: t, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[t]}, limit raise or better`, t: 'cueraise' })));
     if (ctx.cheap(t) <= 2 && ctx.ok('3' + t)) T.push(T_('3' + t, h => h.L[t] >= 4 && h.H <= 9, MM(0, 9, { mn: { [t]: 4 }, agree: t, a: 'Preemptive raise' })));
     if (ctx.cheap(t) <= 3) T.push(T_(ctx.cheap(t) + t, h => h.L[t] >= 3 && supPts(h, t) >= 6, MM(6, 10, { mn: { [t]: 3 }, agree: t })));
   }
   // negative double
+  const xmn = Object.keys(xm.mn).length || !BID_K('xn1') ? xm.mn : Object.fromEntries(['S', 'H'].filter(s => s !== t && s !== os).map(s => [s, 4]));
   const xOK = h => {
-    const need = Object.keys(xm.mn);
+    const need = Object.keys(xmn);
     if (h.H < xm.lo) return false;
     if (need.length) return need.every(s => h.L[s] >= 4) || (need.length === 2 && need.some(s => h.L[s] >= 4) && h.H >= 10 && !need.some(s => h.L[s] >= 5));
     return SUITS.filter(s => s !== t && s !== os).every(s => h.L[s] >= 3) || h.H >= 11;
   };
   // new suits (forcing)
-  for (const s of ['S', 'H']) if (s !== t && s !== os && ctx.cheap(s) === 1) T.push(T_('1' + s, h => h.L[s] >= (xm.mn[s] ? 5 : 4) && h.H >= 6, MM(6, 37, { mn: { [s]: 4 }, f: 1 })));
+  for (const s of ['S', 'H']) if (s !== t && s !== os && ctx.cheap(s) === 1) T.push(T_('1' + s, h => h.L[s] >= (xmn[s] ? 5 : 4) && h.H >= 6, MM(6, 37, { mn: { [s]: 4 }, f: 1 })));
   T.push(T_('X', h => xOK(h) && !(MAJ(t) && h.L[t] >= 3), xm));
   if (nt <= 3) T.push(T_('3N', h => h.H >= 13 && stopper(h, os) && h.semi && !(MAJ(t) && h.L[t] >= 3), MM(13, 37, { nt: true, stop: [os] })));
   for (const s of ['S', 'H', 'D', 'C']) if (s !== t && s !== os && ctx.cheap(s) === 2) T.push(T_('2' + s, h => h.L[s] >= 5 && h.H >= 10 && longest(h, [os]) === s, MM(10, 37, { mn: { [s]: 5 }, f: 1 })));
@@ -1234,7 +1250,7 @@ function rkcbTable(ctx) {
   if (ml && ml.m && ml.m.tag === 'lrask' && pl.m.tag === 'lrmax') { const M = ml.m.trump; return [T_('4N', () => true, MM(15, 21, { t: 'rkcb', trump: M, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[M]}: asks for key cards (4 aces and the trump king)` }))]; }
   if (pl.m.tag === 'quant') {
     const mid = ctx.Me.lo + Math.min(2, (Math.min(ctx.Me.hi, ctx.Me.lo + 4) - ctx.Me.lo) / 2);
-    return [T_('6N', h => h.H >= mid || (h.H >= ctx.Me.lo && h.sh[0] >= 5), ANY()), T_('P', () => true, ANY())];
+    return [T_('6N', h => h.H + (BID_K('qa') ? qBonus(h, BID_K('qa')) : 0) >= mid || (h.H >= ctx.Me.lo && h.sh[0] >= 5), ANY()), T_('P', () => true, ANY())];
   }
   if (pl.m.tag === 'qask') {
     const t2 = pl.m.trump;
@@ -1683,7 +1699,7 @@ function tablesFor(ctx) {
         const t = c0[1];
         if (c1 === '1N') return reb1M1N(ctx);
         if (c1 === '2' + t) return reb1M2M(ctx);
-        if (c1 === '3' + t && m1.tag === 'limit') return [T_('4N', h => h.H >= 20 - SD() && openSuits(ctx, h, t) === 0, MM(20, 21, { t: 'rkcb', trump: t, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[t]}: asks for key cards (4 aces and the trump king)` })), ...(!BID_OFF('lrk') && ctx.ok(BID_K('lr3') ? '3N' : '4C') && !(m1.mn && m1.mn[t] < 4) ? [T_(BID_K('lr3') ? '3N' : '4C', h => h.H >= 15 && ownPts(h, t) >= (BID_K('lrk') ?? 18) && openSuits(ctx, h, t) === 0, MM(15, 21, { t: 'lrask', trump: t, art: true, f: 1, a: `Slam try: asks whether the limit raise is a maximum (${BID_K('lr3') ? '4♣' : '4♦'} yes, 4${SSYM[t]} no)` }))] : []), T_('4' + t, h => ownPts(h, t) >= 14 || (m1.lo <= 3 && false), MM(13, 21)), T_('P', () => true, MM(11, 13))];
+        if (c1 === '3' + t && m1.tag === 'limit') return [T_('4N', h => h.H >= 20 - SD() && openSuits(ctx, h, t) === 0, MM(20, 21, { t: 'rkcb', trump: t, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[t]}: asks for key cards (4 aces and the trump king)` })), ...(!BID_OFF('lrk') && ctx.ok(BID_K('lr3') ? '3N' : '4C') && !(m1.mn && m1.mn[t] < 4) ? [T_(BID_K('lr3') ? '3N' : '4C', h => h.H >= 15 && ownPts(h, t) >= (BID_K('lrk') ?? 18) && openSuits(ctx, h, t) === 0, MM(15, 21, { t: 'lrask', trump: t, art: true, f: 1, a: `Slam try: asks whether the limit raise is a maximum (${BID_K('lr3') ? '4♣' : '4♦'} yes, 4${SSYM[t]} no)` }))] : []), T_('4' + t, h => ownPts(h, t) >= (BID_K('lra') ?? 14) || (m1.lo <= 3 && false), MM(13, 21)), T_('P', () => true, MM(11, 13))];
         if (m1.tag === 'jacoby') return reb1MJ(ctx);
         if (m1.tag === 'splinter') return rebSplinter(ctx);
         if (m1.tag === '21') return reb21(ctx);
@@ -1759,6 +1775,9 @@ function natural(ctx, h, reserved) {
   let fit = null, fitLen = 0;
   for (const s of ['S', 'H', 'D', 'C']) {
     const tot = h.L[s] + P.mn[s];
+    // round 18 (nfo): no fit in a suit of theirs that partner has not bid himself (the length came from a penalty double):
+    // bidding it raised their suit (1N 2S X P 4S). Card play (tests/bidsim18.js) +237 ± 80 IMPs over 400,000 trials on top of xpn.
+    if (!BID_OFF('nfo') && ctx.oppSuits.includes(s) && !ctx.pards.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art))) continue;
     if (P.mn[s] >= 2 && tot >= 8 && (tot > fitLen + (MAJ(s) ? -1 : 1) || !fit)) { if (!fit || MAJ(s) && !MAJ(fit) || tot > fitLen && MAJ(s) === MAJ(fit)) { fit = s; fitLen = tot; } }
   }
   const myV = fit ? (h.L[fit] >= P.mn[fit] ? ownPts(h, fit) : supPts(h, fit)) : h.H + Math.max(0, h.sh[0] - 5);
