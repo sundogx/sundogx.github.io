@@ -6,7 +6,8 @@
 // Situations without a table fall back to natural bidding from what both hands have shown (`natural`).
 if (typeof require !== 'undefined' && typeof SEATS === 'undefined') Object.assign(globalThis, require('./engine.js'));
 
-const BID_OFF = k => ((typeof globalThis !== 'undefined' && globalThis.BID_OFF) || []).includes(k); // toggles for tests
+const BID_OFF0 = Object.freeze([]), BID_K0 = Object.freeze({}); // (speed) shared empty fallbacks for BID_OFF and BID_K
+const BID_OFF = k => ((typeof globalThis !== 'undefined' && globalThis.BID_OFF) || BID_OFF0).includes(k); // toggles for tests
 const SNAME = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs', N: 'notrump' };
 const SSYM = { S: '♠', H: '♥', D: '♦', C: '♣', N: 'NT' };
 const MAJ = s => s === 'S' || s === 'H';
@@ -16,18 +17,16 @@ const gameLevel = st => st === 'N' ? 3 : MAJ(st) ? 4 : 5;
 // vulnerability for my side: 2 unfavourable (we vulnerable, they not), 1 both vulnerable, 0 neither, -1 favourable
 const vulK = (ctx, k) => { const v = BID_OFF('vul') || BID_OFF(k) ? 0 : ctx.weVul ? (ctx.theyVul ? 1 : 2) : ctx.theyVul ? -1 : 0; return (v < 0 && BID_OFF(k + 'L')) || (v > 0 && BID_OFF(k + 'S')) ? 0 : v; };
 
-const BID_K = k => ((typeof globalThis !== 'undefined' && globalThis.BID_K) || {})[k]; // tuning knobs for tests
+const BID_K = k => ((typeof globalThis !== 'undefined' && globalThis.BID_K) || BID_K0)[k]; // tuning knobs for tests
 const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point counts the slam tries below are
 
 // ---- Hand evaluation ----
 const HONV = { A: 4, K: 3, Q: 2, J: 1 };
-function evalHand(hand) {
-  const L = suitLengths(hand), H = hcp(hand), sp = {}, has = {};
-  for (const s of SUITS) {
-    const r = hand.filter(c => c[0] === s).map(c => c[1]);
-    has[s] = r.join(''); sp[s] = r.reduce((t, x) => t + (HONV[x] || 0), 0);
-  }
-  const sh = SUITS.map(s => L[s]).sort((a, b) => b - a);
+function evalHand(hand) { // one pass over the cards (speed; same result as suitLengths, hcp and a filter per suit)
+  const L = { S: 0, H: 0, D: 0, C: 0 }, sp = { S: 0, H: 0, D: 0, C: 0 }, has = { S: '', H: '', D: '', C: '' };
+  let H = 0;
+  for (const c of hand) { const s = c[0], v = HONV[c[1]] || 0; L[s]++; sp[s] += v; has[s] += c[1]; H += v; }
+  const sh = [L.S, L.H, L.D, L.C].sort((a, b) => b - a);
   const bal = sh[3] >= 2 && sh[2] >= 3;                     // 4333 4432 5332
   const semi = sh[3] >= 2 && sh[1] <= 4 && sh[0] <= 6;      // also 5422 6322
   return { hand, H, L, sp, has, sh, bal, semi, lp: SUITS.reduce((t, s) => t + Math.max(0, L[s] - 4), 0) };
@@ -53,8 +52,9 @@ const keycards = (h, tr) => [...'SHDC'].filter(s => h.has[s].includes('A')).leng
 // ---- Meanings ----
 // lo/hi: high-card points; mn/mx: suit lengths; f: 1 forcing one round, 2 game forcing; inv: invitational;
 // art: artificial (says nothing about the suit named); agree: trump suit this call agrees; a: the alert text.
-function MM(lo, hi, o = {}) {
-  return { lo, hi, mn: o.mn || {}, mx: o.mx || {}, bal: !!o.bal, f: o.f || 0, inv: !!o.inv, art: !!o.art, agree: o.agree || null,
+const MM0 = Object.freeze({}); // (speed) the shared empty mn/mx of a meaning: nothing writes to a meaning's mn or mx
+function MM(lo, hi, o = MM0) {
+  return { lo, hi, mn: o.mn || MM0, mx: o.mx || MM0, bal: !!o.bal, f: o.f || 0, inv: !!o.inv, art: !!o.art, agree: o.agree || null,
     alert: o.a || null, tag: o.t || '', trump: o.trump || null, kc: o.kc || null, nt: !!o.nt, stop: o.stop || null, q: o.q, short: o.short || null };
 }
 const ANY = () => MM(0, 37);
@@ -2042,9 +2042,9 @@ function defFit(ctx, h, D) {
 function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty (extra: how much more the double must gain)
   const lb = ctx.lb; if (!lb || sameSide(lb.by, ctx.seat) || !ctx.ok('X') || (lb.m && lb.m.art)) return false;
   const lnp = lastNonPass(ctx.prefix); if (!lnp || lnp.call !== lb.call || lnp.by !== lb.by) return false;
-  if (dblMeaning(ctx).tag !== 'xpen') return false;
   const lv = +lb.call[0], st = lb.call[1];
-  if (lv < (BID_K('pxl') ?? 2)) return false;
+  if (lv < (BID_K('pxl') ?? 2)) return false; // (speed) before dblMeaning: both tests are pure
+  if (dblMeaning(ctx).tag !== 'xpen') return false;
   if (BID_K('nfx') && lv <= BID_K('nfx') && st !== 'N' && SUITS.some(s => ctx.Me.mn[s] + ctx.P.mn[s] >= 8 && ctx.ours.some(x => x.by === ctx.seat && x.call[1] === s && bidValue(x.call) >= 0) && ctx.ours.some(x => x.by === ctx.p && x.call[1] === s && bidValue(x.call) >= 0))) return false; // round 19 test: no judgement double once we have bid and raised a suit
   if (!BID_OFF('xfln') && st === 'N' && h.H < (BID_K('xfln') ?? 6)) return false; // round 17: no penalty double of notrump with 0-5 HCP (card play +0.0011 ± 0.0004 a board over 1.1M trials; double dummy -0.002: perfect defence rewards these doubles)
   const [pPts] = pointShares(ctx, h);
@@ -2069,35 +2069,54 @@ function convertX(ctx, h) {
   return D - (7 - lv) >= (BID_K('xcv') ?? 1.5);
 }
 // ---- Entry points ----
-// Speed only (perf2): the metas of the last auction seen are kept, and a later auction that starts with the same
-// calls (the usual case: the next robot call, shown(), the play) reuses them and explains only the new calls.
+// Speed only (perf2): the metas of the last few auctions seen are kept (most recent first), and an auction that
+// starts with the same calls as one of them (the usual case: the next robot call, shown(), the play; the drills'
+// check alternates between branches of one auction) reuses them and explains only the new calls.
 // A call's meaning depends only on the calls before it (call and seat), vul and the test knobs BID_OFF/BID_K.
-let metasMemo = null;
+const METAS_KEEP = 6;
+let metasMemos = [];
+const metasKnobs = () => { const o = globalThis.BID_OFF, k = globalThis.BID_K; return !o && !k ? '[null,null]' : JSON.stringify([o || null, k || null]); };
 function auctionMetas(auction, vul) { // what every call so far means, by the system
-  const knobs = JSON.stringify([globalThis.BID_OFF || null, globalThis.BID_K || null]);
-  const c = metasMemo && metasMemo.vul === vul && metasMemo.knobs === knobs ? metasMemo : null;
-  let n = 0;
-  if (c) while (n < auction.length && n < c.calls.length && c.calls[n] === auction[n].call && c.bys[n] === auction[n].by) n++;
+  const knobs = metasKnobs();
+  let c = null, n = -1;
+  for (const x of metasMemos) {
+    if (x.vul !== vul || x.knobs !== knobs) continue;
+    let k = 0;
+    while (k < auction.length && k < x.calls.length && x.calls[k] === auction[k].call && x.bys[k] === auction[k].by) k++;
+    if (k > n) { c = x; n = k; if (k === auction.length) break; }
+  }
+  if (c && n === auction.length) { // a prefix of a memo: keep the longer memo
+    if (metasMemos[0] !== c) metasMemos = [c].concat(metasMemos.filter(x => x !== c));
+    const r = c.metas.slice(0, n); c.ret = r; c.retA = auction; return r;
+  }
   const metas = c ? c.metas.slice(0, n) : [];
-  for (let i = n; i < auction.length; i++) metas.push(explainCall(auction.slice(0, i), auction[i].by, auction[i].call, metas, vul));
-  metasMemo = { vul, knobs, calls: auction.map(a => a.call), bys: auction.map(a => a.by), metas: metas.slice() };
+  for (let i = metas.length; i < auction.length; i++) metas.push(explainCall(auction.slice(0, i), auction[i].by, auction[i].call, metas, vul));
+  const m = { vul, knobs, calls: auction.map(a => a.call), bys: auction.map(a => a.by), metas: metas.slice(), ret: metas, retA: auction };
+  // the new memo replaces one it extends
+  metasMemos = [m].concat(metasMemos.filter(x => !(x === c && n === c.calls.length))).slice(0, METAS_KEEP);
   return metas;
 }
-function metasAdd(auction, vul, metas, by, call, m) { // remember the meaning of a call about to be made after auction
-  const c = metasMemo;
-  if (!c || c.vul !== vul || c.calls.length !== auction.length || c.metas.length !== metas.length || c.metas.some((x, i) => x !== metas[i])) return;
-  if (c.knobs !== JSON.stringify([globalThis.BID_OFF || null, globalThis.BID_K || null])) return;
-  if (auction.some((a, i) => a.call !== c.calls[i] || a.by !== c.bys[i])) return;
-  metasMemo = { vul, knobs: c.knobs, calls: c.calls.concat([call]), bys: c.bys.concat([by]), metas: c.metas.concat([m]) };
+// remember the meaning of a call about to be made after auction; metas: what auctionMetas just returned for auction.
+// The memos' arrays are never handed out (auctionMetas returns copies), so they grow in place. When the memo is a
+// longer auction that goes on with another call, the new branch becomes a memo of its own.
+function metasAdd(auction, vul, metas, by, call, m) {
+  const c = metasMemos[0], n = auction.length;
+  if (!c || c.ret !== metas || c.retA !== auction || c.vul !== vul || metas.length !== n || c.calls.length < n) return;
+  if (c.knobs !== metasKnobs()) return;
+  c.ret = c.retA = null;
+  if (c.calls.length === n) { c.calls.push(call); c.bys.push(by); c.metas.push(m); return; }
+  if (c.calls[n] === call && c.bys[n] === by) return; // the memo has this call already
+  metasMemos = [{ vul, knobs: c.knobs, calls: c.calls.slice(0, n).concat([call]), bys: c.bys.slice(0, n).concat([by]), metas: c.metas.slice(0, n).concat([m]) }].concat(metasMemos).slice(0, METAS_KEEP);
 }
 function explainCall(prefix, seat, call, metas, vul) {
-  let ctx;
   try {
-    ctx = mkCtx(prefix, seat, metas, vul);
-    const T = tablesFor(ctx);
-    if (T) { const ds = T.filter(d => d.c === call); if (ds.length) return mergeM(ds.map(d => d.m)); }
-    return natMean(ctx, call);
+    const ctx = mkCtx(prefix, seat, metas, vul);
+    return meaningIn(ctx, tablesFor(ctx), call);
   } catch (e) { if (globalThis.BID_DEBUG) throw e; return ANY(); }
+}
+function meaningIn(ctx, T, call) { // what call means in the situation ctx, whose table is T
+  if (T) { const ds = T.filter(d => d.c === call); if (ds.length) return mergeM(ds.map(d => d.m)); }
+  return natMean(ctx, call);
 }
 let callSrc = null; // where the last robot call came from: 'table' (a system rule), 'natural' (a table with no fitting rule), 'none' (no table)
 const botCallSrc = () => callSrc;
@@ -2129,7 +2148,10 @@ function chooseCall(hand, seat, auction, vul) {
   }
   if (call !== 'X') why = null;
   if (why) return { call, alert: why };
-  const m = explainCall(auction, seat, call, metas, vul);
+  // (speed) the chosen call's meaning, read from the same ctx and table: as explainCall would rebuild them (neither
+  // depends on the hand, and nothing above changes them)
+  let m;
+  try { m = meaningIn(ctx, T, call); } catch (e) { if (globalThis.BID_DEBUG) throw e; m = ANY(); }
   metasAdd(auction, vul, metas, seat, call, m); // (speed) the next auctionMetas finds this call's meaning
   return { call, alert: m.alert };
 }
