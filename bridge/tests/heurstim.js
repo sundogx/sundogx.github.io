@@ -9,6 +9,10 @@
 //         real position double-dummy at every decision with more than one distinct card: the tricks the chosen card
 //         costs against the best card, totalled by category (side, strain, position in the trick, and the
 //         rule in botPlay that chose the card, from botWhyLast() in js/bots.js).
+// END=1: run botPlay's endgame search (js/bots.js botEndgame) for both heuristics. Without it the harness measures botPlay
+// WITHOUT the endgame: botPlay searches only at a real table (t.phase === 'play') or with BOT_EXP 'end', and this harness's
+// tables have no phase (round 19 finding). The server's robots (strangers mode) do search. Same as NEWEXP=end OLDEXP=end.
+// END=1 also runs the declarer's lead rollouts (botRollout, round 19), as at a server table.
 // OLDEXP=a,b: experiments on for the old heuristic (BASE=js/bots.js NEWEXP=a,b OLDEXP=a measures b on top of a).
 // NEWOFF=a,b sets globalThis.BOT_OFF (the features switched off) for the new heuristic only, e.g. NEWOFF=fin,hold.
 // XONLY=1: only boards whose contract was doubled (the rest are bid but not played or counted).
@@ -65,6 +69,7 @@ if (isMainThread) {
   const NEWEXP = (process.env.NEWEXP || '').split(',').filter(Boolean); // experiment switches (globalThis.BOT_EXP)
   const newPlay = (t, s) => { globalThis.BOT_OFF = NEWOFF; globalThis.BOT_EXP = NEWEXP; const c = NEWB.botPlay(t, s); globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = undefined; return c; };
   const OLDEXP = (process.env.OLDEXP || '').split(',').filter(Boolean); // experiments for the old heuristic (with BASE=js/bots.js)
+  if (process.env.END) { NEWEXP.push('end'); OLDEXP.push('end'); } // END=1: the endgame search on for both (see the header)
   const oldPlay = (t, s) => { globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = OLDEXP; const c = OLDB.botPlay(t, s); globalThis.BOT_EXP = undefined; return c; };
   const wasmDir = path.join(__dirname, '..', 'js', 'wasm');
   const create = require(path.join(wasmDir, 'compiled.js'));

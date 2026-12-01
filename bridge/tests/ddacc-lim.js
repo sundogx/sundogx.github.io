@@ -2,7 +2,8 @@
 // Deals boards with robot auctions, plays them out with the heuristic robot, and at robot decisions (every card where
 // the solver is worth asking) lets the page's sampler choose a card with the current options and with new ones. Each
 // choice is scored on the real deal, double dummy: what it costs against the best card there, in tricks and in IMPs
-// (from the score of the contract). Paired per decision, so the difference has a small error.
+// (from the score of the contract). Paired per decision, so the difference has a small error. The decisions of one
+// board are not independent: the "by board" SE (clustered by board, round 19) is the one to trust; the plain one can be too small.
 // Usage: NEW='{"relax":0.05}' node tests/ddacc.js [boards=200] [workers=cores-2] [seed=ddacc] [every=3]
 //   ODD=1 / DBL=1 as in tests/playsim.js (a player bids as if holding another hand; every contract doubled).
 //   XONLY=1: only boards whose auction ended doubled (with ODD=1, the robots' penalty doubles of odd bids).
@@ -28,7 +29,8 @@ if (isMainThread) {
     console.log(`boards ${done} (${W} workers, ${((Date.now() - t0) / 1000).toFixed(0)} s); gain of the new options per decision (positive = better)`);
     for (const k of Object.keys(acc).sort()) {
       const a = acc[k], f = (s, s2) => { const m = s / a.n, se = Math.sqrt(Math.max(0, s2 / a.n - m * m) / a.n); return `${m >= 0 ? '+' : ''}${m.toFixed(4)} ± ${se.toFixed(4)}`; };
-      console.log(`  ${k.padEnd(5)} ${a.n} decisions, ${a.ch} changed   IMPs ${f(a.imp, a.imp2)}   tricks ${f(a.tr, a.tr2)}   current card's loss ${(a.base / a.n).toFixed(3)} IMPs ${(a.baseT / a.n).toFixed(3)} tr   ms ${(a.ms0 / a.n).toFixed(0)} -> ${(a.ms1 / a.n).toFixed(0)}`);
+      const cl = (x, xx, xn) => { const m = x / a.n; return Math.sqrt(Math.max(0, xx - 2 * m * xn + m * m * a.cnn)) / a.n; }; // SE clustered by board
+      console.log(`  ${k.padEnd(5)} ${a.n} decisions, ${a.ch} changed   IMPs ${f(a.imp, a.imp2)} (by board ± ${cl(a.imp, a.cii, a.cin).toFixed(4)})   tricks ${f(a.tr, a.tr2)} (by board ± ${cl(a.tr, a.ctt, a.ctn).toFixed(4)})   current card's loss ${(a.base / a.n).toFixed(3)} IMPs ${(a.baseT / a.n).toFixed(3)} tr   ms ${(a.ms0 / a.n).toFixed(0)} -> ${(a.ms1 / a.n).toFixed(0)}`);
     }
   };
   for (let w = 0; w < W; w++) {
@@ -37,6 +39,8 @@ if (isMainThread) {
     wk.on('message', m => {
       if (m.ready) return feed();
       done++; hits += m.hits || 0; for (const d of m.res) add(d.side, d);
+      const bs = {}; for (const d of m.res) { const b = bs[d.side] || (bs[d.side] = { n: 0, i: 0, t: 0 }); b.n++; b.i += d.imp; b.t += d.tr; }
+      for (const [k, b] of Object.entries(bs)) { const a = acc[k]; a.cnn = (a.cnn || 0) + b.n * b.n; a.cii = (a.cii || 0) + b.i * b.i; a.cin = (a.cin || 0) + b.i * b.n; a.ctt = (a.ctt || 0) + b.t * b.t; a.ctn = (a.ctn || 0) + b.t * b.n; }
       if (done % 50 === 0) report();
       feed();
     });
