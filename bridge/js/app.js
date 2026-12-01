@@ -1033,14 +1033,14 @@ function swSafe() {
 function swNext() {
   if (!swUpdate || swReloading || !T || !T.local || T.phase !== 'done' || T.daily || T.whatIf || T.oneOff || !swQuiet()) return false;
   flushPractice();
-  const s = savedPractice();
+  const s = savedPracticeLive();
   if (!s || s.id !== T.id || s.board !== T.board || s.phase !== 'done') return false; // not a table "Continue practice" brings back
   swReload('next'); return true;
 }
 function swResume() { // after that reload
   let r = null;
   try { r = sessionStorage.getItem('bridge-swresume'); sessionStorage.removeItem('bridge-swresume'); } catch (e) { }
-  if (r !== 'next' || !savedPractice()) return false;
+  if (r !== 'next' || !savedPracticeLive()) return false;
   startPractice(false);
   if (T && T.local && T.phase === 'done') doAct('next');
   return true;
@@ -1166,25 +1166,49 @@ $('hintBtn').addEventListener('click', showHint);
 
 // ---------- practice: kept on this device, so leaving or reloading the page doesn't lose it ----------
 let practiceSaved = -1, practiceSaveTimer = null;
+// Practice is saved as two keys: 'bt:practice' holds the live board (about 3 kB, rewritten after each card or call)
+// and 'bt:practice-hist' its finished boards (the last 60, up to about 130 kB), rewritten only when that list changes,
+// that is when a board ends (or on leaving the page). Before, every save rewrote both (15-25 times a board).
+// The live record says how many boards were played (histN) and its table id ties it to the history. A saved table in
+// the old single-key format still loads (savedPractice), and is written in the new format at the next save. /* feature: perf20 */
+let practiceHistSig = '';
+const practiceHistKey = t => { const h = t.history[t.history.length - 1]; return h ? [t.id, t.history.length, h.board, !!h.aided, !!h.other, !!h.mini].join('|') : t.id + '|0'; };
+function writePractice(full) {
+  if (T.daily) { Local.set('bt:daily', /* feature: daily */ { ...T, history: T.history.slice(-60), chat: T.chat.slice(-60), claim: null, savedAt: Date.now() }); return; }
+  const hist = T.history.slice(-60), sig = practiceHistKey(T);
+  if (full || sig !== practiceHistSig) { practiceHistSig = sig; Local.set('bt:practice-hist', { id: T.id, history: hist }); }
+  Local.set('bt:practice', { ...T, history: [], histN: hist.length, chat: T.chat.slice(-60), claim: null, savedAt: Date.now() });
+}
 function savePractice() {
   if (!T || !T.local || T.whatIf || T.oneOff || T.version === practiceSaved) return; /* feature: playfrom: whatIf; share, leadtrainer: oneOff */
   clearTimeout(practiceSaveTimer);
   practiceSaveTimer = setTimeout(() => {
     if (!T || !T.local) return;
     practiceSaved = T.version;
-    Local.set(T.daily ? 'bt:daily' : 'bt:practice', /* feature: daily */ { ...T, history: T.history.slice(-60), chat: T.chat.slice(-60), claim: null, savedAt: Date.now() });
+    writePractice(false);
   }, 400);
 }
-function flushPractice() { if (T && T.local && !T.whatIf && !T.oneOff /* feature: playfrom; share, leadtrainer */) { practiceSaved = -1; clearTimeout(practiceSaveTimer); Local.set(T.daily ? 'bt:daily' : 'bt:practice', /* feature: daily */ { ...T, history: T.history.slice(-60), chat: T.chat.slice(-60), claim: null, savedAt: Date.now() }); } }
+function flushPractice() { if (T && T.local && !T.whatIf && !T.oneOff /* feature: playfrom; share, leadtrainer */) { practiceSaved = -1; clearTimeout(practiceSaveTimer); writePractice(true); } }
+const practiceOk = t => t && t.local && t.seats && t.hands && Array.isArray(t.history) && Array.isArray(t.chat) && t.play;
+// the live board only (the home screen's labels, the update reload's checks): without its finished boards
+function savedPracticeLive() { const t = Local.get('bt:practice'); return practiceOk(t) ? t : null; }
 function savedPractice() {
   const t = Local.get('bt:practice');
-  return t && t.local && t.seats && t.hands && Array.isArray(t.history) && Array.isArray(t.chat) && t.play ? t : null;
+  if (!practiceOk(t)) return null;
+  if (typeof t.histN === 'number') { // the new format: the finished boards are in their own key
+    const h = Local.get('bt:practice-hist');
+    t.history = h && h.id === t.id && Array.isArray(h.history) ? h.history : [];
+    delete t.histN;
+    if (t.history.length) practiceHistSig = practiceHistKey(t); // already saved: not written again until it changes
+  }
+  return t;
 }
 function renderPracticeBtn() {
-  const t = savedPractice();
+  const t = savedPracticeLive();
   $('practiceBtn').textContent = t ? 'Continue practice' : 'Practice with robots';
   $('practiceNew').classList.toggle('hidden', !t && typeof PracticeModes === 'undefined'); /* feature: minibridge */
-  $('practiceNote').textContent = t ? `Board ${t.board}${t.history.length ? `, ${t.history.length} played` : ''}. You sit South with three robots. Nothing is shared.` : 'You sit South with three robots. Nothing is shared.';
+  const n = t ? (typeof t.histN === 'number' ? t.histN : t.history.length) : 0;
+  $('practiceNote').textContent = t ? `Board ${t.board}${n ? `, ${n} played` : ''}. You sit South with three robots. Nothing is shared.` : 'You sit South with three robots. Nothing is shared.';
 }
 // practice: the next board starts by itself a few seconds after the last one ends (an option)
 let autoNextAt = null;

@@ -15,7 +15,9 @@ function build(v) {
   walk('');
   for (const rel of Object.keys(out)) if (rel.endsWith('.js')) {
     let s = out[rel].toString();
-    if (rel === 'sw.js') s = s.replace(/const CACHE = '[^']*'/, `const CACHE = 'bridge-v${v}'`);
+    // HASH emptied: every version downloads every file afresh, so each response's x-ver header says which version
+    // served it (copying unchanged files by hash, perf20, is tested in tests/swhash.pw.js)
+    if (rel === 'sw.js') s = s.replace(/const CACHE = '[^']*'/, `const CACHE = 'bridge-v${v}'`).replace(/^const HASH = .*$/m, 'const HASH = {};');
     else s += `\n;(self.__V = self.__V || {})[${JSON.stringify(rel)}] = '${v}';\n` + (rel === 'js/dds-worker.js' ? PROBE : '');
     out[rel] = Buffer.from(s);
   }
