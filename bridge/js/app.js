@@ -290,6 +290,8 @@ function auctionGridHTML(t, auction = t.auction, dealer = t.dealer, vul = t.vul,
   const descs = callDescriptions(auction, vul);
   auction.forEach((a, i) => {
     const bySystem = !live || isRobot(a.by), d = descs[i] || {};
+    // your own call, with a robot partner: what your partner's 2/1 system reads it as (shown to you only)
+    const mineForRobot = live && !bySystem && !a.ben && viewer && a.by === viewer && isRobot(partnerOf(viewer)) && !!d.text;
     const isBid = bidValue(a.call) >= 0;
     const red = isBid && isRed(a.call[1]);
     let text = null, alertText = null;
@@ -299,7 +301,8 @@ function auctionGridHTML(t, auction = t.auction, dealer = t.dealer, vul = t.vul,
       if (a.alert && !(d.text && d.text.startsWith(a.alert))) text = alertText = a.alert;
       else { text = d.text || a.alert || null; alertText = a.alert || d.alert; }
     } else if (a.alert && !(viewer && partnerOf(a.by) === viewer)) text = alertText = a.alert;
-    const ak = text ? alertKind(alertText, auction, i) : null;
+    if (mineForRobot && !text) text = 'Your robot partner reads this as: ' + d.text;
+    const ak = text && !mineForRobot ? alertKind(alertText, auction, i) : null;
     const expl = !text ? '' : ak && ak.kind === 'announce' ? `Announced: "${ak.say}". ${text}` : ak ? `Alert: ${text}` : text;
     const kind = a.call === 'X' ? 'cx' : a.call === 'XX' ? 'cxx' : a.call === 'P' ? 'cp' : 'bid';
     // the level is always black; only the suit symbol takes its suit's colour
