@@ -15,6 +15,7 @@
 const DF = {
   on: false, gen: 0, p: null, pick: null, phase: 'idle', // 'finding', 'ask', 'done'
   fromTable: false, w: null, noW: false, fails: 0, ahead: null, want: 0, idle: 0, err: '', group: 'all',
+  miss: null, rev: null, lastRev: false, missMsg: '', // saved missed problems (loaded on first use), the one on screen, its note
 };
 const DF_HCP = { A: 4, K: 3, Q: 2, J: 1 };
 const DF_RANKS = '23456789TJQKA';
@@ -305,6 +306,109 @@ async function dfMake(solve, rand = Math.random, tries = 1, stats = null, group 
 // How the robot's own card at the table did (for the explanation): null when it was right.
 const dfRobotWrong = p => p.dd[p.robot] < p.dd[p.best[0]];
 
+// ---- Missed problems come back (pure; tests/missedtest.js) ----
+// A problem you get wrong is kept whole (deal, auction, tricks, position, the solved answers, sample and lines), so it
+// is shown again with no solving. It comes back after 1, 3 and 7 days or after 5, 15 and 40 other problems, whichever
+// is first (a Leitner box, as Your mistakes in js/drills.js): right moves it up a box and right three times in a row
+// it is learned (dropped); wrong sends it back to box 0. Due problems are mixed in with new ones (never two reviews in
+// a row); "Review missed (n)" in the menu goes through them all, due or not. Kept in localStorage (bridge-df-missed),
+// at most DF_MISS.MAX problems (the oldest dropped), checked entry by entry on load (a bad entry is dropped).
+const DF_MISS = { KEY: 'bridge-df-missed', MAX: 30, DAYS: [1, 3, 7], AFTER: [5, 15, 40], LEARNED: 3, DAY: 864e5 };
+const dfMissId = p => p.seat + p.tricks.reduce((n, t) => n + t.cards.length, 0) + ':' + SEATS.map(s => p.hands[s].join('')).join('.');
+// a saved problem made safe: every field the screen reads is checked; -> a clean copy or null
+function dfProbClean(p, mover = ['E', 'W']) {
+  const obj = o => !!o && typeof o === 'object' && !Array.isArray(o), arr = Array.isArray;
+  const card = c => typeof c === 'string' && /^[SHDC][2-9TJQKA]$/.test(c), seat = s => SEATS.includes(s);
+  const num = v => typeof v === 'number' && Number.isFinite(v), int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const cards = (a, max = 13) => arr(a) && a.length <= max && a.every(card);
+  if (!obj(p) || !seat(p.dealer) || !['None', 'NS', 'EW', 'Both'].includes(p.vul) || !obj(p.hands)) return null;
+  const all = new Set();
+  for (const s of SEATS) { if (!cards(p.hands[s]) || p.hands[s].length !== 13) return null; p.hands[s].forEach(c => all.add(c)); }
+  if (all.size !== 52) return null;
+  const owner = c => SEATS.find(s => p.hands[s].includes(c));
+  const c = p.contract;
+  if (!obj(c) || !int(c.level, 1, 7) || typeof c.strain !== 'string' || c.strain.length !== 1 || !'SHDCN'.includes(c.strain) || c.declarer !== 'S' || ![0, 1, 2].includes(c.doubled || 0)) return null;
+  if (!arr(p.auction) || p.auction.length < 4 || p.auction.length > 60 || !p.auction.every(a => obj(a) && seat(a.by) && typeof a.call === 'string' && /^(P|X|XX|[1-7][SHDCN])$/.test(a.call) && (a.alert === undefined || typeof a.alert === 'string' && a.alert.length < 300))) return null;
+  if (!arr(p.tricks) || p.tricks.length > 13 || !p.tricks.every((t, i) => obj(t) && seat(t.leader) && arr(t.cards) && t.cards.length >= 1 && t.cards.length <= 4
+    && (t.cards.length === 4 || i === p.tricks.length - 1) && t.cards.every(x => obj(x) && seat(x.seat) && card(x.card) && owner(x.card) === x.seat))) return null;
+  if (!mover.includes(p.seat) || !cards(p.legal) || !p.legal.length || !p.legal.every(x => owner(x) === p.seat)) return null;
+  if (!obj(p.dd) || !p.legal.every(x => int(p.dd[x], 0, 13))) return null;
+  const hi = Math.max(...p.legal.map(x => p.dd[x]));
+  if (!cards(p.best) || !p.best.length || !p.best.every(x => p.legal.includes(x) && p.dd[x] === hi) || !p.legal.some(x => p.dd[x] < hi)) return null;
+  if (!p.legal.includes(p.robot) || !obj(p.won) || !int(p.won.def, 0, 13) || !int(p.won.decl, 0, 13)) return null;
+  if (!obj(p.kind) || typeof p.kind.id !== 'string' || !Object.prototype.hasOwnProperty.call(DF_LESSON, p.kind.id) || typeof p.kind.title !== 'string' || !/^[A-Za-z ?:,'-]{1,60}$/.test(p.kind.title)) return null;
+  const sm = p.samp;
+  if (!obj(sm) || !int(sm.n, 1, 1000) || !obj(sm.avg) || !obj(sm.top) || !p.legal.every(x => num(sm.avg[x]) && num(sm.top[x]))) return null;
+  if (!arr(p.lines) || p.lines.length > 52 || !p.lines.every(l => obj(l) && cards(l.cards) && l.cards.every(x => p.legal.includes(x)) && arr(l.line) && l.line.length >= 1 && l.line.length <= 20 && l.line.every(x => obj(x) && seat(x.seat) && card(x.card)))) return null;
+  // rebuilt from the checked fields only (nothing unknown kept, nothing shared with the saved object)
+  const pick = (o, ks) => Object.fromEntries(ks.map(x => [x, o[x]]));
+  const hands = {}; for (const s of SEATS) hands[s] = p.hands[s].slice();
+  const out = {
+    dealer: p.dealer, vul: p.vul, hands,
+    auction: p.auction.map(a => (a.alert === undefined ? { by: a.by, call: a.call } : { by: a.by, call: a.call, alert: a.alert })),
+    contract: { level: c.level, strain: c.strain, doubled: c.doubled || 0, declarer: c.declarer },
+    tricks: p.tricks.map(t => ({ leader: t.leader, cards: t.cards.map(x => ({ seat: x.seat, card: x.card })) })),
+    seat: p.seat, legal: p.legal.slice(), dd: pick(p.dd, p.legal), best: p.best.slice(), robot: p.robot,
+    won: { def: p.won.def, decl: p.won.decl }, kind: { id: p.kind.id, title: p.kind.title },
+    samp: { n: sm.n, avg: pick(sm.avg, p.legal), top: pick(sm.top, p.legal) },
+    lines: p.lines.map(l => ({ cards: l.cards.slice(), line: l.line.map(x => ({ seat: x.seat, card: x.card })) })), count: null,
+  };
+  const limC = x => x && { min: x.min, max: x.max, len: pick(x.len, SUITS) }, outsC = os => os.map(o => ({ seat: o.seat, suit: o.suit, trick: o.trick }));
+  // the count (shown on request): kept only if its every field is sound (else the problem shows without it)
+  const k = p.count, lim = x => x === null || (obj(x) && num(x.min) && num(x.max) && obj(x.len) && SUITS.every(s => num(x.len[s])));
+  if (obj(k) && num(k.you) && num(k.dummy) && lim(k.decl) && lim(k.part) && obj(k.played) && cards(k.played.S) && cards(k.played.P)
+    && arr(k.outs) && k.outs.every(o => obj(o) && seat(o.seat) && SUITS.includes(o.suit) && int(o.trick, 1, 13))) out.count = { you: k.you, dummy: k.dummy, decl: limC(k.decl), part: limC(k.part), played: { S: k.played.S.slice(), P: k.played.P.slice() }, outs: outsC(k.outs) };
+  return out;
+}
+// the saved list made safe: -> [{ id, p, box, due, at }], newest first, no repeats, at most DF_MISS.MAX
+function dfMissClean(v) {
+  const out = [], seen = new Set();
+  if (!v || typeof v !== 'object' || !Array.isArray(v.items)) return out;
+  for (const it of v.items) {
+    if (out.length >= DF_MISS.MAX) break;
+    if (!it || typeof it !== 'object' || !Number.isInteger(it.box) || it.box < 0 || it.box >= DF_MISS.LEARNED || !Number.isFinite(it.due) || !Number.isFinite(it.at)) continue;
+    const p = dfProbClean(it.p); if (!p) continue;
+    const id = dfMissId(p); if (seen.has(id)) continue;
+    seen.add(id); out.push({ id, p, box: it.box, due: it.due, at: it.at });
+  }
+  return out;
+}
+const dfMissWhen = (box, now, n) => ({ due: now + DF_MISS.DAYS[box] * DF_MISS.DAY, at: n + DF_MISS.AFTER[box] });
+// a problem just missed (n: problems answered so far): kept at box 0, first in the list (again at box 0 if it was there)
+function dfMissAdd(list, p, now, n) {
+  const id = dfMissId(p);
+  return [{ id, p, box: 0, ...dfMissWhen(0, now, n) }].concat(list.filter(x => x.id !== id)).slice(0, DF_MISS.MAX);
+}
+// a saved problem answered again: right -> next box (learned and dropped at LEARNED), wrong -> box 0. Right before it is
+// due (a practice repeat from Review missed) leaves it as it was, so a problem can't be learned in a few seconds.
+// -> { list, it, early }
+function dfMissGrade(list, id, right, now, n, due = true) {
+  const old = list.find(x => x.id === id); if (!old) return { list, it: null };
+  if (right && !due) return { list, it: old, early: true };
+  const box = right ? old.box + 1 : 0;
+  if (box >= DF_MISS.LEARNED) return { list: list.filter(x => x.id !== id), it: { ...old, box } };
+  const it = { ...old, box, ...dfMissWhen(box, now, n) };
+  return { list: list.map(x => (x.id === id ? it : x)), it };
+}
+const dfMissDue = (it, now, n) => now >= it.due || n >= it.at;
+// the next saved problem to show: the earliest due in the group (any = every saved one, due or not), not `skip` unless
+// it is the only one. -> item or null
+function dfMissPick(list, now, n, group, skip, any) {
+  const c = list.filter(x => (any || (dfMissDue(x, now, n) && dfGroupOf(x.p.kind.id, group))));
+  const d = c.filter(x => x.id !== skip), pool = d.length || !any ? d : c;
+  return pool.slice().sort((a, b) => a.due - b.due || a.at - b.at)[0] || null;
+}
+// what the result says about the problem's next showing
+// (early: a practice repeat, right before it was due; saved false: storage failed, kept for this visit only)
+function dfMissText(it, fresh, early = false, saved = true) {
+  if (!it) return '';
+  if (early) return 'Practice before it is due: not counted in your score, and it comes back as planned.';
+  if (!saved) return fresh ? 'Not saved (this browser\'s storage is full or blocked): it comes back during this visit only.' : 'Not saved (this browser\'s storage is full or blocked): the change lasts for this visit only.';
+  if (it.box >= DF_MISS.LEARNED) return 'Right three times in a row: learned, it won\'t come back.';
+  const d = DF_MISS.DAYS[it.box], when = `${d === 1 ? 'tomorrow' : `in ${d} days`} or after ${DF_MISS.AFTER[it.box]} other problems`;
+  return fresh ? `Saved in Review missed: it comes back ${when}.` : `It comes back ${when}.`;
+}
+
 // ---- Screen ----
 const dfEl = id => document.getElementById(id);
 const dfCard = c => (typeof cardText === 'function' ? cardText(c) : SYM[c[0]] + c[1]);
@@ -319,24 +423,29 @@ function dfBuild() {
   const s = document.createElement('section');
   s.id = 'defence'; s.className = 'hidden';
   s.innerHTML = `<div class="topbar"><span class="tt">Defence practice</span><span class="code" id="dfScore"></span>
-    <select id="dfGroup" aria-label="Which moments">${DF_GROUPS.map(o => `<option value="${o[0]}"${o[0] === DF.group ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
+    <select id="dfGroup" aria-label="Which moments">${DF_GROUPS.map(o => `<option value="${o[0]}"${o[0] === DF.group ? ' selected' : ''}>${o[1]}</option>`).join('')}<option value="missed">Review missed</option></select>
     <button class="btn small" id="dfLeave">Leave</button></div>
     <div class="bp-wrap"><div class="bp-main"><div id="dfInfo"></div><div id="dfTable"></div><div id="dfResult" aria-live="polite"></div></div>
     <div class="bp-side" id="dfAuction"></div></div>`;
   dfEl('tableView').after(s);
   s.addEventListener('click', dfClick);
   dfEl('dfGroup').addEventListener('change', e => {
-    DF.group = e.target.value; try { localStorage.setItem('bridge-df-group', DF.group); } catch (er) { }
+    DF.group = e.target.value; // ('missed' is not kept: the next visit starts with new problems)
+    if (DF.group !== 'missed') try { localStorage.setItem('bridge-df-group', DF.group); } catch (er) { }
     // the spare and any search in progress were for the old choice: start again (the problem on screen stays if answered)
     DF.ahead = null; DF.want = 0; DF.gen++; dfDrop();
     if (DF.phase !== 'done') dfNext(); else dfAsk();
   });
 }
 if (typeof document !== 'undefined') try { const g = localStorage.getItem('bridge-df-group'); if (DF_GROUPS.some(o => o[0] === g)) DF.group = g; } catch (e) { }
+// the kept group (bridge-df-group), or all moments
+function dfGroupReset() { DF.group = 'all'; try { const g = localStorage.getItem('bridge-df-group'); if (DF_GROUPS.some(o => o[0] === g)) DF.group = g; } catch (e) { } }
 function startDefence() {
   dfBuild();
   DF.fromTable = bxOpenScreen('defence');
-  DF.on = true;
+  DF.on = true; DF.miss = null; // (read again: another tab may have changed it)
+  dfGroupReset(); // each visit starts with new problems in the kept group (not in Review missed)
+  if (dfEl('dfGroup')) dfEl('dfGroup').value = DF.group;
   dfNext();
 }
 function dfStop() { DF.on = false; DF.gen++; DF.ahead = null; DF.want = 0; dfDrop(); }
@@ -372,8 +481,8 @@ function dfWorker() {
   return DF.w;
 }
 function dfDrop() { clearTimeout(DF.idle); const w = DF.w; DF.w = null; if (w) { w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } } }
-function dfAsk() { // ask the worker for one problem (unless one is on the way)
-  if (DF.want) return;
+function dfAsk() { // ask the worker for one problem (unless one is on the way; none while reviewing missed problems)
+  if (DF.want || DF.group === 'missed') return;
   const w = dfWorker();
   if (!w) { if (!DF.err) DF.err = 'Defence practice needs Web Workers and the solver, which this browser doesn\'t allow.'; if (DF.phase === 'finding') dfRender(); return; }
   DF.want = DF.gen; clearTimeout(DF.idle);
@@ -391,14 +500,30 @@ function dfGot(m) {
   if (DF.phase === 'finding') { dfShow(m.p); dfAsk(); } // and the next one, ready for later
   else { DF.ahead = m.p; clearTimeout(DF.idle); DF.idle = setTimeout(dfDrop, DF_IDLE_MS); }
 }
-function dfShow(p) {
-  Object.assign(DF, { p, pick: null, phase: 'ask' });
+function dfShow(p, rev = null) {
+  Object.assign(DF, { p, pick: null, phase: 'ask', rev, lastRev: !!rev, missMsg: '' });
   dfRender(); dfFocus();
+}
+// the saved missed problems (read once per visit) and saving them
+function dfMiss() { if (!DF.miss) DF.miss = dfMissClean(typeof Local !== 'undefined' && Local.get(DF_MISS.KEY)); return DF.miss; }
+function dfMissSave(list) { // -> saved (false: storage full or blocked; the list still works for this visit)
+  DF.miss = list;
+  try { localStorage.setItem(DF_MISS.KEY, JSON.stringify({ v: 1, items: list })); return true; } catch (e) { return false; }
 }
 function dfNext() {
   if (!DF.noW) DF.err = '';
+  const now = Date.now(), n = dfStats().n, prev = DF.rev;
+  if (DF.group === 'missed') { // reviewing: every saved problem in turn, no worker
+    const it = dfMissPick(dfMiss(), now, n, 'all', prev, true);
+    if (it) dfShow(it.p, it.id);
+    else { Object.assign(DF, { phase: 'empty', p: null, pick: null, rev: null }); dfRender(); dfFocus(); }
+    return;
+  }
+  // a missed problem that is due comes back between new ones (never two in a row)
+  const due = !DF.lastRev && dfMissPick(dfMiss(), now, n, DF.group, prev, false);
+  if (due) { dfShow(due.p, due.id); if (!DF.ahead) dfAsk(); return; }
   if (DF.ahead) { const p = DF.ahead; DF.ahead = null; dfShow(p); dfAsk(); return; }
-  Object.assign(DF, { phase: 'finding', p: null, pick: null });
+  Object.assign(DF, { phase: 'finding', p: null, pick: null, rev: null, lastRev: false });
   dfRender();
   dfAsk();
 }
@@ -424,13 +549,21 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') { //
 
 function dfRenderScore() {
   const st = dfStats(), el = dfEl('dfScore'); if (!el) return;
-  el.textContent = st.n ? `Right ${st.good} of ${st.n} (${Math.round(100 * st.good / st.n)}%) · streak ${st.streak}` : '';
+  const m = dfMiss().length, o = dfEl('dfGroup') && dfEl('dfGroup').querySelector('option[value="missed"]');
+  el.textContent = [st.n ? `Right ${st.good} of ${st.n} (${Math.round(100 * st.good / st.n)}%) · streak ${st.streak}` : '', m ? `to review ${m}` : ''].filter(Boolean).join(' · ');
+  if (o) o.textContent = `Review missed (${m})`;
+  if (dfEl('dfGroup') && dfEl('dfGroup').value !== DF.group) dfEl('dfGroup').value = DF.group;
 }
 const DF_TARGET = c => 13 - (6 + c.level) + 1; // tricks the defence needs to beat the contract
 function dfRender() {
   if (!dfEl('defence')) return;
   dfRenderScore();
   const info = dfEl('dfInfo'), tab = dfEl('dfTable'), box = dfEl('dfResult'), auc = dfEl('dfAuction');
+  if (DF.phase === 'empty') {
+    info.innerHTML = '<p class="note" role="status">No missed problems to review. A problem you get wrong is saved here and comes back after a day or a few other problems.</p><div class="row"><button class="btn" data-dfnew="1">New problems</button></div>';
+    tab.innerHTML = box.innerHTML = auc.innerHTML = '';
+    return;
+  }
   if (DF.phase === 'finding' || !DF.p) {
     info.innerHTML = DF.err ? `<p>${esc(DF.err)}</p><div class="row"><button class="btn" data-dfretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until a defender\'s card matters…</p>';
     tab.innerHTML = box.innerHTML = auc.innerHTML = '';
@@ -439,7 +572,7 @@ function dfRender() {
   const p = DF.p, c = p.contract, you = p.seat, partner = partnerOf(you), done = DF.phase === 'done';
   const need = DF_TARGET(c), left = Math.max(0, need - p.won.def);
   const trickNo = p.tricks.filter(x => x.cards.length === 4).length + 1;
-  info.innerHTML = `<p class="df-head">${contractHTML(c)}, ${vulText(p.vul)}. You are ${SEAT_NAME[you]}, defending.<br>
+  info.innerHTML = `<p class="df-head">${DF.rev ? '<span class="note">Review: a problem you missed before.</span><br>' : ''}${contractHTML(c)}, ${vulText(p.vul)}. You are ${SEAT_NAME[you]}, defending.<br>
     Trick ${trickNo}. The defence has ${p.won.def} trick${p.won.def === 1 ? '' : 's'}, declarer ${p.won.decl}; you need ${need} to beat it${p.won.def ? ` (${left} more)` : ''}.<br>
     ${done ? '' : '<b>Find the best card.</b>'}</p>`;
   info.innerHTML += done ? '' : dfCountHTML(p);
@@ -535,7 +668,7 @@ function dfResultHTML() {
   const lineFor = x => { const L = lineOf(x); if (!L) return null; const y = L.line[0].card; return L.line.map(e => e.card === y ? { ...e, card: x } : e.card === x ? { ...e, card: y } : e); };
   const L1 = lineFor(pick), L2 = lineFor(other);
   const lineBox = (L, lab) => L ? `<div><div class="lbl">${lab}</div><ol class="df-line">${dfLineHTML(L)}</ol></div>` : '';
-  return `<div class="bp-res">${head}
+  return `<div class="bp-res">${head}${DF.missMsg ? `<p class="note">${DF.missMsg}</p>` : ''}
     <p><b>${p.kind.title}</b>${lesson ? ' ' + lesson : ''}${robot}</p>
     <table class="bp-cmp df-cards"><tr><th class="num">Tricks</th><th>Your card</th></tr>${rows}</table>
     <p class="note">Tricks for the defence in the whole deal, double dummy (every hand known), after each card. ${samp}</p>
@@ -551,7 +684,7 @@ function dfDiagramHTML() {
 }
 function dfFocus() {
   const r = dfEl('defence'); if (!r || !DF.on) return;
-  const b = r.querySelector(DF.phase === 'done' ? '[data-dfnext]' : '#dfTable .rk.play');
+  const b = r.querySelector(DF.phase === 'done' ? '[data-dfnext]' : DF.phase === 'empty' ? '[data-dfnew]' : '#dfTable .rk.play');
   if (!b) return;
   b.focus({ preventScroll: true });
   if (DF.phase === 'done' && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
@@ -559,9 +692,18 @@ function dfFocus() {
 function dfChoose(card) {
   if (DF.phase !== 'ask' || !DF.p.legal.includes(card)) return;
   DF.pick = card; DF.phase = 'done';
-  const right = DF.p.dd[card] === DF.p.dd[DF.p.best[0]], st = dfStats();
-  st.n++; if (right) { st.good++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
-  if (typeof Local !== 'undefined') Local.set('bridge-df', st);
+  const right = DF.p.dd[card] === DF.p.dd[DF.p.best[0]], st = dfStats(), now = Date.now();
+  // a saved problem shown before it is due (Review missed) is practice: not in the score, and it can't move up a box
+  const old = DF.rev && dfMiss().find(x => x.id === DF.rev), due = !old || dfMissDue(old, now, st.n);
+  if (due) {
+    st.n++; if (right) { st.good++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
+    if (typeof Local !== 'undefined') Local.set('bridge-df', st);
+  }
+  // missed problems: a wrong new one is saved; a saved one moves up a box (when due) or back to box 0
+  if (DF.rev) {
+    const g = dfMissGrade(dfMiss(), DF.rev, right, now, st.n, due), ok = g.early || dfMissSave(g.list);
+    DF.missMsg = (due || g.early ? '' : 'Practice before it is due (not counted in your score). ') + dfMissText(g.it, false, g.early, ok);
+  } else if (!right) { const l = dfMissAdd(dfMiss(), DF.p, now, st.n); DF.missMsg = dfMissText(l[0], true, false, dfMissSave(l)); }
   dfRender(); dfFocus();
 }
 function dfClick(e) {
@@ -570,6 +712,7 @@ function dfClick(e) {
   if (b.id === 'dfLeave') dfLeave();
   else if (d.play) dfChoose(d.play);
   else if (d.dfnext) dfNext();
+  else if (d.dfnew) { dfGroupReset(); dfNext(); if (dfEl('dfGroup')) dfEl('dfGroup').focus({ preventScroll: true }); } // (the first card takes focus when the problem comes)
   else if (d.dfretry) { Object.assign(DF, { err: '', fails: 0, noW: false, want: 0 }); DF.gen++; dfDrop(); dfNext(); }
   else if (d.alert) { if (dfEl('explainPop')) hideExplain(); else showExplain(b, d.alert); }
   else return;
@@ -591,4 +734,4 @@ if (typeof document !== 'undefined') {
   }, true);
 }
 
-if (typeof module !== 'undefined') module.exports = { dfRange, dfGroupOf, DF_GROUPS, dfCount, dfClasses, dfLine, dfNatural, dfAuction, dfTurn, dfTry, dfWon, dfJob, dfKind, dfSampled, dfFind, dfMake, dfRobotWrong, DF_OPTS, DF_MARGIN, DF_LESSON };
+if (typeof module !== 'undefined') module.exports = { dfProbClean, dfMissClean, dfMissAdd, dfMissGrade, dfMissPick, dfMissDue, dfMissId, dfMissText, DF_MISS, dfRange, dfGroupOf, DF_GROUPS, dfCount, dfClasses, dfLine, dfNatural, dfAuction, dfTurn, dfTry, dfWon, dfJob, dfKind, dfSampled, dfFind, dfMake, dfRobotWrong, DF_OPTS, DF_MARGIN, DF_LESSON };
