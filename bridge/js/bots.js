@@ -125,8 +125,14 @@ const BOT_DISCARD_W = { declNT: [-0.2, 0.6, -0.3, 0.1, -0.3, 0.1, 0.3, -1, 0, -1
 // What each seat's calls showed (the meanings auctionMetas in js/bidding.js gives every call, as shown() reads
 // them): HCP range and suit lengths, worked out once per auction (a small cache keyed by the calls).
 const shownCache = new Map();
+// the key string of an auction array, kept on the array (speed: oppShare reads it twice a decision; in rollouts the
+// array is shared); remade when the array's length, last call object or vul changes
+const shownKeys = new WeakMap();
 function seatShown(auction, vul, who) {
-  const key = (vul || '') + ':' + auction.map(a => a.by + a.call).join(' ');
+  const n = auction.length, last = n ? auction[n - 1] : null;
+  let kc = shownKeys.get(auction);
+  if (!kc || kc.n !== n || kc.last !== last || kc.vul !== vul) shownKeys.set(auction, kc = { n, last, vul, key: (vul || '') + ':' + auction.map(a => a.by + a.call).join(' ') });
+  const key = kc.key;
   let m = shownCache.get(key);
   if (!m) {
     const metasOf = typeof auctionMetas === 'function' ? auctionMetas : _metas;
@@ -183,6 +189,22 @@ const ROLL_K = 3, ROLL_CARDS = 150, ROLL_POOL = 32, ROLL_NC = 2, ROLL_M = 0.5, R
 const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 6;
 let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
 const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
+// A random layout of the two hidden hands (botRollout, botEndgame): cards of a suit one hand has shown out of go to
+// the other, the rest at random. The split of the pool into those is the same for every deal, so it is made once
+// (speed; the same hands, in the same order, from the same calls of rand). Returns deal1(): new arrays each time, or null.
+function bpDealer(pool, out, hidden, n0, n1, rand) {
+  const F0 = [], F1 = [], FR = [], o0 = out[hidden[0]], o1 = out[hidden[1]];
+  for (let i = 0; i < pool.length; i++) { const x = pool[i]; if (o0.has(x[0])) F1.push(x); else if (o1.has(x[0])) F0.push(x); else FR.push(x); }
+  const free = FR.slice(); // (scratch)
+  return () => {
+    if (F0.length > n0 || F1.length > n1) return null;
+    for (let i = 0; i < FR.length; i++) free[i] = FR[i];
+    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = free[i]; free[i] = free[j]; free[j] = z; }
+    const h0 = F0.slice(), h1 = F1.slice();
+    for (let i = 0; i < free.length; i++) (h0.length < n0 ? h0 : h1).push(free[i]);
+    return { [hidden[0]]: h0, [hidden[1]]: h1 };
+  };
+}
 function botRollout(t, seat, rc) {
   if (t.local && !EXP('rollpage')) return null; // (rollpage: in the page too, for tests)
   const play = t.play, c = t.contract, hands = t.hands;
@@ -207,16 +229,7 @@ function botRollout(t, seat, rc) {
   for (const x of play.tricks) for (const pc of x.cards.slice(1)) if (pc.card[0] !== x.cards[0].card[0] && out[pc.seat]) out[pc.seat].add(x.cards[0].card[0]);
   const n0 = rem[hidden[0]].length, n1 = rem[hidden[1]].length;
   const rand = seededRand('roll:' + seat + ':' + SEATS.map(s => visible.has(s) ? rem[s].join('') : '').join('|') + ':' + pool.join('') + ':' + play.tricks.map(x => x.cards.map(pc => pc.card).join('')).join(''));
-  const free = []; // (scratch, emptied by each deal; the hands dealt are new arrays)
-  const deal1 = () => {
-    const h0 = [], h1 = [], h = { [hidden[0]]: h0, [hidden[1]]: h1 }, o0 = out[hidden[0]], o1 = out[hidden[1]];
-    free.length = 0;
-    for (let i = 0; i < pool.length; i++) { const x = pool[i]; if (o0.has(x[0])) h1.push(x); else if (o1.has(x[0])) h0.push(x); else free.push(x); }
-    if (h0.length > n0 || h1.length > n1) return null;
-    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = free[i]; free[i] = free[j]; free[j] = z; }
-    for (let i = 0; i < free.length; i++) (h0.length < n0 ? h0 : h1).push(free[i]);
-    return h;
-  };
+  const deal1 = bpDealer(pool, out, hidden, n0, n1, rand);
   // The budget, in heuristic cards, covers all the work: the auction limits and the pool of layouts as well as the
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
@@ -360,16 +373,7 @@ function botEndgame(t, seat, rc) {
   const hv = new Array(16).fill(0), hid = hidden.map(s => SEATS.indexOf(s) * 4);
   for (let i = 0; i < 4; i++) if (visible.has(SEATS[i])) for (const x of rem[SEATS[i]]) hv[i * 4 + CL_SUIT[x[0]]] |= 1 << rankOf(x);
   // a random layout: cards of a suit one hand has shown out of go to the other, the rest at random
-  const free = []; // (scratch, emptied by each deal; the hands dealt are new arrays)
-  const deal1 = () => {
-    const h0 = [], h1 = [], h = { [hidden[0]]: h0, [hidden[1]]: h1 }, o0 = out[hidden[0]], o1 = out[hidden[1]];
-    free.length = 0;
-    for (let i = 0; i < pool.length; i++) { const x = pool[i]; if (o0.has(x[0])) h1.push(x); else if (o1.has(x[0])) h0.push(x); else free.push(x); }
-    if (h0.length > n0 || h1.length > n1) return null;
-    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = free[i]; free[i] = free[j]; free[j] = z; }
-    for (let i = 0; i < free.length; i++) (h0.length < n0 ? h0 : h1).push(free[i]);
-    return h;
-  };
+  const deal1 = bpDealer(pool, out, hidden, n0, n1, rand);
   // (round 11) deal a pool of END_POOL layouts and solve the ones that fit the auction best first (what each hidden
   // hand's calls showed, its whole 13 cards: held in the layout plus played; js/ddplay.js ddSeatPen); BOT_OFF eauc: off
   let lays = null;
@@ -452,10 +456,16 @@ function botPlayH(t, seat, want) {
   bpDepth++;
   try { return botPlayH0(t, seat, want, mk); } finally { bpDepth--; }
 }
+// = remainingHand for a hand when mk marks the played cards (bit 1): the same cards in the same order
+function bpRem(hand, mk) { const out = []; for (let i = 0; i < hand.length; i++) { const x = hand[i]; if (!(mk[BP_IX(x)] & 1)) out.push(x); } return out; }
 function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the features of a decision instead of a card
   const c = t.contract, play = t.play, hands = t.hands;
   const trump = c.strain === 'N' ? null : c.strain;
-  const my = remainingHand(hands, play, seat);
+  // every card by index (suit * 13 + rank, BP_IX): 1 played, 2 ours (this hand, and partner's on the declaring side),
+  // 4 known (played or seen), 8 dummy's, 16 this hand's, 32 partner's (pCards); a table instead of Sets (speed).
+  // The played cards are marked first, and the hands left (= remainingHand) read from the table.
+  for (const tr of play.tricks) for (const pc of tr.cards) mk[BP_IX(pc.card)] |= 5;
+  const my = bpRem(hands[seat], mk);
   let legal = my; // = legalPlays (follow suit if we can)
   { const tr0 = currentTrick(play); if (tr0 && tr0.cards.length) { const f = my.filter(x => suitOf(x) === suitOf(tr0.cards[0].card)); if (f.length) legal = f; } }
   if (legal.length === 1) return want ? null : R('L5', legal[0]);
@@ -463,17 +473,15 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   const partner = partnerOf(seat);
   const onDeclSide = sameSide(seat, decl);
   const dummyUp = play.tricks.length > 0 && play.tricks[0].cards.length > 0;
-  const dummyCards = dummyUp ? remainingHand(hands, play, dummy) : [];
-  const pCards = onDeclSide ? remainingHand(hands, play, partner) : (seat === dummy ? [] : (partner === dummy ? dummyCards : []));
-  // every card by index (suit * 13 + rank, BP_IX): 1 played, 2 ours (this hand, and partner's on the declaring side),
-  // 4 known (played or seen), 8 dummy's, 16 this hand's, 32 partner's (pCards); a table instead of Sets (speed)
-  for (const tr of play.tricks) for (const pc of tr.cards) mk[BP_IX(pc.card)] |= 5;
+  const dummyCards = dummyUp ? bpRem(hands[dummy], mk) : [];
+  const pCards = onDeclSide ? bpRem(hands[partner], mk) : (seat === dummy ? [] : (partner === dummy ? dummyCards : []));
   for (const x of my) mk[BP_IX(x)] |= 22;
   for (const x of dummyCards) mk[BP_IX(x)] |= 12;
   for (const x of pCards) mk[BP_IX(x)] |= onDeclSide ? 38 : 36;
   const low = arr => arr.reduce((a, b) => rankOf(b) < rankOf(a) ? b : a);
   const high = arr => arr.reduce((a, b) => rankOf(b) > rankOf(a) ? b : a);
-  const of = (arr, s) => arr.filter(x => suitOf(x) === s);
+  const of = (arr, s) => { const out = []; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) out.push(arr[i]); return out; }; // = arr.filter(x => suitOf(x) === s)
+  const ofN = (arr, s) => { let n = 0; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) n++; return n; }; // = ofN(arr, s)
   const unseenAbove = card => { // unseen cards higher than `card` in its suit
     const s = suitOf(card), b = BP_SUIT_IX[s] * 13, out = [];
     for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 4)) out.push(s + RANKS[r]);
@@ -516,7 +524,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         let lo = 0, hi = 37;
         try { const sh = seatShown(a, t.vul, w); lo = sh.pts || 0; hi = sh.ptsMax || 37; } catch (e) { /* none */ }
         const i0 = a.findIndex(x => x.by === w);
-        if (i0 >= 0 && a[i0].call === 'P' && !a.slice(0, i0).some(x => bidValue(x.call) >= 0)) hi = Math.min(hi, 11);
+        if (i0 >= 0 && a[i0].call === 'P') { let bid = false; for (let j = 0; j < i0 && !bid; j++) bid = bidValue(a[j].call) >= 0; if (!bid) hi = Math.min(hi, 11); } // (= !a.slice(0, i0).some(bid))
         return [Math.min(lo, T), Math.min(hi, T)];
       };
       const [l1, h1] = rng(L), [l2, h2] = rng(Rh);
@@ -529,7 +537,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     return oppSh[who];
   };
   // a defender's sure winner: a master that neither declarer (known void) nor dummy (void) can ruff
-  const defSure = x => isMaster(x) && (!trump || x[0] === trump || (!(voidIn(decl, x[0]) && !voidIn(decl, trump)) && !(dummyUp && of(dummyCards, x[0]).length === 0 && of(dummyCards, trump).length)));
+  const defSure = x => isMaster(x) && (!trump || x[0] === trump || (!(voidIn(decl, x[0]) && !voidIn(decl, trump)) && !(dummyUp && ofN(dummyCards, x[0]) === 0 && ofN(dummyCards, trump))));
 
   // ---- declarer's count (both hands are visible to the declaring side) ----
   // For each suit: our cards in this hand (A) and partner's (B), the opponents' (O), all high to low;
@@ -574,7 +582,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   };
   // ---------- leading ----------
   if (!trick || trick.cards.length === 0) {
-    if (play.tricks.length === 0 && !onDeclSide) return R('L48', botLead(hands[seat], t.auction || [], c, seat)); // opening lead: js/leads.js
+    if (play.tricks.length === 0 && !onDeclSide) return R('L48', botLead(hands[seat], t.auction || [], c, seat, t.vul)); // opening lead: js/leads.js
     if (onDeclSide) {
       // (the declaring side's closures are made only here, where they are used: speed)
       // the declaring side on lead
@@ -634,10 +642,10 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         if (!OFF('plan')) { const p = declPlan(); if (p) return p; }
         if (trump) {
           const opp = oppTrumpsLeft();
-          const myT = of(my, trump).length, otT = of(other, trump).length;
+          const myT = ofN(my, trump), otT = ofN(other, trump);
           // ruff losers in the short trump hand before drawing trumps
           if (!OFF('ruff') && opp && otT > 0 && otT < myT) {
-            for (const s of SUITS) if (s !== trump && of(other, s).length === 0 && of(my, s).length && !of(my, s).every(isMaster)) return R('ruffShort', low(of(my, s)));
+            for (const s of SUITS) if (s !== trump && ofN(other, s) === 0 && ofN(my, s) && !of(my, s).every(isMaster)) return R('ruffShort', low(of(my, s)));
           }
           // draw trumps, unless every trump the opponents hold beats all of ours (they take those anyway)
           const ourTopT = Math.max(-1, ...of(my, trump).map(rankOf), ...of(other, trump).map(rankOf));
@@ -646,7 +654,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           if (opp && myT && !allHigh) { const tm = of(legal, trump); const m = tm.filter(isMaster); return R('drawTrump', m.length ? cashIn(high(m)) : low(tm)); }
           if (opp && !myT && otT) {
             // get to the other hand to draw trumps: lead a suit where partner has a master
-            for (const s of SUITS) if (of(my, s).length && of(other, s).some(isMaster)) return R('toDrawTrump', low(of(my, s)));
+            for (const s of SUITS) if (ofN(my, s) && of(other, s).some(isMaster)) return R('toDrawTrump', low(of(my, s)));
           }
         }
         // NT / trumps drawn: cash established winners in a suit where we keep the lead or unblock the short hand
@@ -671,7 +679,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         }
         if (masters.length) return R('L85', cashIn(high(masters)));
         // establish our longest combined suit
-        const best = SUITS.filter(s => of(my, s).length && s !== trump).sort((a, b) => (of(my, b).length + of(other, b).length) - (of(my, a).length + of(other, a).length))[0];
+        const best = SUITS.filter(s => ofN(my, s) && s !== trump).sort((a, b) => (ofN(my, b) + ofN(other, b)) - (ofN(my, a) + ofN(other, a)))[0];
         if (best) { const m = of(my, best); const seq = m.sort((a, b) => rankOf(b) - rankOf(a)); return R('establish', seq.length >= 2 && rankOf(seq[0]) - rankOf(seq[1]) === 1 && rankOf(seq[0]) >= 9 ? seq[0] : low(m)); }
         return R('L89', low(legal));
       };
@@ -735,7 +743,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         ];
       };
       const rc = declRule(), rwhy = botWhy;
-      const cand = SUITS.filter(s => of(legal, s).length);
+      const cand = SUITS.filter(s => ofN(legal, s));
       if (want === 'lead') return cand.length > 1 ? { group: trump ? 'suit' : 'NT', opts: cand.map(s => ({ f: dlF(s, rc), card: s === suitOf(rc) ? rc : declCardIn(s) })) } : null;
       if (OFF('dlfit') || cand.length < 2 || !BOT_DLEAD_W[trump ? 'suit' : 'NT']) return R(rwhy, rc);
       const W = BOT_DLEAD_W[trump ? 'suit' : 'NT'];
@@ -746,7 +754,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // defender leading later in the hand
     const firstLead = play.tricks[0].cards[0];
     const dummyLeft = nextSeat(seat) === dummy; // dummy plays right after me
-    const cand = SUITS.filter(s => of(legal, s).length);
+    const cand = SUITS.filter(s => ofN(legal, s));
     // cash setting tricks: our sure winners are exactly the tricks that beat the contract. With more than that, or
     // in a doubled contract (we play for the biggest penalty), cashing early mostly sets up declarer's cards instead:
     // the switch below chooses (measured with tests/heurstim.js, OVER=0..2).
@@ -765,13 +773,13 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       const dm = of(dummyCards, s);
       if (dummyLeft) sc += dm.some(x => rankOf(x) >= 9 && !isMaster(x)) ? 15 : 0;   // lead through strength
       else sc += dm.length && dm.every(x => rankOf(x) < 9) ? 15 : 0;                // up to weakness
-      if (trump && dm.length === 0 && of(dummyCards, trump).length) sc -= 35;     // don't give a ruff in dummy
+      if (trump && dm.length === 0 && ofN(dummyCards, trump)) sc -= 35;     // don't give a ruff in dummy
       if (of(my, s).some(x => x[1] === 'K') && !of(my, s).some(x => x[1] === 'A')) sc -= 12; // don't lead away from a king
       if (of(legal, s).some(isMaster)) sc += 20;
       // ruff and discard: both declarer and dummy void while they hold trumps
-      if (!OFF('sluff') && trump && s !== trump && dm.length === 0 && voidIn(decl, s) && of(dummyCards, trump).length) sc -= 60;
+      if (!OFF('sluff') && trump && s !== trump && dm.length === 0 && voidIn(decl, s) && ofN(dummyCards, trump)) sc -= 60;
       // lead trumps to stop ruffs when dummy is short in a side suit and has trumps
-      if (!OFF('trlead') && trump && s === trump && of(dummyCards, trump).length >= 1 && SUITS.some(x => x !== trump && of(dummyCards, x).length <= 1 && of(my, x).length >= 2)) sc += 30;
+      if (!OFF('trlead') && trump && s === trump && ofN(dummyCards, trump) >= 1 && SUITS.some(x => x !== trump && ofN(dummyCards, x) <= 1 && ofN(my, x) >= 2)) sc += 30;
       return sc;
     };
     const leadCardIn = s => { // a winner, the top of a sequence or of a doubleton, else low
@@ -785,13 +793,13 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const bidBy = (who, s) => (t.auction || []).some(a => a.by === who && /^[1-7][CDHS]$/.test(a.call) && a.call[1] === s);
     // dummy has a long suit it can run (discards for declarer's losers)
     const dmMaster = x => { for (let r = rankOf(x) + 1; r < 13; r++) { if (!(mk[BP_SUIT_IX[x[0]] * 13 + r] & 9)) return false; } return true; };
-    const dummyRun = s0 => SUITS.some(x => x !== s0 && x !== trump && of(dummyCards, x).length >= 4 && of(dummyCards, x).filter(dmMaster).length >= 2);
+    const dummyRun = s0 => SUITS.some(x => x !== s0 && x !== trump && ofN(dummyCards, x) >= 4 && of(dummyCards, x).filter(dmMaster).length >= 2);
     // dummy holds a tenace (two honours with exactly one unseen card between them)
     const dmTenace = dm => { const h = dm.filter(x => rankOf(x) >= 9).sort((a, b) => rankOf(b) - rankOf(a)); for (let i = 0; i + 1 < h.length; i++) { const gap = unseenAbove(h[i + 1]).filter(u => rankOf(u) < rankOf(h[i])).length; if (gap === 1 && isMaster(h[i])) return true; } return false; };
     const myTenace = srt => { for (let i = 0; i + 1 < srt.length; i++) if (rankOf(srt[i + 1]) >= 9 && rankOf(srt[i]) - rankOf(srt[i + 1]) === 2 && !(mk[BP_SUIT_IX[srt[0][0]] * 13 + rankOf(srt[i]) - 1] & 4)) return true; return false; };
     const unseenN = s0 => { let n = 0; for (let r = 0, b = BP_SUIT_IX[s0] * 13; r < 13; r++) if (!(mk[b + r] & 4)) n++; return n; };
     const swF = s => {
-      const dm = of(dummyCards, s), mine = of(my, s), dT = trump ? of(dummyCards, trump).length : 0, myT = trump ? of(my, trump).length : 0;
+      const dm = of(dummyCards, s), mine = of(my, s), dT = trump ? ofN(dummyCards, trump) : 0, myT = trump ? ofN(my, trump) : 0;
       const srt = mine.slice().sort((a, b) => rankOf(b) - rankOf(a)), side = trump && s !== trump;
       const has = r => mine.some(x => x[1] === r);
       return [
@@ -822,8 +830,8 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       // a crossruff: declarer has shown out of a side suit, dummy has trumps and is short in a suit we hold: lead
       // trumps (unless that gives up a trump honour)
       if (trump && sc[trump] !== undefined && !OFF('trX')) {
-        const dT = of(dummyCards, trump).length, mT = of(my, trump);
-        const ruffable = SUITS.some(x => x !== trump && of(dummyCards, x).length <= 1 && of(my, x).length + (voidIn(partner, x) ? 0 : 1) >= 3 && !voidIn(decl, x));
+        const dT = ofN(dummyCards, trump), mT = of(my, trump);
+        const ruffable = SUITS.some(x => x !== trump && ofN(dummyCards, x) <= 1 && ofN(my, x) + (voidIn(partner, x) ? 0 : 1) >= 3 && !voidIn(decl, x));
         const cross = SUITS.some(x => x !== trump && voidIn(decl, x));
         if (dT && ruffable && cross && !mT.some(x => rankOf(x) >= 9 && !isMaster(x))) sc[trump] += 1.5;
       }
@@ -867,7 +875,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       if (OFF('holdup') || trump || !onDeclSide || sameSide(trick.cards[0].seat, decl)) return false;
       const ourS = [...of(my, led), ...of(pCards, led)];
       if (ourS.filter(isMaster).length !== 1) return false;
-      const orig = of(hands[decl], led).length + of(hands[dummy], led).length;
+      const orig = ofN(hands[decl], led) + ofN(hands[dummy], led);
       const rounds = play.tricks.filter(tr => tr.cards.length === 4 && suitOf(tr.cards[0].card) === led).length;
       if (rounds >= 7 - orig) return false;
       const { sure, need } = suitCount();
@@ -876,14 +884,14 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // features of following with card x (weights fitted by tests/heurfit.js, kind follow)
     const later = [1, 2, 3].filter(i => i > pos).map(i => SEATS[(SEATS.indexOf(trick.cards[0].seat) + i) % 4]);
     const visibleOf = who => who === seat ? my : (who === dummy && dummyUp) ? dummyCards : (onDeclSide && who === partner) ? pCards : null;
-    const canBeat = (who, x) => { const v = visibleOf(who); if (!v) return null; const f = of(v, led); if (f.length) return f.some(y => rankOf(y) > rankOf(x)); return !!trump && led !== trump && of(v, trump).length > 0; };
+    const canBeat = (who, x) => { const v = visibleOf(who); if (!v) return null; const f = of(v, led); if (f.length) return f.some(y => rankOf(y) > rankOf(x)); return !!trump && led !== trump && ofN(v, trump) > 0; };
     const sureWin = x => beats(x) && later.every(w => sameSide(w, seat) || (canBeat(w, x) === null ? unseenAbove(x).length === 0 && !(trump && led !== trump && voidIn(w, led) && !voidIn(w, trump)) : !canBeat(w, x)));
     let toSetF = null;
     const flF = (x, rc, sureW) => {
       const b = beats(x), k = unseenAbove(x).length, ledHon = rankOf(trick.cards[0].card) >= 9;
       if (toSetF === null) toSetF = onDeclSide ? 0 : 13 - (c.level + 6) + 1 - tricksWon(play, c).def - my.filter(y => suitOf(y) !== led && defSure(y)).length;
       const nextOpp = later.find(w => !sameSide(w, seat)), nb = nextOpp ? canBeat(nextOpp, x) : null;
-      const mineL = of(my, led).length, othL = onDeclSide ? of(pCards, led).length : 0;
+      const mineL = ofN(my, led), othL = onDeclSide ? ofN(pCards, led) : 0;
       const left = 13 - play.tricks.length + 1;
       let oppN = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 4)) oppN++;
       return [
@@ -959,8 +967,8 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const opts = [];
     for (const x of [rc, low(follow), winners.length ? low(winners) : null, sureW.length ? low(sureW) : null, high(follow)]) {
       if (!x) continue;
-      const lowest = follow.filter(y => equal(x, y)).reduce((m, y) => rankOf(y) < rankOf(m) ? y : m, x);
-      const pick = x === rc ? rc : lowest;
+      let pick = x; // (rc as it is; another card: the lowest card equal to it = follow.filter(equal).reduce(lowest, x))
+      if (x !== rc) for (let i = 0; i < follow.length; i++) { const y = follow[i]; if (equal(x, y) && rankOf(y) < rankOf(pick)) pick = y; }
       if (!opts.some(o => o === pick || (o !== rc && equal(o, pick)) || (o === rc && pick !== rc && equal(o, pick)))) opts.push(pick);
     }
     const group = (onDeclSide ? 'decl' : 'def') + pos + (trump ? 's' : 'n');
@@ -972,7 +980,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     return best === rc ? R(rwhy, rc) : R('flFit', best);
   }
   // void in the led suit
-  if (trump && of(legal, trump).length && !(partnerWinning && safe())) {
+  if (trump && ofN(legal, trump) && !(partnerWinning && safe())) {
     const ruffs = of(legal, trump).filter(beats);
     // a defender in second seat: dummy plays next and will ruff too: ruff only above dummy's trumps; dummy follows
     // but the trick may still be partner's (an unseen card beats the best of the led card and dummy's): don't ruff
@@ -996,8 +1004,8 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     if (ruffs.length && !skip) return R('L206', low(ruffs));
   }
   // discard: as defender, signal with a high spot in a suit we like, else throw from the weakest suit
-  const cands = SUITS.filter(s => s !== trump && of(legal, s).length);
-  let pool = cands.length ? cands : SUITS.filter(s => of(legal, s).length);
+  const cands = SUITS.filter(s => s !== trump && ofN(legal, s));
+  let pool = cands.length ? cands : SUITS.filter(s => ofN(legal, s));
   // keep the masters: don't throw a winner while another suit has a loser to throw
   if (want !== 'discard' && pool.length > 1 && !OFF('dmast')) {
     const p2 = pool.filter(s => !isMaster(low(of(legal, s))));
@@ -1008,7 +1016,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const mine = of(my, s), mate = onDeclSide ? of(pCards, s) : [], dm = seat === dummy ? of(pCards, s) : of(dummyCards, s);
     const unseen = []; for (let r = 0, b = BP_SUIT_IX[s] * 13; r < 13; r++) if (!(mk[b + r] & 4)) unseen.push(s + RANKS[r]);
     const top = mine.length ? Math.max(...mine.map(rankOf)) : -1, has = r => mine.some(x => x[1] === r);
-    const myT = trump ? of(my, trump).length : 0;
+    const myT = trump ? ofN(my, trump) : 0;
     return [
       hcp(mine), mine.length, mine.filter(isMaster).length, mate.length, mate.filter(isMaster).length, dm.length,
       mine.length >= dm.length && dm.length >= 3 ? 1 : 0, (has('K') && mine.length === 2) || (has('Q') && mine.length === 3) ? 1 : 0,
@@ -1027,9 +1035,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   }
   if (!onDeclSide) {
     const liked = pool.find(s => of(my, s).some(x => rankOf(x) >= 11) && signals[s] === undefined);
-    if (liked && of(legal, liked).length >= 3) { const spots = of(legal, liked).filter(x => rankOf(x) < 9); if (spots.length) return R('discSignal', high(spots)); }
+    if (liked && ofN(legal, liked) >= 3) { const spots = of(legal, liked).filter(x => rankOf(x) < 9); if (spots.length) return R('discSignal', high(spots)); }
   }
-  pool.sort((a, b) => (hcp(of(my, a)) - hcp(of(my, b))) || (of(my, b).length - of(my, a).length));
+  pool.sort((a, b) => (hcp(of(my, a)) - hcp(of(my, b))) || (ofN(my, b) - ofN(my, a)));
   return R('L216', low(of(legal, pool[0])));
 }
 
@@ -1067,7 +1075,7 @@ function claimPos(t, hands) {
 // side: 0 for N-S, 1 for E-W. Returns { win(n), value(), nodes() }: win(n) says whether `side` takes at least n of
 // the remaining tricks (the one in progress included), value() how many it takes; both null past maxNodes.
 let clTable = null, clBufs = null;
-const clPw = new Int32Array(4);
+const clPw = new Int32Array(4), clSK = new Int32Array(4);
 function clTT() { // 2^16 entries, made once
   if (!clTable) { const n = 1 << 16; clTable = { K: new Int32Array(n * 4), V: new Int8Array(n * 3), G: new Int32Array(n), mask: n - 1, gen: 0 }; }
   return clTable;
@@ -1077,8 +1085,8 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   // the cards of every trick on the search path (index: 4 * trick + place in the trick), the moves tried there and
   // the keys kept for the search after the card that ends a trick: scratch tables shared by all solvers (a search
   // runs to its end before another starts; win() puts back the cards of the trick in progress)
-  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), scBuf: new Int32Array(14), kBuf: new Int32Array(56 * 14 * 4), kOk: new Uint8Array(56 * 14) };
-  const { tSeat, tSuit, tRank, mvBuf, scBuf, kBuf, kOk } = clBufs;
+  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), scBuf: new Int32Array(14), kBuf: new Int32Array(56 * 14 * 4), kOk: new Uint8Array(56 * 14), kW: new Int8Array(56 * 14) };
+  const { tSeat, tSuit, tRank, mvBuf, scBuf, kBuf, kOk, kW } = clBufs;
   const setCur = () => { for (let k = 0; k < k0; k++) { const q = pos.cur[k]; tSeat[k] = q[0]; tSuit[k] = q[1]; tRank[k] = q[2]; } };
   let cards = 0; for (let i = 0; i < 16; i++) { h[i] = pos.h[i]; cards += clBits(h[i]); }
   const L0 = (cards + k0) / 4;
@@ -1149,6 +1157,10 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     return v;
   }
   function keyOf() { key0 = suitKey(0) | (leader << 28); key1 = suitKey(1); key2 = suitKey(2); key3 = suitKey(3); }
+  // At the 4th card of a trick each candidate card changes only its own suit's key: the other suits' keys are worked
+  // out once per trick() call (bit su of skOk; reset at each 4th-card loop, which runs no search inside it) (speed)
+  let skOk = 0;
+  const skBase = s2 => { if (!((skOk >> s2) & 1)) { clSK[s2] = suitKey(s2); skOk |= 1 << s2; } return clSK[s2]; };
 
   function slot() { // where the current key lives (or would): >= 0 if found, ~slot if not
     let x = Math.imul(key0 ^ Math.imul(key1, 0x9E3779B1) ^ Math.imul(key2, 0x85EBCA77) ^ Math.imul(key3, 0xC2B2AE3D), 0x27D4EB2F);
@@ -1196,16 +1208,20 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     const b = (L0 - left) * 4, seat = (leader + k) & 3, isMax = (seat & 1) === side, o0 = (b + k) * 14;
     const n = moves(seat, k, b, k ? -1 : best);
     if (k === 3) { // a card that ends the trick in a position whose bounds settle it
+      skOk = 0;
       for (let i = 0; i < n; i++) {
         const mv = mvBuf[o0 + i], su = mv >> 4, bit = 1 << (mv & 15);
         h[seat * 4 + su] ^= bit; tSeat[b + 3] = seat; tSuit[b + 3] = su; tRank[b + 3] = mv & 15;
         const w = winnerAt(b), old = leader, nd = need - ((w & 1) === side ? 1 : 0);
+        kW[o0 + i] = w; // (kept for the search below)
         leader = w; left--;
         let res = -1;
         kOk[o0 + i] = 0;
         if (nd <= 0) res = 1; else if (nd > left) res = 0;
         else if (left > 1) {
-          keyOf(); const q = (o0 + i) * 4; kBuf[q] = key0; kBuf[q + 1] = key1; kBuf[q + 2] = key2; kBuf[q + 3] = key3; kOk[o0 + i] = 1;
+          const own = suitKey(su);
+          key0 = (su === 0 ? own : skBase(0)) | (leader << 28); key1 = su === 1 ? own : skBase(1); key2 = su === 2 ? own : skBase(2); key3 = su === 3 ? own : skBase(3);
+          const q = (o0 + i) * 4; kBuf[q] = key0; kBuf[q + 1] = key1; kBuf[q + 2] = key2; kBuf[q + 3] = key3; kOk[o0 + i] = 1;
           const j = slot(); if (j >= 0) res = VS[j * 3] >= nd ? 1 : VS[j * 3 + 1] < nd ? 0 : -1;
         }
         leader = old; left++;
@@ -1218,7 +1234,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       h[seat * 4 + su] ^= bit; tSeat[b + k] = seat; tSuit[b + k] = su; tRank[b + k] = r;
       let res;
       if (k === 3) {
-        const w = winnerAt(b), old = leader;
+        const w = kW[o0 + i], old = leader;
         leader = w; left--;
         res = search(need - ((w & 1) === side ? 1 : 0), kOk[o0 + i] ? (o0 + i) * 4 : -1);
         leader = old; left++;

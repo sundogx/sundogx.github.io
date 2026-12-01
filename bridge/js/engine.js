@@ -12,8 +12,8 @@ const partnerOf = s => SEATS[(SEATS.indexOf(s) + 2) % 4];
 const sideOf = s => (s === 'N' || s === 'S') ? 'NS' : 'EW';
 const sameSide = (a, b) => sideOf(a) === sideOf(b);
 const suitOf = c => c[0];
-const RANK_IX = { 2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, T: 8, J: 9, Q: 10, K: 11, A: 12 };
-const rankOf = c => RANK_IX[c[1]] ?? -1; // = RANKS.indexOf(c[1]) for any one character, by a lookup (speed)
+const RANK_CC = new Int8Array(128).fill(-1); [...RANKS].forEach((r, i) => { RANK_CC[r.charCodeAt(0)] = i; });
+const rankOf = c => { const k = c.charCodeAt(1); return k < 128 ? RANK_CC[k] : -1; }; // = RANKS.indexOf(c[1]) for any one character (-1 for none or any other), by a char-code table (speed)
 const rankLabel = r => (r === 'T' ? '10' : r);
 
 // (board numbers below 1, e.g. an imported "Board 0", wrap round like any other: board 0 is board 16)
