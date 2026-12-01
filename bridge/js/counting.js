@@ -171,7 +171,7 @@ function ctWorker() {
   if (CT.w || CT.noW) return CT.w;
   try {
     const w = new Worker('js/min/counting.js');
-    w.onmessage = e => { const m = e.data; if (CT.w === w && m && m.gen === CT.gen && CT.phase === 'dealing') { if (m.d) ctShow(m.d); else ctSlices(m.gen); } };
+    w.onmessage = e => { const m = e.data; if (CT.w === w && m && m.gen === CT.gen && CT.phase === 'dealing') { if (m.d) { if (typeof ltDescsIn === 'function') ltDescsIn(m.d.auction, m.d.vul, m.descs); ctShow(m.d); } else ctSlices(m.gen); } };
     // a late error from a worker already dropped (Leave and back) must not drop the new one (stab4)
     w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); if (CT.w !== w) return; ctDrop(); CT.noW = true; if (CT.phase === 'dealing') ctSlices(CT.gen); };
     CT.w = w;
@@ -182,7 +182,16 @@ function ctDrop() { clearTimeout(CT.idle); const w = CT.w; CT.w = null; if (w) {
 function ctShow(d) {
   Object.assign(CT, { d, shown: 1, phase: 'watch', qs: d.qs.map(q => ({ ...q, got: null })) });
   clearTimeout(CT.idle); CT.idle = setTimeout(ctDrop, CT_IDLE_MS);
-  ctRender(); ctFocus();
+  ctRender(); ctFocusSoon();
+}
+// The deal comes in a task of its own (worker message or slice). Focusing at once would force the new screen's layout
+// inside it (~30-40 ms at 4x CPU the first time): focus once it is painted, unless the player has moved on. perf14
+function ctFocusSoon() {
+  const gen = CT.gen, ph = CT.phase, go = () => {
+    const a = document.activeElement, r = ctEl('counting');
+    if (gen === CT.gen && ph === CT.phase && CT.on && r && (!a || a === document.body || r.contains(a) || !a.getClientRects().length)) ctFocus();
+  };
+  if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
 }
 function ctNext() {
   clearTimeout(CT.timer);
@@ -211,12 +220,13 @@ function ctSlices(gen) {
 }
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the dealing worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js');
+  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/app.js)
   self.onmessage = e => {
     const m = e.data; if (!m || !m.ct) return;
     const t0 = Date.now();
     let d = null;
     try { while (!d && Date.now() - t0 < 10000) d = ctFindLoop(m.kind, m.len, t0, 200); } catch (er) { d = null; }
-    self.postMessage({ gen: m.gen, d });
+    self.postMessage({ gen: m.gen, d, descs: d ? descs(d.auction, d.vul) : null }); // the calls explained here: ~20-40 ms less on the page at 4x (perf14)
   };
 }
 
@@ -241,11 +251,11 @@ function ctRender() {
   if (!ctEl('counting')) return;
   ctRenderScore();
   const info = ctEl('ctInfo'), tab = ctEl('ctTable'), ask = ctEl('ctAsk'), auc = ctEl('ctAuction');
-  if (CT.phase === 'dealing' || !CT.d) { info.textContent = 'Dealing…'; tab.innerHTML = ask.innerHTML = auc.innerHTML = ''; return; }
+  if (CT.phase === 'dealing' || !CT.d) { info.textContent = 'Dealing…'; tab.innerHTML = ask.innerHTML = ''; setHTML(auc, ''); return; }
   const d = CT.d, n = d.tricks.length, done = CT.phase === 'done';
   info.innerHTML = `Dealer ${SEAT_NAME[d.dealer]}, ${vulText(d.vul)}. You are South, declaring ${contractHTML(d.contract)}. ${CT.phase === 'watch' ? `Count the cards: questions after trick ${n}.` : ''}`;
   const view = { seats: { N: { kind: 'robot' }, E: { kind: 'robot' }, S: { kind: 'robot' }, W: { kind: 'robot' } }, auction: d.auction, phase: 'done' };
-  auc.innerHTML = auctionGridHTML(view, d.auction.slice(), d.dealer, d.vul, 'S');
+  setHTML(auc, auctionGridHTML(view, d.auction.slice(), d.dealer, d.vul, 'S')); // the same every trick: not rebuilt (perf14)
   const upto = CT.phase === 'watch' ? CT.shown : n; // hands as they are after the tricks shown so far
   const hand = (s, lab) => `<div class="ct-hand"><div class="lbl">${lab}</div>${rowsHTML(ctRemaining(s, upto))}</div>`;
   const rowsTab = k => `<table class="bp-cmp ct-rows" aria-label="Earlier tricks"><tr><th>#</th><th>Lead</th><th>2nd</th><th>3rd</th><th>4th</th></tr>${d.tricks.slice(0, k).map((x, i) => ctRowHTML(x, i + 1)).join('')}</table>`;

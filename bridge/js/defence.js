@@ -490,6 +490,7 @@ function dfAsk() { // ask the worker for one problem (unless one is on the way; 
 }
 function dfGot(m) {
   if (!m || m.gen !== DF.gen) return;
+  if (m.p && typeof ltDescsIn === 'function') ltDescsIn(m.p.auction, m.p.vul, m.descs); // the worker explained the calls (perf14)
   DF.want = 0; DF.fails = 0; // the worker works
   if (!m.p) {
     if (m.error) DF.err = 'The problem finder failed: ' + m.error;
@@ -497,12 +498,20 @@ function dfGot(m) {
     else { clearTimeout(DF.idle); DF.idle = setTimeout(dfDrop, DF_IDLE_MS); } // no spare this time: close when idle
     return;
   }
-  if (DF.phase === 'finding') { dfShow(m.p); dfAsk(); } // and the next one, ready for later
+  if (DF.phase === 'finding') { dfShow(m.p, null, true); dfAsk(); } // and the next one, ready for later
   else { DF.ahead = m.p; clearTimeout(DF.idle); DF.idle = setTimeout(dfDrop, DF_IDLE_MS); }
 }
-function dfShow(p, rev = null) {
+function dfShow(p, rev = null, soon = false) {
   Object.assign(DF, { p, pick: null, phase: 'ask', rev, lastRev: !!rev, missMsg: '' });
-  dfRender(); dfFocus();
+  dfRender();
+  if (!soon) { dfFocus(); return; }
+  // shown from the worker's message: focusing at once would force the new layout inside that task (~25-35 ms at 4x
+  // CPU the first time), so focus once it is painted, unless the player has moved on (perf14)
+  const gen = DF.gen, go = () => {
+    const a = document.activeElement, r = dfEl('defence');
+    if (gen === DF.gen && DF.p === p && DF.phase === 'ask' && r && (!a || a === document.body || r.contains(a) || !a.getClientRects().length)) dfFocus();
+  };
+  if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
 }
 // the saved missed problems (read once per visit) and saving them
 function dfMiss() { if (!DF.miss) DF.miss = dfMissClean(typeof Local !== 'undefined' && Local.get(DF_MISS.KEY)); return DF.miss; }
@@ -530,6 +539,7 @@ function dfNext() {
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the problem-finding worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'ddplay.js', '../wasm/compiled.js');
   let mod = null, solve = null;
+  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/app.js)
   self.onmessage = async e => {
     const m = e.data;
     if (m && m.wasm) { mod = mod || m.wasm; return; }
@@ -542,7 +552,7 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') { //
       const t0 = Date.now();
       let p = null;
       while (!p && Date.now() - t0 < 20000) p = await dfMake(solve, Math.random, 1, null, m.group || 'all');
-      self.postMessage({ gen: m.gen, p });
+      self.postMessage({ gen: m.gen, p, descs: p ? descs(p.auction, p.vul) : null }); // the calls explained here, not on the page (perf14)
     } catch (err) { self.postMessage({ gen: m.gen, p: null, error: String(err && err.message || err) }); }
   };
 }
@@ -561,12 +571,12 @@ function dfRender() {
   const info = dfEl('dfInfo'), tab = dfEl('dfTable'), box = dfEl('dfResult'), auc = dfEl('dfAuction');
   if (DF.phase === 'empty') {
     info.innerHTML = '<p class="note" role="status">No missed problems to review. A problem you get wrong is saved here and comes back after a day or a few other problems.</p><div class="row"><button class="btn" data-dfnew="1">New problems</button></div>';
-    tab.innerHTML = box.innerHTML = auc.innerHTML = '';
+    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
     return;
   }
   if (DF.phase === 'finding' || !DF.p) {
     info.innerHTML = DF.err ? `<p>${esc(DF.err)}</p><div class="row"><button class="btn" data-dfretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until a defender\'s card matters…</p>';
-    tab.innerHTML = box.innerHTML = auc.innerHTML = '';
+    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
     return;
   }
   const p = DF.p, c = p.contract, you = p.seat, partner = partnerOf(you), done = DF.phase === 'done';
@@ -589,7 +599,7 @@ function dfRender() {
     : `<div class="tr"><span class="lbl">You lead</span></div>`;
   tab.innerHTML = `<div class="replay df-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
   const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: p.auction, phase: 'done' };
-  auc.innerHTML = `<div class="df-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, you)}</div>${dfTricksHTML(p)}`;
+  setHTML(auc, `<div class="df-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, you)}</div>${dfTricksHTML(p)}`); // the same before and after the answer: not rebuilt (perf14)
   box.innerHTML = done ? dfResultHTML() : '';
 }
 // Declarer's HCP range from both sides' bidding (the robots' system), each narrowed by the other: { dlo, dhi } (dlo > dhi:

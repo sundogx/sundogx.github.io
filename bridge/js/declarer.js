@@ -522,6 +522,7 @@ function dcAsk() { // (none while reviewing missed problems)
 }
 function dcGot(m) {
   if (!m || m.gen !== DC.gen) return;
+  if (m.p && typeof ltDescsIn === 'function') ltDescsIn(m.p.auction, m.p.vul, m.descs); // the worker explained the calls (perf14)
   DC.want = 0; DC.fails = 0;
   if (!m.p) {
     if (m.error) DC.err = 'The problem finder failed: ' + m.error;
@@ -529,12 +530,20 @@ function dcGot(m) {
     else { clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, DC_IDLE_MS); }
     return;
   }
-  if (DC.phase === 'finding') { dcShow(m.p); dcAsk(); }
+  if (DC.phase === 'finding') { dcShow(m.p, null, true); dcAsk(); }
   else { DC.ahead = m.p; clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, DC_IDLE_MS); }
 }
-function dcShow(p, rev = null) {
+function dcShow(p, rev = null, soon = false) {
   Object.assign(DC, { p, pick: null, phase: 'ask', rev, lastRev: !!rev, missMsg: '' });
-  dcRender(); dcFocus();
+  dcRender();
+  if (!soon) { dcFocus(); return; }
+  // shown from the worker's message: focusing at once would force the new layout inside that task (~25-35 ms at 4x
+  // CPU the first time), so focus once it is painted, unless the player has moved on (perf14)
+  const gen = DC.gen, go = () => {
+    const a = document.activeElement, r = dcEl('declarer');
+    if (gen === DC.gen && DC.p === p && DC.phase === 'ask' && r && (!a || a === document.body || r.contains(a) || !a.getClientRects().length)) dcFocus();
+  };
+  if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
 }
 // the saved missed problems (read once per visit) and saving them
 function dcMiss() { if (!DC.miss) DC.miss = dcMissClean(typeof Local !== 'undefined' && Local.get(DC_MISS.KEY)); return DC.miss; }
@@ -562,6 +571,7 @@ function dcNext() {
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the problem-finding worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'ddplay.js', '../wasm/compiled.js');
   let mod = null, solve = null;
+  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/app.js)
   self.onmessage = async e => {
     const m = e.data;
     if (m && m.wasm) { mod = mod || m.wasm; return; }
@@ -574,7 +584,7 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') { //
       const t0 = Date.now();
       let p = null;
       while (!p && Date.now() - t0 < 20000) p = await dcMake(solve, Math.random, 1, null, m.group || 'all');
-      self.postMessage({ gen: m.gen, p });
+      self.postMessage({ gen: m.gen, p, descs: p ? descs(p.auction, p.vul) : null }); // the calls explained here, not on the page (perf14)
     } catch (err) { self.postMessage({ gen: m.gen, p: null, error: String(err && err.message || err) }); }
   };
 }
@@ -593,12 +603,12 @@ function dcRender() {
   const info = dcEl('dcInfo'), tab = dcEl('dcTable'), box = dcEl('dcResult'), auc = dcEl('dcAuction');
   if (DC.phase === 'empty') {
     info.innerHTML = '<p class="note" role="status">No missed problems to review. A problem you get wrong is saved here and comes back after a day or a few other problems.</p><div class="row"><button class="btn" data-dcnew="1">New problems</button></div>';
-    tab.innerHTML = box.innerHTML = auc.innerHTML = '';
+    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
     return;
   }
   if (DC.phase === 'finding' || !DC.p) {
     info.innerHTML = DC.err ? `<p>${esc(DC.err)}</p><div class="row"><button class="btn" data-dcretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until one of declarer\'s cards matters…</p>';
-    tab.innerHTML = box.innerHTML = auc.innerHTML = '';
+    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
     return;
   }
   const p = DC.p, c = p.contract, mover = p.seat, done = DC.phase === 'done';
@@ -621,7 +631,7 @@ function dcRender() {
     : `<div class="tr"><span class="lbl">${mover === 'N' ? 'Dummy leads' : 'You lead'}</span></div>`;
   tab.innerHTML = `<div class="replay dc-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
   const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: p.auction, phase: 'done' };
-  auc.innerHTML = `<div class="dc-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${dcTricksHTML(p)}`;
+  setHTML(auc, `<div class="dc-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${dcTricksHTML(p)}`); // the same before and after the answer: not rebuilt (perf14)
   box.innerHTML = done ? dcResultHTML() : '';
 }
 const dcSy = s => `<span class="${s === 'H' || s === 'D' ? 'red ' : ''}s-${s}">${SYM[s]}</span>`;
