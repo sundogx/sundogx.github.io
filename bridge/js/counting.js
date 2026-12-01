@@ -251,10 +251,13 @@ function ctRender() {
   if (!ctEl('counting')) return;
   ctRenderScore();
   const info = ctEl('ctInfo'), tab = ctEl('ctTable'), ask = ctEl('ctAsk'), auc = ctEl('ctAuction');
-  if (CT.phase === 'dealing' || !CT.d) { info.textContent = 'Dealing…'; tab.innerHTML = ask.innerHTML = ''; setHTML(auc, ''); return; }
+  if (CT.phase === 'dealing' || !CT.d) { info.textContent = 'Dealing…'; tab.innerHTML = ask.innerHTML = '';
+    auc.style.minHeight = auc.offsetHeight ? auc.offsetHeight + 'px' : ''; setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
+    return; }
   const d = CT.d, n = d.tricks.length, done = CT.phase === 'done';
   info.innerHTML = `Dealer ${SEAT_NAME[d.dealer]}, ${vulText(d.vul)}. You are South, declaring ${contractHTML(d.contract)}. ${CT.phase === 'watch' ? `Count the cards: questions after trick ${n}.` : ''}`;
   const view = { seats: { N: { kind: 'robot' }, E: { kind: 'robot' }, S: { kind: 'robot' }, W: { kind: 'robot' } }, auction: d.auction, phase: 'done' };
+  auc.style.minHeight = '';
   setHTML(auc, auctionGridHTML(view, d.auction.slice(), d.dealer, d.vul, 'S')); // the same every trick: not rebuilt (perf14)
   const upto = CT.phase === 'watch' ? CT.shown : n; // hands as they are after the tricks shown so far
   const hand = (s, lab) => `<div class="ct-hand"><div class="lbl">${lab}</div>${rowsHTML(ctRemaining(s, upto))}</div>`;

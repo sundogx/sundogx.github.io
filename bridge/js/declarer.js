@@ -603,12 +603,12 @@ function dcRender() {
   const info = dcEl('dcInfo'), tab = dcEl('dcTable'), box = dcEl('dcResult'), auc = dcEl('dcAuction');
   if (DC.phase === 'empty') {
     info.innerHTML = '<p class="note" role="status">No missed problems to review. A problem you get wrong is saved here and comes back after a day or a few other problems.</p><div class="row"><button class="btn" data-dcnew="1">New problems</button></div>';
-    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
+    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = ''; setHTML(auc, '');
     return;
   }
   if (DC.phase === 'finding' || !DC.p) {
     info.innerHTML = DC.err ? `<p>${esc(DC.err)}</p><div class="row"><button class="btn" data-dcretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until one of declarer\'s cards matters…</p>';
-    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
+    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.offsetHeight + 'px' : ''; setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
     return;
   }
   const p = DC.p, c = p.contract, mover = p.seat, done = DC.phase === 'done';
@@ -631,6 +631,7 @@ function dcRender() {
     : `<div class="tr"><span class="lbl">${mover === 'N' ? 'Dummy leads' : 'You lead'}</span></div>`;
   tab.innerHTML = `<div class="replay dc-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
   const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: p.auction, phase: 'done' };
+  auc.style.minHeight = '';
   setHTML(auc, `<div class="dc-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${dcTricksHTML(p)}`); // the same before and after the answer: not rebuilt (perf14)
   box.innerHTML = done ? dcResultHTML() : '';
 }

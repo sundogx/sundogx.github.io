@@ -571,12 +571,12 @@ function dfRender() {
   const info = dfEl('dfInfo'), tab = dfEl('dfTable'), box = dfEl('dfResult'), auc = dfEl('dfAuction');
   if (DF.phase === 'empty') {
     info.innerHTML = '<p class="note" role="status">No missed problems to review. A problem you get wrong is saved here and comes back after a day or a few other problems.</p><div class="row"><button class="btn" data-dfnew="1">New problems</button></div>';
-    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
+    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = ''; setHTML(auc, '');
     return;
   }
   if (DF.phase === 'finding' || !DF.p) {
     info.innerHTML = DF.err ? `<p>${esc(DF.err)}</p><div class="row"><button class="btn" data-dfretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until a defender\'s card matters…</p>';
-    tab.innerHTML = box.innerHTML = ''; setHTML(auc, '');
+    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.offsetHeight + 'px' : ''; setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
     return;
   }
   const p = DF.p, c = p.contract, you = p.seat, partner = partnerOf(you), done = DF.phase === 'done';
@@ -599,6 +599,7 @@ function dfRender() {
     : `<div class="tr"><span class="lbl">You lead</span></div>`;
   tab.innerHTML = `<div class="replay df-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
   const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: p.auction, phase: 'done' };
+  auc.style.minHeight = '';
   setHTML(auc, `<div class="df-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, you)}</div>${dfTricksHTML(p)}`); // the same before and after the answer: not rebuilt (perf14)
   box.innerHTML = done ? dfResultHTML() : '';
 }
