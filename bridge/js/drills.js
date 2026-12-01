@@ -247,7 +247,7 @@ function leaveDrills(toHome = true) {
   if (!toHome) return;
   drEl('home').classList.remove('hidden');
   { const b = drEl('drillsBtn'); if (b) b.focus({ preventScroll: true }); }
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 10000); }
+  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
 }
 
 const drQueueNow = () => drQueue(drS().items, DR.kind, Date.now(), DR.anyway).filter(it => drRec(it.rec));

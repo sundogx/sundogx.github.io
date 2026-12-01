@@ -125,7 +125,7 @@ function bxCloseScreen(id, fromTable, focusId) {
   if (fromTable && typeof T !== 'undefined' && T) { bxEl('tableView').classList.remove('hidden'); if (typeof render === 'function') render(); return; }
   bxEl('home').classList.remove('hidden');
   const b = focusId && bxEl(focusId); if (b) b.focus({ preventScroll: true });
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 10000); }
+  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
 }
 // another screen takes over (a table opened from a #deal= link, or home): close these without going back anywhere
 function bxHideScreens() {

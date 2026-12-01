@@ -80,6 +80,11 @@ export default {
   },
 };
 
+// The last answer to GET /api/tables in this isolate: { at, body }. Kept as long as the lobby itself used to cache
+// its list, so a change still shows within 3 seconds (tests/online.test.mjs waits 3.5 s).
+let listCache = null;
+const LIST_CACHE_MS = 3000;
+
 const handle = async (req, env) => {
   {
     const url = new URL(req.url);
@@ -97,15 +102,20 @@ const handle = async (req, env) => {
       const jobs = [...(body.ids || []).slice(0, 200).map(id => () => env.TABLE.get(env.TABLE.idFromString(String(id)))),
         ...(body.codes || []).slice(0, 200).map(c => () => tableStub(env, String(c)))];
       const res = await Promise.allSettled(jobs.map(async j => j().purge(why)));
-      if (body.lobby) await lobbyStub(env).clear();
+      if (body.lobby) { await lobbyStub(env).clear(); listCache = null; }
       return json({ closed: res.filter(r => r.status === 'fulfilled').length, failed: res.filter(r => r.status === 'rejected').length });
     }
 
     if (path === '/api/tables' && req.method === 'GET') {
-      return json({ tables: await lobbyStub(env).list() });
+      // Every open home page asks for this list every half minute: an answer is kept in this isolate's memory for
+      // LIST_CACHE_MS, so most asks don't wake the lobby (the Cache API doesn't work on workers.dev).
+      const now = Date.now();
+      if (!listCache || now - listCache.at >= LIST_CACHE_MS || now < listCache.at) listCache = { at: now, body: JSON.stringify({ tables: await lobbyStub(env).list() }) };
+      return new Response(listCache.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
 
     if (path === '/api/tables' && req.method === 'POST') {
+      listCache = null; // whoever opens a table sees it in the list at once (from this isolate)
       const body = await readJson(req);
       if (!body || typeof body !== 'object') return json({ error: 'Could not open the table: the request was not understood. Reload the page and try again.' }, 400);
       const secret = String(body.secret || '');
@@ -545,27 +555,40 @@ export class TableRoom extends DurableObject {
     await this.shutdown('The host closed the table.');
   }
 
+  // Each connection's attachment, read at most once per event: the runtime deserialises it on every call, and one
+  // robot move used to read every attachment about 8 times. All writes go through setAtt, which keeps the copy;
+  // each event handler starts with an empty cache. (Callers never change the object they get.)
+  att(ws) {
+    const c = this.atts ??= new Map();
+    let a = c.get(ws);
+    if (a === undefined) { a = ws.deserializeAttachment(); c.set(ws, a); }
+    return a;
+  }
+  setAtt(ws, a) { ws.serializeAttachment(a); (this.atts ??= new Map()).set(ws, a); }
+
   async fetch(req) {
+    this.atts = null;
     this.dropStale(); // (dead connections left by a flaky network would otherwise use up the limits below)
     let socks = this.ctx.getWebSockets().filter(w => w.readyState === 1);
     if (socks.length >= MAX_SOCKETS) { // make room: drop connections that never said who they are
       const now = Date.now();
-      for (const w of socks) { const a = w.deserializeAttachment() || {}; if (!a.uid && now - (a.at || 0) > HELLO_WAIT_MS) try { w.close(1008, 'no hello'); } catch (e) { } }
+      for (const w of socks) { const a = this.att(w) || {}; if (!a.uid && now - (a.at || 0) > HELLO_WAIT_MS) try { w.close(1008, 'no hello'); } catch (e) { } }
       socks = this.ctx.getWebSockets().filter(w => w.readyState === 1);
     }
     if (socks.length >= MAX_SOCKETS) return new Response('This table is full of onlookers. Try again later.', { status: 429 });
     const ip = req.headers.get('cf-connecting-ip') || '';
     // new connections from one address: 10 at once, then 5 a second (each one that says hello updates everyone)
     if (ip && !this.allow('c:' + ip, false, 0.5)) return new Response('Too many connections from your address. Try again later.', { status: 429 });
-    if (ip && socks.filter(w => (w.deserializeAttachment() || {}).ip === ip).length >= MAX_PER_IP) return new Response('Too many connections from your address. Try again later.', { status: 429 });
+    if (ip && socks.filter(w => (this.att(w) || {}).ip === ip).length >= MAX_PER_IP) return new Response('Too many connections from your address. Try again later.', { status: 429 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ uid: null, name: '', sid: hex(8), ip, at: Date.now() }); // sid: this connection, for rate limits
+    this.setAtt(server, { uid: null, name: '', sid: hex(8), ip, at: Date.now() }); // sid: this connection, for rate limits
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(ws, raw) {
+    this.atts = null;
     if (typeof raw !== 'string' || raw.length > MAX_MSG) { this.complain(ws, 'That message was too long, so it was ignored.'); return; }
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
@@ -574,7 +597,7 @@ export class TableRoom extends DurableObject {
     if (m.type === 'hello') {
       const secret = String(m.secret || '');
       if (secret.length < 16) return;
-      const prev = ws.deserializeAttachment() || {};
+      const prev = this.att(ws) || {};
       const now = Date.now();
       if (prev.helloAt && now - prev.helloAt < 2000) return; // one hello every 2 seconds per connection
       const att = { uid: await idFromSecret(secret), name: cleanName(m.name) || 'Player', helloAt: now, sid: prev.sid, ip: prev.ip };
@@ -582,13 +605,13 @@ export class TableRoom extends DurableObject {
       // a full table of onlookers turns further onlookers away (players can always get to their seats)
       if (!SEATS.some(s => this.t.seats[s] && this.t.seats[s].kind === 'human' && this.t.seats[s].id === att.uid) && !(this.t.left && Object.hasOwn(this.t.left, att.uid))) {
         const seated = new Set(SEATS.map(s => this.t.seats[s]).filter(o => o && o.kind === 'human').map(o => o.id));
-        const kibs = this.ctx.getWebSockets().filter(w => { if (w === ws || w.readyState !== 1) return false; const a = w.deserializeAttachment() || {}; return a.uid && !seated.has(a.uid) && !this.stale(w, a); }).length;
+        const kibs = this.ctx.getWebSockets().filter(w => { if (w === ws || w.readyState !== 1) return false; const a = this.att(w) || {}; return a.uid && !seated.has(a.uid) && !this.stale(w, a); }).length;
         if (kibs >= MAX_ONLOOKERS) { this.sendTo(ws, { type: 'error', msg: 'This table is full of onlookers. Try again later.' }); try { ws.close(1008, 'full'); } catch (e) { } return; }
       }
-      const cur = ws.deserializeAttachment() || {}; // (read again: a broadcast during the hash may have moved this connection's sync on)
+      const cur = this.att(ws) || {}; // (read again: a broadcast during the hash may have moved this connection's sync on)
       if (cur.uid && cur.uid !== att.uid) { att.hl = 0; att.ol = 0; att.cl = 0; } // a new identity starts its sync from scratch
       else { att.hl = cur.hl || 0; att.hb = cur.hb; att.ol = cur.ol || 0; att.ob = cur.ob; att.cl = cur.cl || 0; }
-      ws.serializeAttachment(att);
+      this.setAtt(ws, att);
       G.setMe({ id: att.uid });
       const seat = G.mySeat(this.t);
       if (seat && ((this.t.away && this.t.away[seat]) || (this.t.subs && this.t.subs[seat]) || this.t.seats[seat].name !== att.name)) {
@@ -610,8 +633,8 @@ export class TableRoom extends DurableObject {
       return;
     }
 
-    let u = ws.deserializeAttachment() || {};
-    if (u.uid && Date.now() - (u.seen || 0) > Math.min(20e3, staleMs / 4)) { u = { ...u, seen: Date.now() }; ws.serializeAttachment(u); } // (see stale)
+    let u = this.att(ws) || {};
+    if (u.uid && Date.now() - (u.seen || 0) > Math.min(20e3, staleMs / 4)) { u = { ...u, seen: Date.now() }; this.setAtt(ws, u); } // (see stale)
     if (u.uid && m.type === 'thought') { this.thought(m, u, ws); return; }
     if (!u.uid || m.type !== 'act') return;
     // rate limits per person and per connection (a new identity on the same connection gets no fresh allowance)
@@ -626,15 +649,16 @@ export class TableRoom extends DurableObject {
   }
 
   async webSocketClose(ws) {
+    this.atts = null;
     try { ws.close(1000); } catch (e) { }
     await this.leftSocket(ws);
   }
-  async webSocketError(ws) { await this.leftSocket(ws); }
+  async webSocketError(ws) { this.atts = null; await this.leftSocket(ws); }
 
   // If that was a seated player's last open connection, mark them away.
   async leftSocket(ws) {
     if (!this.t) return;
-    const a = ws.deserializeAttachment() || {};
+    const a = this.att(ws) || {};
     // it was asked for a robot's card (friends mode): no answer can come now, so the robot plays at its due time
     // instead of waiting out THINK_MS (as dropStale does for a silent connection)
     const th = a.th ? this.getThink() : null;
@@ -644,7 +668,7 @@ export class TableRoom extends DurableObject {
     }
     G.setMe({ id: a.uid || '' });
     const seat = a.uid ? G.mySeat(this.t) : null;
-    const stillHere = a.uid && this.ctx.getWebSockets().some(x => { if (x === ws || x.readyState !== 1) return false; const b = x.deserializeAttachment() || {}; return b.uid === a.uid && !this.stale(x, b); });
+    const stillHere = a.uid && this.ctx.getWebSockets().some(x => { if (x === ws || x.readyState !== 1) return false; const b = this.att(x) || {}; return b.uid === a.uid && !this.stale(x, b); });
     if (seat && !stillHere && !(this.t.away && this.t.away[seat])) {
       await this.apply(a, t => { t.away = { ...(t.away || {}), [seat]: Date.now() }; }, null, ws);
     } else if (a.uid && !stillHere && this.t.requests && this.t.requests[a.uid]) {
@@ -701,7 +725,7 @@ export class TableRoom extends DurableObject {
   // The people with an open connection that has said hello.
   here() {
     const s = new Set();
-    for (const w of this.ctx.getWebSockets()) { const a = w.deserializeAttachment(); if (a && a.uid && w.readyState === 1 && !this.stale(w, a)) s.add(a.uid); }
+    for (const w of this.ctx.getWebSockets()) { const a = this.att(w); if (a && a.uid && w.readyState === 1 && !this.stale(w, a)) s.add(a.uid); }
     return s;
   }
 
@@ -783,7 +807,7 @@ export class TableRoom extends DurableObject {
     if (this.alarmAt == null || this.alarmAt > idleAt) await this.setAlarm(idleAt);
   }
   othersHere(uid) {
-    return this.ctx.getWebSockets().some(w => { const a = w.deserializeAttachment(); return a && a.uid && a.uid !== uid && w.readyState === 1 && !this.stale(w, a); });
+    return this.ctx.getWebSockets().some(w => { const a = this.att(w); return a && a.uid && a.uid !== uid && w.readyState === 1 && !this.stale(w, a); });
   }
   async setAlarm(at) { await this.ctx.storage.setAlarm(at); this.alarmAt = at; }
 
@@ -803,26 +827,26 @@ export class TableRoom extends DurableObject {
     try { view = G.ddView(t, ts); if (!G.ddWorthIt(view)) return; prefer = G.botPlayH(t, ts); } catch (e) { console.error(e); return; }
     // seated players first (they are likely to stay), taking turns so one slow phone isn't always asked
     const seated = new Set(SEATS.map(s => t.seats[s] && t.seats[s].kind === 'human' ? t.seats[s].id : null).filter(Boolean));
-    const socks = this.ctx.getWebSockets().filter(w => { const a = w.deserializeAttachment() || {}; return a.uid && seated.has(a.uid); });
+    const socks = this.ctx.getWebSockets().filter(w => { const a = this.att(w) || {}; return a.uid && seated.has(a.uid); });
     // (an onlooker only when nobody is seated, and never in a team match: they could pass the cards to the other room)
-    let pool = socks.length || t.match ? socks : this.ctx.getWebSockets().filter(w => (w.deserializeAttachment() || {}).uid);
+    let pool = socks.length || t.match ? socks : this.ctx.getWebSockets().filter(w => (this.att(w) || {}).uid);
     // a browser that let two requests in a row run out (a phone asleep, a slow device) is asked again only now and then,
     // so the robots don't wait THINK_MS for it on every card
     this.thinkN = (this.thinkN || 0) + 1;
     // (and never a connection that has stopped pinging: a dead one the runtime hasn't noticed yet)
     pool = pool.filter(w => w.readyState === 1 && !this.stale(w));
-    const keen = pool.filter(w => ((w.deserializeAttachment() || {}).miss || 0) < 2);
+    const keen = pool.filter(w => ((this.att(w) || {}).miss || 0) < 2);
     if (keen.length || this.thinkN % 8) pool = keen;
     if (!pool.length) return;
     const ws = pool[this.thinkN % pool.length];
-    const key = G.playKey(t), a = ws.deserializeAttachment() || {};
+    const key = G.playKey(t), a = this.att(ws) || {};
     // an onlooker who is shown a robot's cards may not then sit down during this board (seatBlock); kept with the next move
     if (!seated.has(a.uid)) t.kibSeen = t.board;
     // Only the browser asked may answer: the position (playKey) is public, so the reply must carry this
     // random nonce (sent only to that browser, as part of the key it echoes) and come from the same person.
     this.think = { key, nonce: hex(12), uid: a.uid, at: Date.now(), due, done: false, card: null };
     // The request is also kept on that connection (free, unlike storage), so it survives the object hibernating.
-    try { ws.serializeAttachment({ ...a, th: { key, nonce: this.think.nonce, at: this.think.at, due } }); } catch (e) { }
+    try { this.setAtt(ws, { ...a, th: { key, nonce: this.think.nonce, at: this.think.at, due } }); } catch (e) { }
     this.sendTo(ws, { type: 'think', key: key + '#' + this.think.nonce, view, prefer });
   }
   // A connection that hasn't pinged (js/net.js pings every 25 s; the reply doesn't wake the table) or said
@@ -830,7 +854,7 @@ export class TableRoom extends DurableObject {
   // A phone that goes to sleep, or a network that drops, often leaves the connection open on this side with nobody
   // behind it; the runtime may not notice for a long time. Such a connection doesn't count as being here (here()),
   // and is closed (dropStale), so the player is marked away and a robot can stand in.
-  lastSeen(ws, a = ws.deserializeAttachment() || {}) {
+  lastSeen(ws, a = this.att(ws) || {}) {
     let last = Math.max(a.at || 0, a.helloAt || 0, a.seen || 0);
     try { const p = this.ctx.getWebSocketAutoResponseTimestamp(ws); if (p) last = Math.max(last, +p); } catch (e) { }
     return last;
@@ -840,7 +864,7 @@ export class TableRoom extends DurableObject {
   dropStale() {
     const t = this.t; let seated = false;
     for (const w of this.ctx.getWebSockets()) {
-      const a = w.deserializeAttachment();
+      const a = this.att(w);
       if (!a || !a.uid || w.readyState !== 1 || !this.stale(w, a)) continue;
       try { w.close(1000, 'no ping'); } catch (e) { }
       // it was asked for a robot's card: don't wait THINK_MS for an answer that can't come
@@ -860,7 +884,7 @@ export class TableRoom extends DurableObject {
     const t = this.t; if (!t || !live(t)) return null;
     const last = new Map();
     for (const w of this.ctx.getWebSockets()) {
-      const a = w.deserializeAttachment();
+      const a = this.att(w);
       if (a && a.uid && w.readyState === 1) last.set(a.uid, Math.max(last.get(a.uid) || 0, this.lastSeen(w, a)));
     }
     let at = null;
@@ -875,8 +899,8 @@ export class TableRoom extends DurableObject {
   // No answer in time: count it against the connection that was asked (see askThink).
   thinkMissed(th) {
     for (const w of this.ctx.getWebSockets()) {
-      const a = w.deserializeAttachment() || {};
-      if (a.th && a.th.nonce === th.nonce) try { w.serializeAttachment({ ...a, miss: (a.miss || 0) + 1 }); } catch (e) { }
+      const a = this.att(w) || {};
+      if (a.th && a.th.nonce === th.nonce) try { this.setAtt(w, { ...a, miss: (a.miss || 0) + 1 }); } catch (e) { }
     }
   }
   // The open think request; after the object woke from hibernation it is read back from the connection that was asked.
@@ -884,7 +908,7 @@ export class TableRoom extends DurableObject {
     if (this.think !== undefined) return this.think;
     this.think = null;
     for (const w of this.ctx.getWebSockets()) {
-      const a = w.deserializeAttachment() || {};
+      const a = this.att(w) || {};
       if (a.th && a.uid && (!this.think || a.th.at > this.think.at)) this.think = { done: false, card: null, ...a.th, uid: a.uid };
     }
     return this.think;
@@ -893,11 +917,12 @@ export class TableRoom extends DurableObject {
     const th = this.getThink();
     if (!th || th.done || !this.t || u.uid !== th.uid || m.key !== th.key + '#' + th.nonce || G.playKey(this.t) !== th.key) return;
     th.done = true; th.card = typeof m.card === 'string' && m.card.length === 2 ? m.card : null; // legality is checked when it's played
-    if (u.th && u.th.nonce === th.nonce) try { ws.serializeAttachment({ ...u, miss: 0, th: { ...u.th, done: true, card: th.card } }); } catch (e) { }
+    if (u.th && u.th.nonce === th.nonce) try { this.setAtt(ws, { ...u, miss: 0, th: { ...u.th, done: true, card: th.card } }); } catch (e) { }
     if (Date.now() >= th.due) this.setAlarm(Date.now()).catch(e => console.error(e)); // the robot's pause is over: play now
   }
 
   async alarm() {
+    this.atts = null;
     this.alarmAt = null; // it fired; whatever runs below sets the next one
     if (!this.t) return;
     const d = deadline(this.t);
@@ -1006,7 +1031,7 @@ export class TableRoom extends DurableObject {
   // An error for a flood or an oversized message: at most one a second per connection, so a flood of
   // messages doesn't turn into a flood of replies.
   complain(ws, msg) {
-    const a = ws.deserializeAttachment() || {}, k = 'e:' + (a.sid || ''), now = Date.now();
+    const a = this.att(ws) || {}, k = 'e:' + (a.sid || ''), now = Date.now();
     this.errAt = this.errAt || new Map();
     if (now - (this.errAt.get(k) || 0) < 1000) return;
     if (this.errAt.size > 500) this.errAt.clear();
@@ -1019,7 +1044,7 @@ export class TableRoom extends DurableObject {
     const sockets = this.ctx.getWebSockets().filter(ws => ws !== exclude);
     const seated = new Set(SEATS.map(s => this.t.seats[s]).filter(o => o && o.kind === 'human').map(o => o.id));
     const viewers = new Set();
-    const atts = sockets.map(ws => ws.deserializeAttachment());
+    const atts = sockets.map(ws => this.att(ws));
     for (const a of atts) if (a && a.uid && !seated.has(a.uid)) viewers.add(a.uid);
     // Each message carries the live board. Finished boards (which only ever get added) are sent
     // once per connection, so messages stay small however long the session runs.
@@ -1052,7 +1077,7 @@ export class TableRoom extends DurableObject {
       if (otherChanged) extra += `,"other":${c.oj ??= JSON.stringify(ov)}`;
       try {
         ws.send(c.head + extra + '}');
-        if (histChanged || otherChanged || lastN !== cl) ws.serializeAttachment({ ...a, hl: H.length, hb, ol: ov ? ov.length : 0, ob, cl: lastN });
+        if (histChanged || otherChanged || lastN !== cl) this.setAtt(ws, { ...a, hl: H.length, hb, ol: ov ? ov.length : 0, ob, cl: lastN });
       } catch (e) { }
     });
   }
@@ -1112,72 +1137,123 @@ export class Lobby extends DurableObject {
     const n = (await st.get('n:' + rec.board)) || 0;
     if (n >= DAILY_MAX_PER_BOARD) return { error: 'board full', status: 503 };
     recent.push(now);
-    await st.put({ [ik]: recent, [key]: { ...rec, at: now }, ['n:' + rec.board]: n + 1 });
-    this.dailyCache = null;
+    const row = { ...rec, at: now };
+    await st.put({ [ik]: recent, [key]: row, ['n:' + rec.board]: n + 1 });
+    if (this.daily) dailyInsert(await this.daily, key, row); // (not loaded yet: the first read lists it with the rest)
     return { ok: true };
   }
-  async dailyGet(uid) {
-    // everyone gets the same table (the "you" flag is added per caller); rebuilt at most every 5 s or after a post
-    if (!this.dailyCache || Date.now() - this.dailyCache.at > 5000) this.dailyCache = { at: Date.now(), v: await this.dailyTable() };
-    const v = this.dailyCache.v, mark = ({ uid: id, ...r }) => ({ ...r, you: id === uid });
-    const boards = {};
-    for (const [b, rows] of Object.entries(v.boards)) boards[b] = { count: rows.length, rows: rows.filter((r, i) => i < 100 || r.uid === uid).map(mark) };
-    return { boards, overall: v.overall.filter((p, i) => i < 100 || p.uid === uid).map(mark), players: v.overall.length };
+  // The day's results, listed from storage once per wake and then kept in memory: per board, sorted by score (high
+  // first) and, for equal scores, in storage key order, the order the table had when it was listed and sorted after
+  // every post. A post inserts its row in place, so a read after a post no longer lists and sorts every row.
+  async dailyRows() {
+    return this.daily ??= (async () => {
+      const d = { boards: {}, byKey: new Map(), people: new Map(), order: [], table: null, stamp: 0 };
+      for (let b = 1; b <= DAILY_BOARDS; b++) d.boards[b] = [];
+      for (const [k, r] of await this.ctx.storage.list({ prefix: 'r:' })) if (d.boards[r.board]) { const e = { k, r }; d.boards[r.board].push(e); d.byKey.set(k, e); }
+      for (const rs of Object.values(d.boards)) rs.sort((x, y) => y.r.score - x.r.score); // (stable: ties stay in key order)
+      return d;
+    })().catch(e => { this.daily = null; throw e; });
   }
-  async dailyTable() {
-    const all = [...(await this.ctx.storage.list({ prefix: 'r:' })).values()];
-    const boards = {}, people = {};
+  async dailyGet(uid) {
+    // everyone gets the same table (the "you" flag is added per caller); worked out again only after a post
+    const d = await this.dailyRows();
+    const v = d.table ??= this.dailyTable(d);
+    // the first 100 rows, and the caller's own row further down (each uid has at most one row a board)
+    const boards = {};
     for (let b = 1; b <= DAILY_BOARDS; b++) {
-      const rs = all.filter(r => r.board === b).sort((x, y) => y.score - x.score);
-      // matchpoints: 2 for each result beaten, 1 for each tie (N-S scores; everyone sits South); counted, not O(n^2)
-      const same = new Map(), below = new Map();
-      for (const r of rs) same.set(r.score, (same.get(r.score) || 0) + 1);
-      let seen = 0;
-      for (const r of rs) if (!below.has(r.score)) { seen += same.get(r.score); below.set(r.score, rs.length - seen); }
-      boards[b] = rs.map(r => {
-        const mp = 2 * below.get(r.score) + same.get(r.score) - 1;
-        const pct = rs.length > 1 ? Math.round(1000 * mp / (2 * (rs.length - 1))) / 10 : 100;
-        const p = people[r.uid] || (people[r.uid] = { uid: r.uid, name: r.name, boards: 0, sum: 0 });
-        p.boards++; p.sum += pct;
-        return { uid: r.uid, name: r.name, contract: r.contract, declTricks: r.declTricks, score: r.score, pct };
-      });
+      const { rs, pcts } = v.boards[b], e = uid && d.byKey.get('r:' + b + ':' + uid), i = e ? dailyIndex(rs, e) : -1;
+      const row = j => { const r = rs[j].r; return { name: r.name, contract: r.contract, declTricks: r.declTricks, score: r.score, pct: pcts[j], you: r.uid === uid }; };
+      const rows = []; for (let j = 0; j < rs.length && j < 100; j++) rows.push(row(j));
+      if (i >= 100) rows.push(row(i));
+      boards[b] = { count: rs.length, rows };
+    }
+    const all = v.overall, p = uid && d.people.get(uid);
+    const person = q => ({ name: q.name, boards: q.boards, pct: q.pct, rank: q.rank, you: q.uid === uid });
+    const overall = all.slice(0, 100).map(person);
+    if (p && p.stamp === v.stamp && p.idx >= 100) overall.push(person(p));
+    return { boards, overall, players: all.length };
+  }
+  // Matchpoints over the sorted rows, and the overall ranking. Only the rows a reader is sent are turned into objects
+  // (dailyGet); the people are kept from one rebuild to the next, so the ranking is re-sorted from the last order
+  // (nearly sorted already), with the order of first appearance as the last key: the same order as a stable sort
+  // of a fresh list.
+  dailyTable(d) {
+    const stamp = ++d.stamp, people = d.people, boards = {};
+    let first = 0;
+    for (let b = 1; b <= DAILY_BOARDS; b++) {
+      const rs = d.boards[b], n = rs.length, pcts = new Array(n);
+      // matchpoints: 2 for each result beaten, 1 for each tie (N-S scores; everyone sits South); each run of equal
+      // scores is one group: counted, not O(n^2)
+      for (let i = 0; i < n;) {
+        const score = rs[i].r.score;
+        let j = i; while (j < n && rs[j].r.score === score) j++;
+        const mp = 2 * (n - j) + (j - i) - 1;
+        const pct = n > 1 ? Math.round(1000 * mp / (2 * (n - 1))) / 10 : 100;
+        for (; i < j; i++) {
+          const r = rs[i].r;
+          let p = people.get(r.uid);
+          if (!p) { p = { uid: r.uid, stamp: 0 }; people.set(r.uid, p); d.order.push(p); }
+          if (p.stamp !== stamp) { p.stamp = stamp; p.name = r.name; p.boards = 0; p.sum = 0; p.first = first++; }
+          p.boards++; p.sum += pct; pcts[i] = pct;
+        }
+      }
+      boards[b] = { rs, pcts };
     }
     // overall: average matchpoint percentage over the boards played; more boards breaks a tie
-    const ranked = Object.values(people).map(p => ({ uid: p.uid, name: p.name, boards: p.boards, pct: Math.round(10 * p.sum / p.boards) / 10 }))
-      .sort((x, y) => y.pct - x.pct || y.boards - x.boards);
-    ranked.forEach((p, i) => { p.rank = i && ranked[i - 1].pct === p.pct && ranked[i - 1].boards === p.boards ? ranked[i - 1].rank : i + 1; });
-    return { boards, overall: ranked };
+    const ranked = d.order.filter(p => p.stamp === stamp);
+    for (const p of ranked) p.pct = Math.round(10 * p.sum / p.boards) / 10;
+    ranked.sort((x, y) => y.pct - x.pct || y.boards - x.boards || x.first - y.first);
+    ranked.forEach((p, i) => { p.idx = i; p.rank = i && ranked[i - 1].pct === p.pct && ranked[i - 1].boards === p.boards ? ranked[i - 1].rank : i + 1; });
+    d.order = ranked;
+    return { boards, overall: ranked, stamp };
   }
-  async alarm() { if (await this.ctx.storage.get('daily')) await this.ctx.storage.deleteAll(); }
+  async alarm() { if (await this.ctx.storage.get('daily')) { await this.ctx.storage.deleteAll(); this.daily = null; } }
+  // The public tables: listed from storage once per wake, then kept in memory; every change is written through.
+  async tables() {
+    return this.tmap ??= (async () => new Map(await this.ctx.storage.list({ prefix: 't:' })))().catch(e => { this.tmap = null; throw e; });
+  }
   async update(summary) {
-    this.listCache = null;
-    if (summary.people === 0) { const old = await this.ctx.storage.get('t:' + summary.code); summary.emptyAt = old && old.people === 0 ? old.emptyAt || Date.now() : Date.now(); }
-    await this.ctx.storage.put('t:' + summary.code, summary);
+    const m = await this.tables(), k = 't:' + summary.code;
+    if (summary.people === 0) { const old = m.get(k); summary.emptyAt = old && old.people === 0 ? old.emptyAt || Date.now() : Date.now(); }
+    await this.ctx.storage.put(k, summary);
+    m.set(k, summary);
   }
-  async remove(code) { this.listCache = null; await this.ctx.storage.delete('t:' + code); }
+  async remove(code) { const m = await this.tables(); await this.ctx.storage.delete('t:' + code); m.delete('t:' + code); }
   async clear() { // delete() takes at most 128 keys at a time
-    this.listCache = null;
+    this.tmap = null;
     const keys = [...(await this.ctx.storage.list({ prefix: 't:' })).keys()];
     for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
+    this.tmap = null;
   }
+  // (no cache here: the list is worked out from memory, and the Worker keeps each answer for a few seconds)
   async list() {
-    if (this.listCache && Date.now() - this.listCache.at < 3000) return this.listCache.v;
-    const v = await this.readList();
-    this.listCache = { at: Date.now(), v };
-    return v;
-  }
-  async readList() {
-    const all = await this.ctx.storage.list({ prefix: 't:' });
+    const m = await this.tables();
     const now = Date.now(), out = [], stale = [];
     const emptyMs = LOBBY_EMPTY_MS * (Number(this.env.TEST_TIME_SCALE) > 0 ? Number(this.env.TEST_TIME_SCALE) : 1);
-    for (const v of all.values()) {
-      if (now - v.updatedAt >= LOBBY_MAX_AGE_MS) stale.push(v);
+    for (const [k, v] of m) {
+      if (now - v.updatedAt >= LOBBY_MAX_AGE_MS) stale.push(k);
       // nobody there and nothing happening: not worth listing (it comes back as soon as someone opens it)
-      else if (!(v.people === 0 && now - Math.max(v.updatedAt, v.emptyAt || 0) >= emptyMs)) out.push(v);
+      else if (!(v.people === 0 && now - Math.max(v.updatedAt, v.emptyAt || 0) >= emptyMs)) out.push([k, v]);
     }
-    if (stale.length) await this.ctx.storage.delete(stale.map(v => 't:' + v.code).slice(0, 128));
-    return out.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 40);
+    if (stale.length) { const ks = stale.slice(0, 128); await this.ctx.storage.delete(ks); for (const k of ks) m.delete(k); }
+    // newest first; equal times in key order (the order storage lists them in)
+    return out.sort((a, b) => b[1].updatedAt - a[1].updatedAt || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, 40).map(e => e[1]);
   }
+}
+// Puts a new result in its place in a board's sorted rows (see dailyRows): after every higher score, and after
+// equal scores whose key comes first.
+function dailyInsert(d, k, r) {
+  const rs = d.boards[r.board]; if (!rs || d.byKey.has(k)) return;
+  const e = { k, r };
+  d.byKey.set(k, e);
+  rs.splice(dailyIndex(rs, e), 0, e);
+  d.table = null;
+}
+// Where row e goes (or is) in sorted rows rs: binary search.
+function dailyIndex(rs, e) {
+  let lo = 0, hi = rs.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1, x = rs[mid].r; if (x.score > e.r.score || (x.score === e.r.score && rs[mid].k < e.k)) lo = mid + 1; else hi = mid; }
+  return lo;
 }
 
 // ---------------- feature: daily deals ----------------

@@ -1508,7 +1508,12 @@ $('joinCodeBtn').addEventListener('click', () => {
   openOnline(code);
 });
 $('refreshBtn').addEventListener('click', loadLobby);
+// the list is asked for every 30 s while the tab is visible (lobbyTimer); coming back to the tab or window asks at once
+let lobbyAt = 0;
+const lobbyBack = () => { if (!document.hidden && $('tableList').offsetParent && Date.now() - lobbyAt > 5000) loadLobby(); };
+document.addEventListener('visibilitychange', lobbyBack); window.addEventListener('focus', lobbyBack);
 async function loadLobby() {
+  lobbyAt = Date.now();
   renderRecent();
   const el = $('tableList');
   let tables;
@@ -1587,7 +1592,7 @@ function goHome() {
   $('tableView').classList.add('hidden'); $('home').classList.remove('hidden');
   history.replaceState(null, '', location.pathname);
   renderPracticeBtn(); Daily.renderHome(); /* feature: daily */
-  loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 10000);
+  loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000);
 }
 function leaveTable() {
   // leaving an online board you're playing in empties your seat and stops the game: ask first
@@ -1621,5 +1626,5 @@ window.addEventListener('hashchange', async () => {
   else if (swResume()) { } /* feature: swreload: back to the practice table after an update */
   else if (/^[A-Z]{5}$/.test(code)) $('codeInput').value = code;
   loadLobby();
-  clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 10000);
+  clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000);
 })();

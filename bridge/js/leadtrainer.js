@@ -62,7 +62,7 @@ function leaveLeadTrainer(toHome = true) {
   if (!toHome) return;
   ltEl('home').classList.remove('hidden');
   { const b = ltEl('leadTrainerBtn'); if (b) b.focus({ preventScroll: true }); }
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 10000); }
+  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
 }
 
 // ---- The deal: robots bid all four hands until East declares (South on lead) a contract of the chosen kind ----

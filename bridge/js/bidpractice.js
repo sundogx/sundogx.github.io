@@ -47,7 +47,7 @@ function leaveBidPractice() {
   BP.on = false; clearTimeout(BP.timer); clearInterval(BP.poll);
   bpEl('bidPractice').classList.add('hidden'); bpEl('home').classList.remove('hidden');
   { const b = bpEl('bidPracticeBtn'); if (b) b.focus({ preventScroll: true }); } /* feature: a11y */
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 10000); }
+  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
 }
 function bpNext() {
   const d = BP.next || bpDeal();
