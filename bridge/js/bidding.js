@@ -6,8 +6,8 @@
 // Situations without a table fall back to natural bidding from what both hands have shown (`natural`).
 if (typeof require !== 'undefined' && typeof SEATS === 'undefined') Object.assign(globalThis, require('./engine.js'));
 
-const BID_OFF0 = Object.freeze([]), BID_K0 = Object.freeze({}); // (speed) shared empty fallbacks for BID_OFF and BID_K
-const BID_OFF = k => ((typeof globalThis !== 'undefined' && globalThis.BID_OFF) || BID_OFF0).includes(k); // toggles for tests
+const BID_K0 = Object.freeze({}); // (speed) shared empty fallback for BID_K
+const BID_OFF = k => { const o = globalThis.BID_OFF; return o ? o.includes(k) : false; }; // toggles for tests (speed: no includes on the empty fallback)
 const SNAME = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs', N: 'notrump' };
 const SSYM = { S: '♠', H: '♥', D: '♦', C: '♣', N: 'NT' };
 const MAJ = s => s === 'S' || s === 'H';
@@ -23,13 +23,24 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 // ---- Hand evaluation ----
 const HONV = { A: 4, K: 3, Q: 2, J: 1 };
 function evalHand(hand) { // one pass over the cards (speed; same result as suitLengths, hcp and a filter per suit)
-  const L = { S: 0, H: 0, D: 0, C: 0 }, sp = { S: 0, H: 0, D: 0, C: 0 }, has = { S: '', H: '', D: '', C: '' };
-  let H = 0;
-  for (const c of hand) { const s = c[0], v = HONV[c[1]] || 0; L[s]++; sp[s] += v; has[s] += c[1]; H += v; }
-  const sh = [L.S, L.H, L.D, L.C].sort((a, b) => b - a);
+  // (speed) counted in locals by suit letter; any other suit letter goes to the objects as before
+  let lS = 0, lH = 0, lD = 0, lC = 0, pS = 0, pH = 0, pD = 0, pC = 0, hS = '', hH = '', hD = '', hC = '', H = 0, odd = null;
+  for (const c of hand) {
+    const s = c[0], r = c[1], v = HONV[r] || 0;
+    if (s === 'S') { lS++; pS += v; hS += r; } else if (s === 'H') { lH++; pH += v; hH += r; } else if (s === 'D') { lD++; pD += v; hD += r; } else if (s === 'C') { lC++; pC += v; hC += r; } else (odd || (odd = [])).push(c);
+    H += v;
+  }
+  const L = { S: lS, H: lH, D: lD, C: lC }, sp = { S: pS, H: pH, D: pD, C: pC }, has = { S: hS, H: hH, D: hD, C: hC };
+  if (odd) for (const c of odd) { const s = c[0], v = HONV[c[1]] || 0; L[s]++; sp[s] += v; has[s] += c[1]; }
+  // (speed) the four lengths sorted longest first by a sorting network, not Array.sort with a comparator
+  let a = L.S, b = L.H, c = L.D, d = L.C, t;
+  if (a < b) { t = a; a = b; b = t; } if (c < d) { t = c; c = d; d = t; }
+  if (a < c) { t = a; a = c; c = t; } if (b < d) { t = b; b = d; d = t; }
+  if (b < c) { t = b; b = c; c = t; }
+  const sh = [a, b, c, d];
   const bal = sh[3] >= 2 && sh[2] >= 3;                     // 4333 4432 5332
   const semi = sh[3] >= 2 && sh[1] <= 4 && sh[0] <= 6;      // also 5422 6322
-  return { hand, H, L, sp, has, sh, bal, semi, lp: SUITS.reduce((t, s) => t + Math.max(0, L[s] - 4), 0) };
+  return { hand, H, L, sp, has, sh, bal, semi, lp: Math.max(0, L.S - 4) + Math.max(0, L.H - 4) + Math.max(0, L.D - 4) + Math.max(0, L.C - 4) };
 }
 const hon = (h, s, set = 'AKQ') => [...set].filter(r => h.has[s].includes(r)).length;
 const goodSuit = (h, s) => hon(h, s) >= 2 || hon(h, s, 'AKQJT') >= 3;
@@ -74,13 +85,20 @@ function agg(ms) { // what a seat has shown with all its calls
   const r = { lo: 0, hi: 37, mn: { S: 0, H: 0, D: 0, C: 0 }, mx: { S: 13, H: 13, D: 13, C: 13 }, bal: false, nt: false };
   // a takeout double followed by a long suit of my own (X, then 2H on five or more) was a strong hand with that suit:
   // the double's promise of support for the other suits no longer stands
-  const xi = BID_OFF('xlong') ? -1 : ms.findIndex(m => m && m.tag === 'xto');
-  const xVoid = xi >= 0 && ms.some((m, j) => j > xi && m && !m.agree && SUITS.some(s => m.mn[s] >= 5));
-  for (const [j, m] of ms.entries()) {
+  // (speed: index loops; the same as findIndex, some and entries())
+  let xi = -1, xVoid = false;
+  if (!BID_OFF('xlong')) for (let j = 0; j < ms.length; j++) { const m = ms[j]; if (m && m.tag === 'xto') { xi = j; break; } }
+  if (xi >= 0) for (let j = xi + 1; j < ms.length; j++) { const m = ms[j]; if (m && !m.agree && (m.mn.S >= 5 || m.mn.H >= 5 || m.mn.D >= 5 || m.mn.C >= 5)) { xVoid = true; break; } }
+  for (let j = 0; j < ms.length; j++) {
+    const m = ms[j];
     if (!m) continue;
     r.lo = Math.max(r.lo, m.lo); r.hi = Math.min(r.hi, m.hi);
     if (xVoid && j === xi) continue;
-    for (const s of SUITS) { if (m.mn[s]) r.mn[s] = Math.max(r.mn[s], m.mn[s]); if (m.mx[s] !== undefined) r.mx[s] = Math.min(r.mx[s], m.mx[s]); }
+    const mn = m.mn, mx = m.mx, rn = r.mn, rx = r.mx; // (speed) the four suits written out
+    if (mn.S) rn.S = Math.max(rn.S, mn.S); if (mx.S !== undefined) rx.S = Math.min(rx.S, mx.S);
+    if (mn.H) rn.H = Math.max(rn.H, mn.H); if (mx.H !== undefined) rx.H = Math.min(rx.H, mx.H);
+    if (mn.D) rn.D = Math.max(rn.D, mn.D); if (mx.D !== undefined) rx.D = Math.min(rx.D, mx.D);
+    if (mn.C) rn.C = Math.max(rn.C, mn.C); if (mx.C !== undefined) rx.C = Math.min(rx.C, mx.C);
     if (m.bal) r.bal = true; if (m.nt) r.nt = true;
   }
   if (r.hi < r.lo) r.hi = r.lo;
@@ -95,46 +113,64 @@ function legalFor(prefix, seat) {
   if (lnp && !sameSide(lnp.by, seat)) { if (bidValue(lnp.call) >= 0) calls.push('X'); if (lnp.call === 'X') calls.push('XX'); }
   return calls;
 }
-function mkCtx(prefix, seat, metas, vul) {
-  const p = partnerOf(seat);
-  const items = prefix.map((a, i) => ({ call: a.call, by: a.by, m: metas[i], i }));
-  const nonP = items.filter(x => x.call !== 'P');
-  const first = items.find(x => bidValue(x.call) >= 0);
-  const ours = nonP.filter(x => sameSide(x.by, seat)), theirs = nonP.filter(x => !sameSide(x.by, seat));
-  const lb = [...items].reverse().find(x => bidValue(x.call) >= 0) || null;
-  const of = s => items.filter(x => x.by === s).map(x => x.m);
-  const lho = nextSeat(seat), rho = nextSeat(p);
-  const L = agg(of(lho)), R = agg(of(rho));
+// (speed) is c a legal call after a prefix whose last bid has value lbv; canX/canXX: X/XX legal. Same as
+// legalFor(prefix, seat).includes(c), without building the list.
+const legalIs = (c, lbv, canX, canXX) => c === 'P' || (c === 'X' ? canX : c === 'XX' ? canXX : bidValue(c) > lbv);
+// The list of legal calls in a ctx (built on request only: ctx.ok tests one call without it; a getter for ctx.legal in
+// mkCtx's object literal made every mkCtx 12% slower)
+const legalOf = ctx => ctx._lgOf ? legalOf(ctx._lgOf) : legalFor(ctx.prefix, ctx.seat);
+function mkCtx(prefix, seat, metas, vul) { // (speed) one pass over the prefix; the same arrays as the filters it replaced
+  const p = partnerOf(seat), lho = nextSeat(seat), rho = nextSeat(p);
+  const items = [], nonP = [], ours = [], theirs = [], mine = [], pards = [], ofS = [], ofP = [], ofL = [], ofR = [];
+  let first = null, lb = null;
+  for (let i = 0; i < prefix.length; i++) {
+    const a = prefix[i], x = { call: a.call, by: a.by, m: metas[i], i };
+    items.push(x);
+    const by = x.by;
+    if (by === seat) ofS.push(x.m); else if (by === p) ofP.push(x.m); else if (by === lho) ofL.push(x.m); else if (by === rho) ofR.push(x.m);
+    if (x.call !== 'P') {
+      nonP.push(x);
+      if (sameSide(by, seat)) { ours.push(x); if (by === seat) mine.push(x); if (by === p) pards.push(x); } else theirs.push(x);
+    }
+    if (bidValue(x.call) >= 0) { if (!first) first = x; lb = x; }
+  }
+  const L = agg(ofL), R = agg(ofR);
   const ourFirst = ours.length ? ours[0].i : prefix.length;
-  const ctx = {
-    prefix, seat, p, lho, rho, items, ours, theirs, first, lb,
-    opener: first ? first.by : null, weOpened: !!first && sameSide(first.by, seat),
-    mine: ours.filter(x => x.by === seat), pards: ours.filter(x => x.by === p),
-    Me: agg(of(seat)), P: agg(of(p)), O: { mn: {}, lo: L.lo + R.lo }, L, R,
-    iPH: items.some(x => x.by === seat && x.call === 'P' && x.i < ourFirst),
-    pPH: items.some(x => x.by === p && x.call === 'P' && x.i < ourFirst),
-    quiet: theirs.length === 0,
-    rhoCall: prefix.length ? prefix[prefix.length - 1].call : null,
-    legal: legalFor(prefix, seat),
-    vul: vul || 'None', weVul: !!vul && isVul(vul, seat), theyVul: !!vul && isVul(vul, nextSeat(seat)), metas,
-  };
-  for (const s of SUITS) ctx.O.mn[s] = Math.max(L.mn[s], R.mn[s]);
-  ctx.seq = ctx.ours.map(x => x.call);
-  ctx.gf = ours.some(x => x.m && x.m.f === 2);
+  let iPH = false, pPH = false;
+  for (let i = 0; i < ourFirst && i < items.length; i++) if (items[i].call === 'P') { if (items[i].by === seat) iPH = true; else if (items[i].by === p) pPH = true; }
+  const lnp = nonP.length ? nonP[nonP.length - 1] : null, lbv = lb ? bidValue(lb.call) : -1;
+  const xOK = !!lnp && !sameSide(lnp.by, seat), canX = xOK && bidValue(lnp.call) >= 0, canXX = xOK && lnp.call === 'X';
+  // (speed) every field computed first and set in one object literal (one hidden class, no transitions)
+  const Me = agg(ofS), P = agg(ofP), O = { mn: {}, lo: L.lo + R.lo };
+  for (const s of SUITS) O.mn[s] = Math.max(L.mn[s], R.mn[s]);
+  const quiet = theirs.length === 0, rhoCall = prefix.length ? prefix[prefix.length - 1].call : null;
+  let gf = false;
+  for (const x of ours) if (x.m && x.m.f === 2) { gf = true; break; }
   // our strong 2♣ opening forces to game once they have come in
-  if (!ctx.quiet && ctx.first && ctx.first.call === '2C' && sameSide(ctx.first.by, seat) && ctx.first.m && ctx.first.m.art && !BID_OFF('int2c')) ctx.gf = true;
-  ctx.pLast = ctx.pards[ctx.pards.length - 1] || null;
-  ctx.myLast = ctx.mine[ctx.mine.length - 1] || null;
-  ctx.forced = !!ctx.pLast && ctx.pLast.m && ctx.pLast.m.f >= 1 && (ctx.rhoCall === 'P' || ctx.rhoCall === 'X') && !items.some(x => x.by === seat && x.i > ctx.pLast.i);
-  ctx.cheap = st => { const v = lb ? bidValue(lb.call) : -1; for (let l = 1; l <= 7; l++) if (bidValue(l + st) > v) return l; return 8; };
-  ctx.ok = c => ctx.legal.includes(c);
-  ctx.oppSuits = SUITS.filter(s => ctx.O.mn[s] >= 4 || theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art)));
+  if (!quiet && first && first.call === '2C' && sameSide(first.by, seat) && first.m && first.m.art && !BID_OFF('int2c')) gf = true;
+  const pLast = pards[pards.length - 1] || null, myLast = mine[mine.length - 1] || null;
+  const forced = !!pLast && pLast.m && pLast.m.f >= 1 && (rhoCall === 'P' || rhoCall === 'X') && !items.some(x => x.by === seat && x.i > pLast.i);
+  const oppSuits = SUITS.filter(s => O.mn[s] >= 4 || theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art)));
   // agreed trump: the latest call that agreed one, else a known 8-card fit (majors first)
   let agree = null;
   for (const x of ours) if (x.m && x.m.agree) agree = x.m.agree;
-  if (!agree) for (const s of ['S', 'H', 'D', 'C']) if (ctx.Me.mn[s] + ctx.P.mn[s] >= 8 && ctx.Me.mn[s] >= 3 && ctx.P.mn[s] >= 3) { agree = s; break; }
-  ctx.agree = agree;
-  return ctx;
+  if (!agree) for (const s of ['S', 'H', 'D', 'C']) if (Me.mn[s] + P.mn[s] >= 8 && Me.mn[s] >= 3 && P.mn[s] >= 3) { agree = s; break; }
+  const seq = [];
+  for (const x of ours) seq.push(x.call);
+  return {
+    prefix, seat, p, lho, rho, items, ours, theirs, first, lb,
+    opener: first ? first.by : null, weOpened: !!first && sameSide(first.by, seat),
+    mine, pards, Me, P, O, L, R, iPH, pPH, quiet, rhoCall,
+    see: false, _lgOf: null, // seeThrough's c2: see, and the ctx whose legality it uses (see legalOf)
+    vul: vul || 'None', weVul: !!vul && isVul(vul, seat), theyVul: !!vul && isVul(vul, nextSeat(seat)), metas,
+    seq, gf, pLast, myLast, forced,
+    cheap: st => { // the lowest level at which strain st can be bid (8: none)
+      if (typeof st === 'string' && st.length === 1) { const si = STRAINS.indexOf(st); if (si < 0) return 8; for (let l = 1; l <= 7; l++) if ((l - 1) * 5 + si > lbv) return l; return 8; }
+      for (let l = 1; l <= 7; l++) if (bidValue(l + st) > lbv) return l; return 8;
+    },
+    ok: c => legalIs(c, lbv, canX, canXX), // (speed) = legalOf(ctx).includes(c); seeThrough copies it with _lgOf
+    oppSuits, agree,
+  };
 }
 const ourGame = ctx => { const lb = ctx.lb; return lb && sameSide(lb.by, ctx.seat) && +lb.call[0] >= gameLevel(lb.call[1]); };
 
@@ -1366,7 +1402,7 @@ function seeThrough(ctx) {
   if (ourX) return ourX.m && ourX.m.tag === 'xpen' && lastNonPass(ctx.prefix) === ctx.prefix[ourX.i] ? [T_('P', () => true, ANY())] : null;
   const prefix2 = ctx.prefix.map(a => !sameSide(a.by, ctx.seat) && a.call !== 'P' ? { call: 'P', by: a.by } : a);
   const c2 = mkCtx(prefix2, ctx.seat, ctx.metas, ctx.vul);
-  c2.see = true; c2.legal = ctx.legal;
+  c2.see = true; c2._lgOf = ctx; c2.ok = ctx.ok; // c2 has ctx's legal calls (legalOf), so its ok too
   let T = tablesFor(c2);
   if (!T) return null;
   const lb = ctx.lb;
@@ -1535,8 +1571,8 @@ function supXSpot(ctx) {
   if (!ctx.first || ctx.first.by !== ctx.seat || !/^1[CDH]$/.test(ctx.first.call) || ctx.mine.length !== 1 || ctx.pards.length !== 1) return false;
   if (!pl || pl.i !== n - 2 || !/^1[HS]$/.test(pl.call) || pl.call[1] === ctx.first.call[1] || !pl.m || pl.m.art) return false;
   const rc = ctx.rhoCall;
-  if (rc === 'X') return ctx.legal.includes('XX');
-  return bidValue(rc) >= 0 && bidValue(rc) <= bidValue('2H') && rc[1] !== pl.call[1] && ctx.legal.includes('X');
+  if (rc === 'X') return ctx.ok('XX');
+  return bidValue(rc) >= 0 && bidValue(rc) <= bidValue('2H') && rc[1] !== pl.call[1] && ctx.ok('X');
 }
 function supXTable(ctx) {
   const y = ctx.pLast.call[1], c = ctx.rhoCall === 'X' ? 'XX' : 'X';
@@ -1691,7 +1727,37 @@ function slamZone(ctx, h, tr) { // worth a slam try: values, and no side suit wh
 function slamValues(ctx, h, tr) { const v = slamVal(ctx, h, tr); return v.pts >= SP_() + 2 || (v.pts >= SP_() && v.tricks >= ST_()); }
 
 // ---- Which table applies ----
+// (speed) tablesFor memo for the first two calls of an auction (prefix length <= TBL_N; hit rates 97% and 78%, while
+// longer prefixes repeat too rarely to pay for the key). A table depends only on its ctx (never on the hand), and a
+// ctx only on the seat, the vulnerability, the calls so far with who made them, what each of them means (metas) and
+// the test knobs. Key: those, with each meaning as a small number per distinct content. A table found here was built
+// for an equal ctx; it and its meanings are frozen, since they end up in the metas of other auctions. Not for
+// seeThrough's c2 (its legality is the outer ctx's).
+const TBL_N = 1, TBL_KEEP = 4096, MID_KEEP = 50000;
+let tblMemo = new Map(), mIds = new WeakMap(), mIdOf = new Map(), tblKnobs = '[null,null]';
+const numRep = (k, v) => typeof v === 'number' && (!isFinite(v) || Object.is(v, -0)) ? '\u0000' + (Object.is(v, -0) ? '-0' : String(v)) : v;
+function mId(m) {
+  if (m === undefined || m === null) return m === undefined ? 'u' : 'n';
+  let id = mIds.get(m);
+  if (id === undefined) { const k = JSON.stringify(m, numRep); id = mIdOf.get(k); if (id === undefined) mIdOf.set(k, id = mIdOf.size); mIds.set(m, id); }
+  return id;
+}
+function freezeM(m) { if (m && typeof m === 'object' && !Object.isFrozen(m)) { for (const k in m) if (m[k] && typeof m[k] === 'object') Object.freeze(m[k]); Object.freeze(m); } }
 function tablesFor(ctx) {
+  if (ctx.see || ctx.items.length > TBL_N) return tablesFor0(ctx);
+  const o = globalThis.BID_OFF, k = globalThis.BID_K, knobs = !o && !k ? '[null,null]' : JSON.stringify([o || null, k || null], numRep);
+  if (knobs !== tblKnobs || mIdOf.size > MID_KEEP) { tblMemo = new Map(); mIds = new WeakMap(); mIdOf = new Map(); tblKnobs = knobs; }
+  let key = ctx.seat + ctx.vul;
+  for (const x of ctx.items) key += '|' + x.by + x.call + ':' + mId(x.m);
+  const T0 = tblMemo.get(key);
+  if (T0 !== undefined) return T0;
+  const T = tablesFor0(ctx);
+  if (T) { for (const d of T) { freezeM(d.m); Object.freeze(d); } Object.freeze(T); }
+  if (tblMemo.size >= TBL_KEEP) tblMemo = new Map();
+  tblMemo.set(key, T);
+  return T;
+}
+function tablesFor0(ctx) {
   const see = seeThrough(ctx); if (see) return see;
   const rk = rkcbTable(ctx); if (rk) return rk;
   if (!ctx.first) return openingTable(ctx);
@@ -2002,15 +2068,23 @@ function fitAdj(st, f) {
 }
 function penaltyGain(ctx, D) { // expected IMPs from doubling rather than passing, their tricks spread around 13 - D
   const lv = +ctx.lb.call[0], st = ctx.lb.call[1], decl = theirDeclarer(ctx), sd = lv >= 6 ? 1 : BID_K('psd') ?? 1.5;
-  const c0 = { level: lv, strain: st, doubled: 0, declarer: decl }, c1 = Object.assign({}, c0, { doubled: 1 });
+  const key = lv + st + decl + ctx.vul; // (speed) the IMPs for each trick count, kept by contract, declarer and vulnerability
+  let imps = penImps.get(key);
+  if (!imps) {
+    const c0 = { level: lv, strain: st, doubled: 0, declarer: decl }, c1 = Object.assign({}, c0, { doubled: 1 });
+    imps = []; for (let k = 0; k <= 13; k++) imps.push(toImps(scoreContract(c0, k, ctx.vul) - scoreContract(c1, k, ctx.vul)));
+    if (penImps.size > 2000) penImps.clear();
+    penImps.set(key, imps);
+  }
   const mean = 13 - D; let ev = 0, ws = 0;
   for (let k = 0; k <= 13; k++) {
     const z = (k - mean) / sd, w = Math.exp(-z * z / 2);
-    ev += w * toImps(scoreContract(c0, k, ctx.vul) - scoreContract(c1, k, ctx.vul));
+    ev += w * imps[k];
     ws += w;
   }
   return ev / ws;
 }
+const penImps = new Map();
 // Round 13 (dtfit): the defence estimate refitted to the double-dummy defence of 164,000 judgeX decisions (robot
 // self-play and people's overbids, tests/bidoverbid.js --penlog; people's contracts weighted 4 to 1). Against a suit
 // contract, a few things of my hand and the auction the old fit missed: partner's shown length in their trump suit
@@ -2115,14 +2189,21 @@ function explainCall(prefix, seat, call, metas, vul) {
   } catch (e) { if (globalThis.BID_DEBUG) throw e; return ANY(); }
 }
 function meaningIn(ctx, T, call) { // what call means in the situation ctx, whose table is T
-  if (T) { const ds = T.filter(d => d.c === call); if (ds.length) return mergeM(ds.map(d => d.m)); }
+  if (T) { // (speed) no arrays for the usual single entry: mergeM of one meaning is that meaning
+    let i = 0; while (i < T.length && T[i].c !== call) i++;
+    if (i < T.length) {
+      let j = i + 1; while (j < T.length && T[j].c !== call) j++;
+      if (j === T.length) return T[i].m;
+      return mergeM(T.filter(d => d.c === call).map(d => d.m));
+    }
+  }
   return natMean(ctx, call);
 }
 let callSrc = null; // where the last robot call came from: 'table' (a system rule), 'natural' (a table with no fitting rule), 'none' (no table)
 const botCallSrc = () => callSrc;
 function chooseCall(hand, seat, auction, vul) {
   const metas = auctionMetas(auction, vul);
-  const ctx = mkCtx(auction, seat, metas, vul), h = evalHand(hand);
+  const ctx = mkCtx(auction.slice(), seat, metas, vul), h = evalHand(hand); // (speed: a copy, since tables memoized by tablesFor keep their ctx)
   const T = tablesFor(ctx);
   let call = null;
   if (T) {
@@ -2164,10 +2245,12 @@ function penaltyWhy(j) {
 }
 // vul ('None', 'NS', 'EW', 'Both') is optional: without it the robots bid as if nobody were vulnerable.
 function botCall(hand, seat, dealer, auction, vul) {
-  const legal = legalCalls(dealer, auction);
   let r = null;
   try { r = chooseCall(hand, seat, auction, vul); } catch (e) { r = null; if (globalThis.BID_DEBUG) throw e; }
-  if (!r || !legal.includes(r.call)) return { call: 'P' };
+  if (!r) return { call: 'P' };
+  // (speed) = legalCalls(dealer, auction).includes(r.call), without building the list
+  const lb = lastBid(auction), lnp = lastNonPass(auction), xOK = !!lnp && !sameSide(lnp.by, auctionTurn(dealer, auction));
+  if (!legalIs(r.call, lb ? bidValue(lb.call) : -1, xOK && bidValue(lnp.call) >= 0, xOK && lnp.call === 'X')) return { call: 'P' };
   return r.alert ? { call: r.call, alert: r.alert } : { call: r.call };
 }
 // What a seat has shown so far (points and suit lengths), read by the system from the whole auction.
@@ -2269,25 +2352,24 @@ function describeLens(m) { // [{suit, text}] for what the call shows about suit 
 function describePass(auction, i, vul, metas, m) {
   if (m && m.alert) return m.alert;
   const prefix = auction.slice(0, i), seat = auction[i].by;
-  const ctx = mkCtx(prefix, seat, metas, vul);
   const lnpIdx = (() => { for (let k = prefix.length - 1; k >= 0; k--) if (prefix[k].call !== 'P') return k; return -1; })();
   if (lnpIdx < 0) return null;
   const lnp = prefix[lnpIdx], lm = metas[lnpIdx];
-  if (lnp.call === 'X' && lnp.by === ctx.p) {
-    const lb = ctx.lb;
+  if (lnp.call === 'X' && lnp.by === partnerOf(seat)) { // (speed: mkCtx only where its game force is needed, below)
+    const lb = lastBid(prefix);
     const their = lb ? ` ${lb.call[0]}${SSYM[lb.call[1]]}` : '';
     if (lm && lm.tag === 'xpen') return `Leaves partner's penalty double of${their} in`;
     if (lm && lm.tag === 'xlead') return `Leaves partner's lead-directing double of${their} in`;
     return `Leaves partner's double of${their} in, for penalties: length and strength in their suit`;
   }
   // their bid straight after ours in a game-forcing auction: a pass hands the decision to partner
-  if (ctx.gf && lnpIdx === prefix.length - 1 && lnp.by === ctx.rho && bidValue(lnp.call) >= 0 && ctx.ours.some(x => bidValue(x.call) >= 0))
+  if (lnpIdx === prefix.length - 1 && lnp.by === nextSeat(partnerOf(seat)) && bidValue(lnp.call) >= 0 && (ctx => ctx.gf && ctx.ours.some(x => bidValue(x.call) >= 0))(mkCtx(prefix, seat, metas, vul)))
     return 'Forcing pass: we are in a game-forcing auction, so partner must bid on or double';
   return null;
 }
 
 function debugTable(hand, seat, auction, vul) { // for tests/bidwhy.js: the table that applies, with each entry's hand test
-  const metas = auctionMetas(auction, vul), ctx = mkCtx(auction, seat, metas, vul), h = evalHand(hand), T = tablesFor(ctx);
+  const metas = auctionMetas(auction, vul), ctx = mkCtx(auction.slice(), seat, metas, vul), h = evalHand(hand), T = tablesFor(ctx);
   return T ? T.map(d => d.nat ? 'natural' : `${d.c}${ctx.ok(d.c) ? '' : '(illegal)'}${d.w(h) ? '+' : '-'}`).join(' ') : 'no table: natural';
 }
 
