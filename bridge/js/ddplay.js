@@ -157,11 +157,14 @@ function ddLegal(view) {
   const f = hand.filter(x => suitOf(x) === suitOf(tr.cards[0].card));
   return f.length ? f : hand.slice();
 }
+function ddDoneSet(view) { const s = new Set(); view.tricks.forEach(tr => { if (tr.cards.length === 4) tr.cards.forEach(pc => s.add(pc.card)); }); return s; }
 function ddPlayedSet(view) { const s = new Set(); view.tricks.forEach(tr => tr.cards.forEach(pc => s.add(pc.card))); return s; }
 // Groups of the robot's legal cards that are equivalent whatever the layout: same suit, and every
-// card ranking between them is already played or also in this hand.
+// card ranking between them is already played or also in this hand. (round 18) Played in a completed trick: a card in
+// the trick in progress still counts (with dummy's J just played, the Q wins the trick and the 10 doesn't).
+// globalThis.DD_CLSOLD (test knob): the old reading, cards of the trick in progress counted as gone.
 function ddClasses(view, legal) {
-  const gone = ddPlayedSet(view), mine = new Set(view.known[view.seat]);
+  const gone = typeof globalThis !== 'undefined' && globalThis.DD_CLSOLD ? ddPlayedSet(view) : ddDoneSet(view), mine = new Set(view.known[view.seat]);
   const out = [];
   for (const s of SUITS) {
     const cs = legal.filter(x => suitOf(x) === s).sort((a, b) => rankOf(b) - rankOf(a));
