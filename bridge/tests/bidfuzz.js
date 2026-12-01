@@ -5,6 +5,17 @@ globalThis.BID_DEBUG = true; // let errors surface instead of turning into a pas
 const B = require('../js/bidding.js');
 const n = +process.argv[2] || 3000, rand = seededRand('bidfuzz');
 let bad = 0, calls = 0;
+// regression auctions that once threw (r19: k===4 branch of tablesFor read pl.m with pl null)
+const rrand = seededRand('bidfuzz-reg');
+for (const a of ['7C X P P 7D X P P 7S X P P 7N X P P XX', '7C X P P 7D X P P 7S X P P 7N X P P XX P']) {
+  for (let t = 0; t < 8; t++) {
+    const dealer = SEATS[t % 4], hands = deal(rrand), auction = [];
+    for (const c of a.split(' ')) auction.push({ call: c, by: auctionTurn(dealer, auction) });
+    const s = auctionTurn(dealer, auction);
+    try { const c = B.botCall(hands[s], s, dealer, auction, boardVul(t + 1)).call; if (!legalCalls(dealer, auction).includes(c)) { bad++; console.log('illegal', c, a); } }
+    catch (e) { bad++; console.log('throws (regression)', a, e.stack.split('\n').slice(0, 2).join(' | ')); }
+  }
+}
 for (let g = 0; g < n; g++) {
   const dealer = SEATS[g % 4], hands = deal(rand), auction = [], humans = g % 2 ? ['N', 'E'] : ['E', 'W'];
   while (!auctionOver(auction)) {

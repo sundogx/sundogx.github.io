@@ -1088,7 +1088,7 @@ function advanceOvc(ctx) { // partner overcalled (or made a two-suited bid); my 
   if (cueS && cueS !== 'N' && !wjo && ctx.ok(ctx.cheap(cueS) + cueS) && ctx.cheap(cueS) <= 3 && bidValue(ctx.cheap(cueS) + cueS) < bidValue('3' + s))
     // round 18 (crl8): a cue-bid raise reads 8+ HCP, not 10+ (the rule is 10+ support points; a third held under 10 HCP),
     // so partner no longer bids on to game over it (1C 1H P 2C 3C 4H). Card play (tests/bidsim18.js) r18r +581 ± 160, r18u +445 ± 149.
-    T.push(T_(ctx.cheap(cueS) + cueS, h => h.L[s] >= 3 && supPts(h, s) >= (ctx.cheap(cueS) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [s]: 3 }, agree: s, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[s]}, limit raise or better (${ctx.cheap(cueS) >= 3 ? 13 : 10}+ points counting shortness)`, t: 'cueraise' })));
+    T.push(T_(ctx.cheap(cueS) + cueS, h => h.L[s] >= 3 && supPts(h, s) >= (ctx.cheap(cueS) >= 3 ? 13 : 10), MM(crlLo(ctx.cheap(cueS)), 37, { mn: { [s]: 3 }, agree: s, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[s]}, limit raise or better (${ctx.cheap(cueS) >= 3 ? 13 : 10}+ points counting shortness)`, t: 'cueraise' })));
   if (ctx.cheap(s) <= 3) {
     const jl = ctx.cheap(s) + 1;
     if (jl <= 3 && !rhoBid) T.push(T_(jl + s, h => h.L[s] >= 4 && h.H <= 9, MM(0, 9, { mn: { [s]: 4 }, agree: s, a: 'Preemptive raise' })));
@@ -1110,6 +1110,9 @@ function advanceOvc(ctx) { // partner overcalled (or made a two-suited bid); my 
   T.push(T_('P', () => true, MM(0, 9)));
   return T;
 }
+// HCP read from a cue-bid raise. The rule is 10+ support points at the two level (read 8+) and 13+ at the three level:
+// round 19 (fix19) reads the three-level one as 10+ (90% of 3-card hands with 13+ support points hold 10+ HCP).
+const crlLo = lvl => lvl >= 3 && !BID_OFF('crl3') ? (BID_K('crl3') ?? 10) : (BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8));
 function respComp(ctx) { // partner opened one of a suit, RHO came in; my first call
   const op = ctx.first.call, t = op[1], rc = ctx.rhoCall, T = [];
   const lb = ctx.lb;
@@ -1138,7 +1141,7 @@ function respComp(ctx) { // partner opened one of a suit, RHO came in; my first 
     T.push(T_('4' + t, h => h.L[t] >= 4 && (supPts(h, t) >= 13 || h.H <= 9 && h.L[t] >= 5), MM(0, 37, { mn: { [t]: 4 }, agree: t })));
     // their overcall at the three level or higher (a jump, or any four-level call) left no cue bid below four of our major: game with three trumps and game values
     if (ctx.cheap(os) > 3 && !BID_OFF('r3g')) T.push(T_('4' + t, h => h.L[t] === 3 && supPts(h, t) >= 13, MM(13, 37, { mn: { [t]: 3 }, agree: t })));
-    if (ctx.cheap(os) <= 3) T.push(T_(ctx.cheap(os) + os, h => h.L[t] >= 3 && supPts(h, t) >= (ctx.cheap(os) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [t]: 3 }, agree: t, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[t]}, limit raise or better (${ctx.cheap(os) >= 3 ? 13 : 10}+ points counting shortness)`, t: 'cueraise' })));
+    if (ctx.cheap(os) <= 3) T.push(T_(ctx.cheap(os) + os, h => h.L[t] >= 3 && supPts(h, t) >= (ctx.cheap(os) >= 3 ? 13 : 10), MM(crlLo(ctx.cheap(os)), 37, { mn: { [t]: 3 }, agree: t, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[t]}, limit raise or better (${ctx.cheap(os) >= 3 ? 13 : 10}+ points counting shortness)`, t: 'cueraise' })));
     if (ctx.cheap(t) <= 2 && ctx.ok('3' + t)) T.push(T_('3' + t, h => h.L[t] >= 4 && h.H <= 9, MM(0, 9, { mn: { [t]: 4 }, agree: t, a: 'Preemptive raise' })));
     if (ctx.cheap(t) <= 3) T.push(T_(ctx.cheap(t) + t, h => h.L[t] >= 3 && supPts(h, t) >= 6, MM(6, 10, { mn: { [t]: 3 }, agree: t })));
   }
@@ -1739,7 +1742,7 @@ function tablesFor(ctx) {
       return null;
     }
     if (k === 4 && ctx.opener === ctx.seat) {
-      const m3 = pl.m || ANY();
+      const m3 = (pl && pl.m) || ANY();
       if (m3.tag === 'nmf') return nmfAnswer(ctx);
       if (m3.tag === 'texas' && seq[0] === '2C') { const s = seq[3] === '4D' ? 'H' : 'S'; return [T_('4' + s, () => true, MM(25, 27, { art: true, a: 'Completes the transfer' }))]; }
       if (m3.tag === 'fsf') return fsfAnswer(ctx);

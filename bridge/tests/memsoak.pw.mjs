@@ -43,19 +43,23 @@ const rows = [await snap('start')];
 // ---- practice boards
 await page.tap('#practiceBtn');
 const want = +(A.boards || 30), t0 = Date.now();
-let lastBoard = await page.evaluate(() => T && T.board), played = 0;
+// count finished boards (T.history grows by one per board; T.board can be null before the table exists and stays put while a claim waits)
+const done = () => page.evaluate(() => typeof T !== 'undefined' && T && T.history ? T.history.length : 0);
+await page.waitForFunction(() => typeof T !== 'undefined' && T && T.history, null, { timeout: 15000 }).catch(() => { });
+let base = await done(), played = 0;
 while (played < want && Date.now() - t0 < +(A.maxsecs || 1200) * 1000) {
   await page.evaluate(() => {
     const q = s => document.querySelector(s);
     const c = q('[data-confirmcall]'); if (c && !c.disabled) return c.click();
     const p = q('#bidArea:not(.hidden) [data-call="P"]:not([disabled])'); if (p) return p.click();
-    const card = q('.card[data-play].legal'); if (card) return card.click();
+    const cl = q('[data-claim="yes"]'); if (cl) return cl.click(); // a robot's claim waits for South to accept
+    const card = q('.card[data-play].legal, .rk.play[data-play]'); if (card) return card.click();
     const n = q('[data-next]'); if (n) return n.click();
     const m = q('#modalRoot .modal'); if (m) { const x = m.querySelector('[data-close], .mclose, button'); if (x) x.click(); }
   }).catch(() => { });
   await sleep(150);
-  const b = await page.evaluate(() => T && T.board).catch(() => lastBoard);
-  if (b !== lastBoard) { played++; lastBoard = b; if (played % 10 === 0) rows.push(await snap(`after ${played} boards`)); }
+  const d = await done().catch(() => base + played);
+  while (base + played < d && played < want) { played++; if (played % 10 === 0) rows.push(await snap(`after ${played} boards`)); }
 }
 console.log(`played ${played} boards in ${Math.round((Date.now() - t0) / 1000)} s`);
 // ---- each practice screen, several times, from the home page
