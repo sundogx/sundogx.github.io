@@ -238,7 +238,7 @@ function ltProgress() {
   const bar = ltEl('ltBar'); if (!bar || LT.phase !== 'eval') return;
   const n = LT.got ? LT.got.length : 0, t = performance.now() - LT.t0;
   const f = Math.min(1, Math.max(n / LT.K, t / LT.BUDGET_MS));
-  bar.style.width = Math.round(f * 100) + '%';
+  bar.style.transform = `scaleX(${Math.round(f * 100) / 100})`;
   const tx = ltEl('ltBarText'); if (tx) tx.textContent = `${n} layout${n === 1 ? '' : 's'} solved`;
 }
 

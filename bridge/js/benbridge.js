@@ -167,12 +167,12 @@ const BenBridge = (() => {
     if (loading && !bar) { bar = document.createElement('div'); bar.id = 'benLoad'; bar.className = 'benload'; bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Loading BEN robots'); bar.innerHTML = '<div></div>'; document.body.appendChild(bar); }
     if (bar) {
       if (!loading) bar.remove();
-      else { bar.firstChild.style.width = pct + '%'; bar.setAttribute('aria-valuenow', String(pct)); }
+      else { bar.firstChild.style.transform = `scaleX(${pct / 100})`; bar.setAttribute('aria-valuenow', String(pct)); }
     }
     const box = document.getElementById('benBox');
     if (box && !box.querySelector('#benYes')) {
       const size = S.total > 1e5 ? ` (${mb(S.loaded)} of ${mb(S.total)})` : '';
-      box.innerHTML = loading ? `<div class="benbar"><div style="width:${pct}%"></div></div><p class="note">Loading BEN robots${size}…</p>`
+      box.innerHTML = loading ? `<div class="benbar"><div style="transform:scaleX(${pct / 100})"></div></div><p class="note">Loading BEN robots${size}…</p>`
         : S.state === 'failed' && on() ? '<p class="note">BEN robots couldn\'t be loaded here; the usual robots are playing.</p>' : '';
     }
   }

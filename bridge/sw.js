@@ -1,11 +1,11 @@
 // Lets the app open without a signal (practice with robots still works) and start fast.
 // Cache first: every file comes from the copy saved for its version, and a saved copy is never replaced, so a page
 // and the solver workers it starts always run one version. A new version reaches people only through a new CACHE
-// name (bump it on every deploy): the browser then installs a new service worker, which fetches the files that changed (the others are copied from the last version when their bytes match HASH)
+// name (bump it on every deploy): the browser then installs a new service worker, which fetches the files that changed (their bytes must match HASH, or the install fails and is tried again later; the others are copied from the last version when their bytes match HASH)
 // and takes over at once. Pages that were open keep being served from their old copy (and so do the workers they
 // start), are told a new version is ready and reload themselves at a safe moment (app.js, "feature: swreload");
 // the old copy is deleted once no page or worker uses it. The game server (/api) is never cached.
-const CACHE = 'bridge-v102';
+const CACHE = 'bridge-v103';
 // The page and the solver workers run the minified copies in js/min/ (build.mjs). The two 512 px icons are only read
 // when the app is installed (online), so they are fetched then, not on every first visit (-64 kB). /* feature: perf8, perf10 */
 const CORE = ['./', 'style.min.css', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png', 'js/dds-worker.js', 'js/min/engine.js', 'js/min/par.js', 'js/min/bidding.js', 'js/min/leads.js', 'js/min/bots.js', 'js/min/ddplay.js', 'js/min/table.js', 'js/min/net.js', 'js/min/analysis.js', 'js/min/benbridge.js', 'js/min/deals.js', 'js/min/stats.js', 'js/min/leaks.js', 'js/min/chatsym.js', 'js/min/daily.js', 'js/min/bidpractice.js', 'js/min/card.js', 'js/min/explorer.js', 'js/min/flashcards.js', 'js/min/notify.js', 'js/min/share.js', 'js/min/played.js', 'js/min/suitorder.js', 'js/min/autoplay.js', 'js/min/showpoints.js', 'js/min/skip.js', 'js/min/leadtrainer.js', 'js/min/playfrom.js', 'js/min/rubber.js', 'js/min/minibridge.js', 'js/min/learn.js', 'js/min/dealgen.js', 'js/min/app.js', 'js/min/ux.js', 'js/wasm/compiled.js', 'js/wasm/compiled.wasm'];
@@ -15,35 +15,51 @@ self.addEventListener('install', e => {
   // supply them instead of downloading them all twice. /* feature: perf */
   e.waitUntil(caches.keys().then(async keys => {
     const mode = keys.some(isVersion) ? 'reload' : 'default';
-    const c = await caches.open(CACHE), prev = keys.includes(CACHE) ? null : await prevCache(keys);
+    const c = await caches.open(CACHE), prev = await prevCache(keys), again = keys.includes(CACHE);
+    pinsAtInstall = new Set(Object.keys((await meta()).pins));
     await Promise.all(CORE.map(async u => {
+      // A second install of the same CACHE (sw.js changed without a new CACHE name, or an install that failed is tried
+      // again) must not replace saved files that open pages may still use: it only fills in missing ones.
+      if (again && await c.match(u)) return;
       // A file that did not change since the previous version (HASH, below: its content hash, written by build.mjs)
       // is copied from that version's saved copy instead of being downloaded again: compiled.wasm (112 kB gzip) and
       // the icons change rarely, a deploy usually touches a few scripts. The copy is used only if its bytes really
       // hash to the new HASH, so each version's copy still holds exactly that version's files. /* feature: perf20 */
+      let prevSha = null;
       if (prev && HASH[u]) {
         try {
           const r = await prev.match(u);
           if (r && r.ok) {
             const buf = await r.arrayBuffer();
-            if (await sha(buf) === HASH[u]) return c.put(u, new Response(buf, { status: r.status, statusText: r.statusText, headers: r.headers }));
+            if ((prevSha = await sha(buf)) === HASH[u]) return c.put(u, new Response(buf, { status: r.status, statusText: r.statusText, headers: r.headers }));
           }
         } catch (err) { }
       }
-      // A second install of the same CACHE (sw.js changed without a new CACHE name) must not replace saved files
-      // that open pages may still use: it only fills in missing ones.
-      if (!prev && keys.includes(CACHE) && await c.match(u)) return;
-      const res = await fetch(new Request(u, { cache: mode }));
-      if (!res.ok) throw new TypeError('install: ' + u + ' ' + res.status);
-      return c.put(u, res);
+      // A downloaded file must hash to HASH too: GitHub Pages' CDN may still hand out the old file for up to 10 minutes
+      // after a deploy (max-age=600), and the HTTP cache may too. One more try past the HTTP cache, then the install
+      // fails (nothing is kept for good under this CACHE) and the browser tries again later. A file not in HASH is
+      // saved as it comes. The page itself ('./') may be rewritten on the way (antivirus HTTPS scanning, company
+      // proxies), which would fail every install for those people: it is turned down only when it is byte for byte the
+      // previous version's page (a stale copy). /* feature: perf21 */
+      const html = u === './' || u.endsWith('.html');
+      for (const m of HASH[u] ? [mode, 'reload'] : [mode]) {
+        const res = await fetch(new Request(u, { cache: m }));
+        if (!res.ok) throw new TypeError('install: ' + u + ' ' + res.status);
+        if (!HASH[u]) return c.put(u, res);
+        const keep = res.clone(), got = await sha(await res.arrayBuffer());
+        if (got === HASH[u] || (html && got !== prevSha)) return c.put(u, keep);
+      }
+      throw new TypeError('install: ' + u + ' is not the file this version expects (an older copy?)');
     }));
+    // the old worker must not have deleted this copy meanwhile (prune, below, leaves an installing version alone)
+    if (!(await caches.has(CACHE))) throw new TypeError('install: ' + CACHE + ' was deleted');
   }).then(() => { pinsReady = new Promise(r => { pinned = r; }); return self.skipWaiting(); }));
 });
 // Pages already open switch to this worker as soon as it is activating, and Chrome hands it their requests then, even
 // before the activate event below has pinned them to their version: so after install, requests wait for those pins
 // (pinsReady). Without the wait, an old page's script or solver binary asked for in that moment came from the new
 // version (tests/swhash.pw.js). /* feature: perf20 */
-let pinsReady = Promise.resolve(), pinned = () => { };
+let pinsReady = Promise.resolve(), pinned = () => { }, pinsAtInstall = new Set();
 // the newest earlier version's saved copy (the files the new version may copy)
 async function prevCache(keys) {
   const m = await meta(), old = keys.filter(k => isVersion(k) && k !== CACHE);
@@ -76,15 +92,26 @@ async function prune() {
     else if (!(Date.now() - (pinnedAt.get(id) || 0) < 10000)) { delete m.pins[id]; pinnedAt.delete(id); changed = true; }
   }
   if (changed) await saveMeta(m);
+  // While a newer version installs, its copy is being filled: the old worker deletes nothing then (a page opened
+  // meanwhile says hello and runs this), and never a copy newer than its own (tests/swprune.pw.js). /* feature: perf21 */
+  const r = self.registration;
+  if (r.installing || r.waiting) return;
   const keep = new Set([CACHE, ...Object.values(m.pins)]);
-  await Promise.all((await caches.keys()).filter(k => isVersion(k) && !keep.has(k)).map(k => caches.delete(k)));
+  await Promise.all((await caches.keys()).filter(k => isVersion(k) && !keep.has(k) && !(num(k) > num(CACHE))).map(k => caches.delete(k)));
 }
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     let m, open;
+    // Read the pins afresh: install read them (prevCache) maybe minutes ago, and meanwhile the previous worker may have
+    // pinned a worker started by a page of an even older version (tests/swrace.pw.js). /* feature: perf21 */
+    metaP = null;
     try {
       m = await meta(); const old = (await caches.keys()).filter(k => isVersion(k) && k !== CACHE);
-      open = old.length ? await allClients() : [];
+      const all = await allClients(), live = new Set(all.map(c => c.id));
+      open = old.length ? all : [];
+      // a pin the old worker made during the install, for a worker that may still be loading (not listed yet), gets
+      // the same few seconds' grace here (older pins of closed pages and workers do not)
+      for (const id of Object.keys(m.pins)) if (!live.has(id) && !pinsAtInstall.has(id) && !pinnedAt.has(id)) pinnedAt.set(id, Date.now());
       if (old.length) {
         // everything open now was loaded from the previous version: keep serving it that version
         const prev = m.current && old.includes(m.current) ? m.current : old.sort((a, b) => num(a) - num(b)).pop();
@@ -158,4 +185,4 @@ CORE.push('js/ltdeal-worker.js'); // feature: perf12 (Lead practice deal worker)
 CORE.push('js/min/defence.js'); // feature: defence
 CORE.push('js/min/declarer.js'); // feature: declarer
 // GENERATED by build.mjs (the content hash of each CORE file, for install above). Do not edit by hand. /* feature: perf20 */
-const HASH = {"./":"7352e26777ea0baf","style.min.css":"b648594fc6d11cb2","config.js":"4a8b6bcf2e51c046","manifest.webmanifest":"10aa300be674c1a0","icon-192.png":"fcb25d648d3b0db6","apple-touch-icon.png":"6d2f9111558059fb","js/dds-worker.js":"ff16a0eafff8ca52","js/min/engine.js":"6a1bf6194c818ede","js/min/par.js":"d9baa6902fc31a4d","js/min/bidding.js":"cba5aef61ee735a8","js/min/leads.js":"6ba7e8246f97b34b","js/min/bots.js":"211b47d9a2e70606","js/min/ddplay.js":"1bff8ec1e862c7cd","js/min/table.js":"b1b7a94481e545ac","js/min/net.js":"ad83a594cd03aee6","js/min/analysis.js":"041bb146de090219","js/min/benbridge.js":"16e964c110fb61dc","js/min/deals.js":"a395947c5d797225","js/min/stats.js":"43473809ecd38091","js/min/leaks.js":"74d82bab32f71238","js/min/chatsym.js":"67d0ad1d26c1185f","js/min/daily.js":"dd0eac1ae344d75f","js/min/bidpractice.js":"b3a40160fcf770a7","js/min/card.js":"4c5f40210ed09210","js/min/explorer.js":"9d668c69b8dfe7a1","js/min/flashcards.js":"ce74832394dc7a6f","js/min/notify.js":"9560740cc043ff6b","js/min/share.js":"76afaf960b77adba","js/min/played.js":"ad1528c1932e5223","js/min/suitorder.js":"f7f32be7ec4573d6","js/min/autoplay.js":"40466b63bf91046f","js/min/showpoints.js":"351c45d0e1e23dea","js/min/skip.js":"088e5fc0475515e5","js/min/leadtrainer.js":"b70adffbcfe88d8f","js/min/playfrom.js":"7999964020438331","js/min/rubber.js":"385142a81f982253","js/min/minibridge.js":"589857113afcc457","js/min/learn.js":"aeb3a62bf262d1b9","js/min/dealgen.js":"e2c281dd25de0fae","js/min/app.js":"4cbf13899d8c2f3f","js/min/ux.js":"02f9c2249a8daf44","js/wasm/compiled.js":"3487df17fb6db7da","js/wasm/compiled.wasm":"69191cddcdeafac9","js/min/drills.js":"9f551d11480998f8","js/min/counting.js":"87cbe4da9c1d2813","js/drbid-worker.js":"1f3b195ee016903a","js/min/scoring.js":"30bdbe18ad8ef126","js/ltdeal-worker.js":"4ca624299d4f131f","js/min/defence.js":"1310c617e6d806df","js/min/declarer.js":"32bc76f87157dbcd"};
+const HASH = {"./":"7352e26777ea0baf","style.min.css":"0d53608d0ec0bb34","config.js":"4a8b6bcf2e51c046","manifest.webmanifest":"10aa300be674c1a0","icon-192.png":"fcb25d648d3b0db6","apple-touch-icon.png":"6d2f9111558059fb","js/dds-worker.js":"ff16a0eafff8ca52","js/min/engine.js":"6a1bf6194c818ede","js/min/par.js":"d9baa6902fc31a4d","js/min/bidding.js":"cba5aef61ee735a8","js/min/leads.js":"6ba7e8246f97b34b","js/min/bots.js":"211b47d9a2e70606","js/min/ddplay.js":"1bff8ec1e862c7cd","js/min/table.js":"b1b7a94481e545ac","js/min/net.js":"ad83a594cd03aee6","js/min/analysis.js":"041bb146de090219","js/min/benbridge.js":"204fa575daa21770","js/min/deals.js":"a395947c5d797225","js/min/stats.js":"43473809ecd38091","js/min/leaks.js":"74d82bab32f71238","js/min/chatsym.js":"67d0ad1d26c1185f","js/min/daily.js":"dd0eac1ae344d75f","js/min/bidpractice.js":"b3a40160fcf770a7","js/min/card.js":"4c5f40210ed09210","js/min/explorer.js":"9d668c69b8dfe7a1","js/min/flashcards.js":"ce74832394dc7a6f","js/min/notify.js":"9560740cc043ff6b","js/min/share.js":"76afaf960b77adba","js/min/played.js":"ad1528c1932e5223","js/min/suitorder.js":"f7f32be7ec4573d6","js/min/autoplay.js":"40466b63bf91046f","js/min/showpoints.js":"351c45d0e1e23dea","js/min/skip.js":"088e5fc0475515e5","js/min/leadtrainer.js":"1cfda3824814df18","js/min/playfrom.js":"7999964020438331","js/min/rubber.js":"385142a81f982253","js/min/minibridge.js":"589857113afcc457","js/min/learn.js":"aeb3a62bf262d1b9","js/min/dealgen.js":"e2c281dd25de0fae","js/min/app.js":"4cbf13899d8c2f3f","js/min/ux.js":"02f9c2249a8daf44","js/wasm/compiled.js":"3487df17fb6db7da","js/wasm/compiled.wasm":"69191cddcdeafac9","js/min/drills.js":"9f551d11480998f8","js/min/counting.js":"87cbe4da9c1d2813","js/drbid-worker.js":"1f3b195ee016903a","js/min/scoring.js":"30bdbe18ad8ef126","js/ltdeal-worker.js":"4ca624299d4f131f","js/min/defence.js":"1310c617e6d806df","js/min/declarer.js":"32bc76f87157dbcd"};

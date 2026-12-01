@@ -3,7 +3,10 @@
 // its HASH line updated the way build.mjs writes them). Checks that the update downloads only sw.js and app.js (no
 // compiled.wasm, compiled.js, icons, CSS or other scripts), that the new copy holds exactly N1's files and its solver
 // works, that a page left open on N keeps getting N's files (and its solver works), and that N1 opens offline.
-// Then version N2 changes compiled.wasm's bytes only in HASH (a wrong hash): the file is downloaded, not copied.
+// Then version N2 changes config.js: it is downloaded, the rest copied. Then version N3 changes app.js, but the server
+// first keeps handing out N2's app.js (a stale CDN copy): the install tries once more past the HTTP cache and fails
+// (N2 stays); once the right app.js is served, N3 installs. N3's HASH also leaves out icon-192.png (a file not in
+// HASH is saved as it comes). (feature: perf21)
 // Needs playwright-core and Chrome:  NODE_PATH=<dir with playwright-core> node tests/swhash.pw.js .
 const { chromium } = require('playwright-core');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -13,24 +16,27 @@ const hash = b => crypto.createHash('sha256').update(b).digest('hex').slice(0, 1
 const base0 = {};
 const walk = d => { for (const f of fs.readdirSync(path.join(SRC, d))) { const rel = d ? d + '/' + f : f; if (['ben', 'node_modules', 'tests', 'src', '.wrangler'].includes(rel)) continue; const st = fs.statSync(path.join(SRC, rel)); if (st.isDirectory()) walk(rel); else base0[rel] = fs.readFileSync(path.join(SRC, rel)); } };
 walk('');
-function build(v, change = {}, badHash = []) {
+function build(v, change = {}, drop = []) {
   const out = { ...base0, ...change };
   let sw = out['sw.js'].toString().replace(/const CACHE = '[^']*'/, `const CACHE = 'bridge-v${v}'`);
   const H = JSON.parse(sw.match(/^const HASH = (.*);$/m)[1]);
-  for (const u of Object.keys(H)) H[u] = badHash.includes(u) ? '0000000000000000' : hash(out[u === './' ? 'index.html' : u]);
+  for (const u of Object.keys(H)) if (drop.includes(u)) delete H[u]; else H[u] = hash(out[u === './' ? 'index.html' : u]);
   sw = sw.replace(/^const HASH = .*$/m, () => 'const HASH = ' + JSON.stringify(H) + ';');
   out['sw.js'] = Buffer.from(sw);
   return out;
 }
 const appN1 = Buffer.from(base0['js/min/app.js'].toString() + "\n;self.__N1 = 1;\n");
-const files = { N: build('N'), N1: build('N1', { 'js/min/app.js': appN1 }), N2: build('N2', { 'js/min/app.js': appN1 }, ['js/wasm/compiled.wasm']) };
-let ver = 'N', up = true, log = [];
+const appN3 = Buffer.from(base0['js/min/app.js'].toString() + "\n;self.__N3 = 1;\n");
+const configN2 = Buffer.from(base0['config.js'].toString() + '\n// N2\n');
+const files = { N: build('N'), N1: build('N1', { 'js/min/app.js': appN1 }), N2: build('N2', { 'js/min/app.js': appN1, 'config.js': configN2 }),
+  N3: build('N3', { 'js/min/app.js': appN3, 'config.js': configN2 }, ['icon-192.png']) };
+let ver = 'N', up = true, log = [], stale = false;
 const srv = http.createServer((req, res) => {
   if (!up) { req.socket.destroy(); return; }
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/bridge\//, '');
   if (p === '' || p.endsWith('/')) p += 'index.html';
-  const f = files[ver][p];
-  log.push({ p, v: ver, n: f ? f.length : 0 });
+  const f = stale && ver === 'N3' && p === 'js/min/app.js' ? files.N2[p] : files[ver][p];
+  log.push({ p, v: ver, n: f ? f.length : 0, noCache: /no-cache/.test(req.headers['cache-control'] || '') });
   if (!f) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream', 'cache-control': 'max-age=600', 'x-ver': ver }); res.end(f);
 });
@@ -45,7 +51,7 @@ const probe = page => page.evaluate(async () => {
   const deal = (() => { const d = [...SUITS].flatMap(s => [...RANKS].map(r => s + r)); const h = { N: [], E: [], S: [], W: [] }; d.forEach((c, i) => h[SEATS[i % 4]].push(c)); return h; })();
   const dd = await new Promise(res => { w.onmessage = e => { if (e.data && e.data.done) res('solved'); }; w.onerror = e => res('error ' + e.message); w.postMessage({ k: 1, h: deal, st: 'N' }); setTimeout(() => res('timeout'), 20000); });
   w.terminate();
-  return { n1: self.__N1 === 1, fetchN1: app.includes('__N1'), dd, caches: (await caches.keys()).filter(k => k.startsWith('bridge-v')).sort().join(',') };
+  return { n1: self.__N1 === 1, fetchN1: app.includes('__N1'), n3: self.__N3 === 1, fetchN3: app.includes('__N3'), dd, caches: (await caches.keys()).filter(k => k.startsWith('bridge-v')).sort().join(',') };
 });
 async function playSome(page, cards) {
   for (let i = 0; i < 400; i++) {
@@ -92,12 +98,13 @@ async function playSome(page, cards) {
   check(!got.some(p => /compiled\.(wasm|js)$/.test(p)), 'N1: compiled.wasm and compiled.js not downloaded');
   check(got.every(p => p === 'sw.js' || p === 'js/min/app.js'), 'N1: nothing else downloaded (icons, CSS, other scripts, index.html)');
   // the new copy holds exactly N1's files
-  const same = await page.evaluate(async () => {
-    const c = await caches.open('bridge-vN1'), keys = await c.keys();
+  const copyOf = (page, name) => page.evaluate(async name => {
+    const c = await caches.open(name), keys = await c.keys();
     const out = {};
     for (const k of keys) { const b = new Uint8Array(await (await c.match(k)).arrayBuffer()); let h = 0; for (const x of b) h = (h * 31 + x) >>> 0; out[new URL(k.url).pathname.replace(/^\/bridge\//, '') || 'index.html'] = h + ':' + b.length; }
     return out;
-  });
+  }, name);
+  const same = await copyOf(page, 'bridge-vN1');
   const sum = b => { let h = 0; for (const x of b) h = (h * 31 + x) >>> 0; return h + ':' + b.length; };
   const coreN1 = Object.keys(JSON.parse(files.N1['sw.js'].toString().match(/^const HASH = (.*);$/m)[1])).map(u => u === './' ? 'index.html' : u);
   const bad = coreN1.filter(u => same[u] !== sum(files.N1[u]));
@@ -128,7 +135,7 @@ async function playSome(page, cards) {
   check(await p2.evaluate(() => !!(T && T.local && T.hands)), 'offline: practice opens');
   up = true;
 
-  // ---- N2: HASH says compiled.wasm changed (it did not): it is downloaded, not copied
+  // ---- N2: config.js changed: it is downloaded, the rest copied
   await page.close(); await sleep(11000);
   log = []; ver = 'N2';
   await p2.evaluate(() => goHome());
@@ -137,7 +144,43 @@ async function playSome(page, cards) {
   await sleep(2500);
   const got2 = log.map(x => x.p);
   console.log('N2 install downloaded:', JSON.stringify(got2));
-  check(got2.includes('js/wasm/compiled.wasm') && !got2.includes('js/min/app.js'), 'N2: a file whose hash differs is downloaded; unchanged app.js copied');
+  check(got2.includes('config.js') && !got2.includes('js/min/app.js') && !got2.includes('js/wasm/compiled.wasm'), 'N2: the changed file is downloaded; unchanged app.js and wasm copied');
+
+  // ---- N3, but the server still hands out N2's app.js: the install fails, N2 stays
+  const current = () => p2.evaluate(async () => { const r = await (await caches.open('bridge-meta')).match('meta'); return r ? (await r.json()).current : null; });
+  const settled = () => p2.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !r.installing && !r.waiting));
+  log = []; ver = 'N3'; stale = true;
+  await p2.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => { }));
+  for (let i = 0; i < 200 && !(log.filter(x => x.p === 'js/min/app.js').length >= 2 && await settled()); i++) await sleep(100);
+  await sleep(1000);
+  const appGets = log.filter(x => x.p === 'js/min/app.js');
+  console.log('N3 stale install: app.js fetched', JSON.stringify(appGets), 'current', await current());
+  // (Chrome may try the install a second time at once by itself)
+  const tries = log.filter(x => x.p === 'sw.js').length;
+  check(tries >= 1 && appGets.length === 2 * tries && appGets.every(x => x.noCache), `N3 stale: each install (${tries}) fetched app.js twice, past the HTTP cache`);
+  check(await current() === 'bridge-vN2' && await settled(), 'N3 stale: the install failed, N2 is still the version');
+  await p2.reload(); await sleep(1500);
+  r = await probe(p2);
+  console.log('after failed N3   ', JSON.stringify(r));
+  check(r.n1 && r.fetchN1 && !r.n3 && !r.fetchN3 && r.dd === 'solved', 'after the failed install: the page is N2, solver works');
+
+  // ---- the right app.js is served now: N3 installs (the browser would try again on a later visit)
+  log = []; stale = false;
+  await p2.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => { }));
+  for (let i = 0; i < 200 && await current() !== 'bridge-vN3'; i++) await sleep(100);
+  check(await current() === 'bridge-vN3', 'N3: installs once the right file is served');
+  const got3 = log.map(x => x.p);
+  console.log('N3 install downloaded:', JSON.stringify(got3));
+  check(got3.includes('js/min/app.js') && !got3.includes('js/wasm/compiled.wasm'), 'N3: app.js downloaded, wasm still copied');
+  await sleep(1000);
+  const p3 = await ctx.newPage(); watch(p3);
+  await p3.goto(base); await sleep(1500);
+  r = await probe(p3);
+  console.log('N3 new tab        ', JSON.stringify(r));
+  check(r.n3 && r.fetchN3 && !r.n1 && r.dd === 'solved', 'N3: a new tab runs N3, solver works');
+  const coreN3 = Object.keys(JSON.parse(files.N2['sw.js'].toString().match(/^const HASH = (.*);$/m)[1])).map(u => u === './' ? 'index.html' : u);
+  const same3 = await copyOf(p3, 'bridge-vN3'), bad3 = coreN3.filter(u => same3[u] !== sum(files.N3[u]));
+  check(!bad3.length && Object.keys(same3).length === coreN3.length, `N3 copy: all ${coreN3.length} files present and byte-equal to N3's (icon-192.png, not in HASH, too) ${bad3.length ? JSON.stringify(bad3) : ''}`);
 
   check(!errs.length, 'no page errors ' + JSON.stringify(errs.slice(0, 5)));
   console.log(fails ? `${fails} FAILED` : 'all ok');

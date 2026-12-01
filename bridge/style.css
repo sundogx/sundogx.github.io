@@ -536,8 +536,8 @@ ul.costs li { margin: 1px 0; }
 .seatlist b { display: inline-block; min-width: 44px; font-weight: 600; }
 /* BEN robots (js/benbridge.js): a thin bar at the top while the models load, and the same bar in Options */
 .benload { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; pointer-events: none; contain: strict; }
-/* feature: perf: contain: the bar's width transition lays out only the bar each frame, not the page (its size never depends on its content) */
-.benload > div, .benbar > div { height: 100%; width: 0; background: var(--ink-soft); transition: width .3s linear; }
+/* feature: perf: the fill grows by transform: scaleX (no layout each frame), and contain keeps any change inside the bar (its size never depends on its content) */
+.benload > div, .benbar > div { height: 100%; transform: scaleX(0); transform-origin: left; background: var(--ink-soft); transition: transform .3s linear; }
 .benbar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin: 2px 0 4px; contain: strict; }
 .benbox { margin: -4px 0 8px 26px; }
 .benbox:empty { display: none; }
@@ -720,7 +720,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 .lt-hand .rows .rk.lt-pick { box-shadow: inset 0 0 0 1.5px var(--brass); }
 .lt-hand .note { font-size: 13px; margin-top: 4px; }
 .lt-prog { height: 8px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; max-width: 420px; background: #fff; contain: strict; } /* feature: perf: see .benload */
-.lt-prog > div { height: 100%; width: 0; background: var(--brass); transition: width .2s linear; }
+.lt-prog > div { height: 100%; transform: scaleX(0); transform-origin: left; background: var(--brass); transition: transform .2s linear; }
 .lt-tab td:nth-child(n+2), .lt-tab th:nth-child(n+2) { text-align: right; }
 .lt-tab tr.lt-you td { box-shadow: inset 0 1px 0 var(--brass), inset 0 -1px 0 var(--brass); }
 .lt-tab tr.lt-you td:first-child { box-shadow: inset 1px 1px 0 var(--brass), inset 0 -1px 0 var(--brass); }
