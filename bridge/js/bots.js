@@ -193,7 +193,7 @@ const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Dat
 // the other, the rest at random. The split of the pool into those is the same for every deal, so it is made once
 // (speed; the same hands, in the same order, from the same calls of rand). Returns deal1(): new arrays each time, or null.
 function bpDealer(pool, out, hidden, n0, n1, rand) {
-  const F0 = [], F1 = [], FR = [], o0 = out[hidden[0]], o1 = out[hidden[1]];
+  const F0 = [], F1 = [], FR = [], o0 = out[hidden[0]], o1 = out[hidden[1]], k0 = hidden[0], k1 = hidden[1];
   for (let i = 0; i < pool.length; i++) { const x = pool[i]; if (o0.has(x[0])) F1.push(x); else if (o1.has(x[0])) F0.push(x); else FR.push(x); }
   const free = FR.slice(); // (scratch)
   return () => {
@@ -201,8 +201,9 @@ function bpDealer(pool, out, hidden, n0, n1, rand) {
     for (let i = 0; i < FR.length; i++) free[i] = FR[i];
     for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = free[i]; free[i] = free[j]; free[j] = z; }
     const h0 = F0.slice(), h1 = F1.slice();
-    for (let i = 0; i < free.length; i++) (h0.length < n0 ? h0 : h1).push(free[i]);
-    return { [hidden[0]]: h0, [hidden[1]]: h1 };
+    let i = 0; for (; i < free.length && h0.length < n0; i++) h0.push(free[i]);
+    for (; i < free.length; i++) h1.push(free[i]);
+    const o = {}; o[k0] = h0; o[k1] = h1; return o; // (= { [hidden[0]]: h0, [hidden[1]]: h1 }, faster)
   };
 }
 function botRollout(t, seat, rc) {
@@ -213,8 +214,11 @@ function botRollout(t, seat, rc) {
   if (left <= END_TRICKS || left > (+globalThis.ROLL_MAXLEFT || 12)) return null;
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
-  const F = botPlayH(t, seat, onDecl ? 'lead' : 'switch');
-  if (!F) return null;
+  const kind = onDecl ? 'lead' : 'switch', st = bpStash;
+  // (= botPlayH(t, seat, kind) when botPlay's own botPlayH call was the last one, which kept them: speed). Only botPlay may
+  // call botRollout: called on its own after t changed with no botPlayH call between, it would reuse stale features.
+  const F = st && st.id === bpCalls && st.t === t && st.seat === seat ? (st.kind === kind ? st.make() : null) : botPlayH(t, seat, kind);
+  if (!F || !F.opts) return null;
   // the heuristic's card and the next best suits by the fitted weights (ROLL_NC candidates in all)
   const W = (onDecl ? BOT_DLEAD_W : BOT_SWITCH_W)[F.group];
   const others = F.opts.filter(o => suitOf(o.card) !== suitOf(rc)).map(o => ({ card: o.card, v: W ? bpDot(o.f, W) : 0 })).sort((a, b) => b.v - a.v);
@@ -302,7 +306,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
 // The endgame (round 10): with END_TRICKS or fewer cards left, deal the cards this seat can't see at random (keeping
 // to the suits each hand has shown out of), solve each layout double dummy (claimSolver) after each candidate card,
 // and play the card with the best total score over the layouts; the heuristic's card unless another scores higher.
-// Up to END_LAYOUTS layouts within END_NODES search nodes (about 0.3-0.4 microseconds each; the server has 10 ms of
+// Up to END_LAYOUTS layouts within END_NODES search nodes (about 0.1 microseconds each in Node since round 21; the server has 10 ms of
 // CPU for a request), more in the page; with fewer than 4 layouts solved, the heuristic's card. (round 12: in the page
 // 9 cards / 16 layouts / 150000 nodes gained +0.3 IMPs a board with botPlay's own card, but nothing in the page's real
 // pipeline, where the DD sampler plays and botPlay only breaks ties; not worth 25-40 ms of main thread a card.)
@@ -451,7 +455,12 @@ function botEndgame(t, seat, rc) {
 // the card table of botPlayH0 (made once; a fresh one if botPlayH is ever called from inside itself)
 const BP_MK = new Uint8Array(52);
 let bpDepth = 0;
+// (audit r19 item 8) botPlayH without `want` keeps, at a declarer's lead or a defender's switch, how to make the
+// features botPlayH(t, seat, 'lead' | 'switch') would return, for botRollout right after it (valid only until the next
+// botPlayH call: bpCalls counts them; the card table mk must still hold this call's marks)
+let bpCalls = 0, bpStash = null;
 function botPlayH(t, seat, want) {
+  bpCalls++;
   const mk = bpDepth ? new Uint8Array(52) : BP_MK.fill(0);
   bpDepth++;
   try { return botPlayH0(t, seat, want, mk); } finally { bpDepth--; }
@@ -744,11 +753,13 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       };
       const rc = declRule(), rwhy = botWhy;
       const cand = SUITS.filter(s => ofN(legal, s));
+      const dlFs = {}, dlF1 = s => dlFs[s] || (dlFs[s] = dlF(s, rc)); // (each suit's features worked out once)
+      if (!want) bpStash = { id: bpCalls, t, seat, kind: 'lead', make: () => cand.length > 1 ? { group: trump ? 'suit' : 'NT', opts: cand.map(s => ({ f: dlF1(s), card: s === suitOf(rc) ? rc : declCardIn(s) })) } : null };
       if (want === 'lead') return cand.length > 1 ? { group: trump ? 'suit' : 'NT', opts: cand.map(s => ({ f: dlF(s, rc), card: s === suitOf(rc) ? rc : declCardIn(s) })) } : null;
       if (OFF('dlfit') || cand.length < 2 || !BOT_DLEAD_W[trump ? 'suit' : 'NT']) return R(rwhy, rc);
       const W = BOT_DLEAD_W[trump ? 'suit' : 'NT'];
       let best = null, bs = -1e9;
-      for (const s of cand) { const v = bpDot(dlF(s, rc), W); if (v > bs) { bs = v; best = s; } }
+      for (const s of cand) { const v = bpDot(dlF1(s), W); if (v > bs) { bs = v; best = s; } }
       return best === suitOf(rc) ? R(rwhy, rc) : R('dlFit', declCardIn(best));
     }
     // defender leading later in the hand
@@ -823,10 +834,12 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         unseenN(s) / 4,
       ];
     };
+    const swFs = {}, swF1 = s => swFs[s] || (swFs[s] = swF(s)); // (each suit's features worked out once)
+    if (!want) { const c0 = cand.slice(); bpStash = { id: bpCalls, t, seat, kind: 'switch', make: () => c0.length > 1 ? { group: trump ? 'suit' : 'NT', opts: c0.map(s => ({ f: swF1(s), card: leadCardIn(s) })) } : null }; }
     if (want === 'switch') return cand.length > 1 ? { group: trump ? 'suit' : 'NT', opts: cand.map(s => ({ f: swF(s), card: leadCardIn(s) })) } : null;
     if (!OFF('swfit') && BOT_SWITCH_W[trump ? 'suit' : 'NT']) {
       const W = BOT_SWITCH_W[trump ? 'suit' : 'NT'], sc = {};
-      for (const s of cand) sc[s] = bpDot(swF(s), W);
+      for (const s of cand) sc[s] = bpDot(swF1(s), W);
       // a crossruff: declarer has shown out of a side suit, dummy has trumps and is short in a suit we hold: lead
       // trumps (unless that gives up a trump honour)
       if (trump && sc[trump] !== undefined && !OFF('trX')) {
@@ -1053,13 +1066,14 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
 // (p99 about 2 ms), 8 tricks 90% (p99 5 ms; tests/claimtest.js); past its node budget it answers null and the
 // callers fall back to claimTopTricks.
 const CL_SUIT = { S: 0, H: 1, D: 2, C: 3 }, CL_BUDGET = { budget: true };
-// Node budgets (about 0.4 microseconds a node): answering a claim, and a robot deciding whether to claim (tried at
+// Node budgets (about 0.1 microseconds a node in Node since round 21): answering a claim, and a robot deciding whether to claim (tried at
 // each of its leads). The server has 10 ms of CPU for a whole request; a practice table in the page has more time.
 const CLAIM_NODES = 20000, ROBOT_CLAIM_NODES = 6000;
 const CLAIM_NODES_PAGE = 300000, ROBOT_CLAIM_NODES_PAGE = 30000;
 const clBits = m => { m -= (m >>> 1) & 0x55555555; m = (m & 0x33333333) + ((m >>> 2) & 0x33333333); return (((m + (m >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; };
 const clTop = m => 31 - Math.clz32(m); // highest rank in a mask, -1 if none
 const clLow = m => 31 - Math.clz32(m & -m);
+const clPC = new Uint8Array(1 << 13); for (let m = 1; m < 1 << 13; m++) clPC[m] = clPC[m >> 1] + (m & 1); // bits set in a 13-bit rank mask (speed)
 
 // The position on a table: remaining cards as rank masks h[seat * 4 + suit] (seats in SEATS order), the trump suit
 // (-1 at no trumps), the leader of the trick in progress and the cards already played to it. `hands` (remaining
@@ -1075,9 +1089,9 @@ function claimPos(t, hands) {
 // side: 0 for N-S, 1 for E-W. Returns { win(n), value(), nodes() }: win(n) says whether `side` takes at least n of
 // the remaining tricks (the one in progress included), value() how many it takes; both null past maxNodes.
 let clTable = null, clBufs = null;
-const clPw = new Int32Array(4), clSK = new Int32Array(4);
-function clTT() { // 2^16 entries, made once
-  if (!clTable) { const n = 1 << 16; clTable = { K: new Int32Array(n * 4), V: new Int8Array(n * 3), G: new Int32Array(n), mask: n - 1, gen: 0 }; }
+const clPw = new Int32Array(4), clLw = new Int32Array(4);
+function clTT() { // 2^16 entries, made once; entry i is E[8i ... 8i + 7]: the 4 key words, the solve's gen, lo, hi, best (one cache line half)
+  if (!clTable) { const n = 1 << 16; clTable = { E: new Int32Array(n * 8), mask: n - 1, gen: 0 }; }
   return clTable;
 }
 function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share: {} kept by the caller (the same side and trumps), so its solves share the transposition table
@@ -1085,21 +1099,26 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   // the cards of every trick on the search path (index: 4 * trick + place in the trick), the moves tried there and
   // the keys kept for the search after the card that ends a trick: scratch tables shared by all solvers (a search
   // runs to its end before another starts; win() puts back the cards of the trick in progress)
-  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), scBuf: new Int32Array(14), kBuf: new Int32Array(56 * 14 * 4), kOk: new Uint8Array(56 * 14), kW: new Int8Array(56 * 14) };
-  const { tSeat, tSuit, tRank, mvBuf, scBuf, kBuf, kOk, kW } = clBufs;
-  const setCur = () => { for (let k = 0; k < k0; k++) { const q = pos.cur[k]; tSeat[k] = q[0]; tSuit[k] = q[1]; tRank[k] = q[2]; } };
+  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), kBuf: new Int32Array(56 * 14 * 4), kOk: new Uint8Array(56 * 14), kW: new Int8Array(56 * 14), kH: new Int32Array(56 * 14), tWin: new Int8Array(56), tM: new Int32Array(56), tK: new Int32Array(56) };
+  // tWin[b + k]: the place (index) of the card winning the trick so far after card k; tM[b + su]: the trick's cards
+  // in suit su so far (b, the trick's first index, is a multiple of 4); tK[b + su]: suit su's key (suitKey) at the
+  // start of the trick (speed)
+  const { tSeat, tSuit, tRank, mvBuf, kBuf, kOk, kW, kH, tWin, tM, tK } = clBufs;
+  const setCur = () => {
+    tM.fill(0);
+    for (let k = 0; k < k0; k++) { const q = pos.cur[k], w = tWin[k - 1]; tSeat[k] = q[0]; tSuit[k] = q[1]; tRank[k] = q[2]; tM[q[1]] |= 1 << q[2]; tWin[k] = !k ? 0 : (q[1] === tSuit[w] ? q[2] > tRank[w] : q[1] === trump) ? k : w; }
+  };
   let cards = 0; for (let i = 0; i < 16; i++) { h[i] = pos.h[i]; cards += clBits(h[i]); }
   const L0 = (cards + k0) / 4;
   let leader = pos.leader, left = L0, nodes = 0;
-  const winnerAt = b => { let w = b; for (let j = b + 1; j < b + 4; j++) if (tSuit[j] === tSuit[w] ? tRank[j] > tRank[w] : tSuit[j] === trump) w = j; return tSeat[w]; };
 
   // Tricks a hand can cash in a suit while it keeps the lead: its cards above every other card in the suit, and
   // all of them once the opponents are out of the suit and partner can't be forced to overtake.
   function cash(X, su) {
     const m = h[X * 4 + su]; if (!m) return 0;
     const pm = h[(X ^ 2) * 4 + su], a = h[((X + 1) & 3) * 4 + su], b = h[((X + 3) & 3) * 4 + su];
-    const tops = clBits(m >>> (clTop(pm | a | b) + 1));
-    return tops >= Math.max(clBits(a), clBits(b)) && (!pm || clTop(pm) < clLow(m)) ? clBits(m) : tops;
+    const tops = clPC[m >>> (clTop(pm | a | b) + 1)];
+    return tops >= Math.max(clPC[a], clPC[b]) && (!pm || clTop(pm) < clLow(m)) ? clPC[m] : tops;
   }
   // Tricks the side on lead (L) can surely take straight off. In a trump contract where the opponents have trumps,
   // only the leader's top trumps count, plus its side winners if those top trumps draw the opponents' trumps.
@@ -1108,19 +1127,19 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   function quick(L) {
     const P = L ^ 2;
     let oppTr = 0;
-    if (trump >= 0) oppTr = Math.max(clBits(h[((L + 1) & 3) * 4 + trump]), clBits(h[((L + 3) & 3) * 4 + trump]));
+    if (trump >= 0) oppTr = Math.max(clPC[h[((L + 1) & 3) * 4 + trump]], clPC[h[((L + 3) & 3) * 4 + trump]]);
     if (oppTr) {
       const m = h[L * 4 + trump], others = h[P * 4 + trump] | h[((L + 1) & 3) * 4 + trump] | h[((L + 3) & 3) * 4 + trump];
-      const tops = m ? clBits(m >>> (clTop(others) + 1)) : 0;
+      const tops = m ? clPC[m >>> (clTop(others) + 1)] : 0;
       if (tops < oppTr) return tops;
     }
-    let lc = 0; const pw = clPw; // (a scratch table: quick() never runs inside itself)
-    for (let su = 0; su < 4; su++) { lc += cash(L, su); pw[su] = cash(P, su); }
+    let lc = 0; const pw = clPw, lw = clLw; // (scratch tables: quick() never runs inside itself)
+    for (let su = 0; su < 4; su++) { lc += (lw[su] = cash(L, su)); pw[su] = cash(P, su); }
     let best = lc;
+    const pc = pw[0] + pw[1] + pw[2] + pw[3];
     for (let s = 0; s < 4; s++) {
       if (!pw[s] || !h[L * 4 + s] || clTop(h[L * 4 + s]) > clTop(h[P * 4 + s])) continue; // needs a low card to cross with
-      let pc = 0; for (let su = 0; su < 4; su++) pc += pw[su];
-      const lcs = lc - cash(L, s);
+      const lcs = lc - lw[s];
       if (lcs + pc <= left && lcs + pc > best) best = lcs + pc;
     }
     return Math.min(best, left);
@@ -1129,14 +1148,14 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   function topTrumps(X) {
     if (trump < 0) return 0;
     const opp = h[((X + 1) & 3) * 4 + trump] | h[((X + 3) & 3) * 4 + trump], hi = clTop(opp) + 1;
-    return Math.max(clBits(h[X * 4 + trump] >>> hi), clBits(h[(X ^ 2) * 4 + trump] >>> hi));
+    return Math.max(clPC[h[X * 4 + trump] >>> hi], clPC[h[(X ^ 2) * 4 + trump] >>> hi]);
   }
   // At most this many tricks for side X: a trick won in a suit uses up a card of it in each of X's hands, so no
   // more than the longer holding (plus, in a trump contract, one trick per trump X holds).
   function most(X) {
     let n = 0;
     for (let su = 0; su < 4; su++) {
-      const a = clBits(h[X * 4 + su]), b = clBits(h[(X ^ 2) * 4 + su]);
+      const a = clPC[h[X * 4 + su]], b = clPC[h[(X ^ 2) * 4 + su]];
       n += su === trump ? a + b : a > b ? a : b;
     }
     return n < left ? n : left;
@@ -1148,7 +1167,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   const T = clTT();
   const gen = share && share.gen === T.gen && share.trump === trump && share.side === side ? T.gen : (T.gen = (T.gen + 1) | 0);
   if (share) { share.gen = gen; share.trump = trump; share.side = side; }
-  const KS = T.K, VS = T.V, GS = T.G, tmask = T.mask;
+  const ES = T.E, tmask = T.mask;
   let key0 = 0, key1 = 0, key2 = 0, key3 = 0;
   function suitKey(su) { // (the holder's 2 bits, 0-3, are bit r of h[4 + su] | h[12 + su] and of h[8 + su] | h[12 + su])
     const b = h[4 + su], c = h[8 + su], d = h[12 + su], B = b | d, C = c | d;
@@ -1157,48 +1176,77 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     return v;
   }
   function keyOf() { key0 = suitKey(0) | (leader << 28); key1 = suitKey(1); key2 = suitKey(2); key3 = suitKey(3); }
-  // At the 4th card of a trick each candidate card changes only its own suit's key: the other suits' keys are worked
-  // out once per trick() call (bit su of skOk; reset at each 4th-card loop, which runs no search inside it) (speed)
-  let skOk = 0;
-  const skBase = s2 => { if (!((skOk >> s2) & 1)) { clSK[s2] = suitKey(s2); skOk |= 1 << s2; } return clSK[s2]; };
+  // A suit's key with the cards of rank mask D taken out (M: the suit's cards left before, D included): each card's
+  // 2 bits go, the bits of the cards below it stay and the rest moves down 2 (speed: suitKey from the key before)
+  function keyDel(v, D, M) {
+    for (let m = D; m;) { const r = 31 - Math.clz32(m); m ^= 1 << r; const i2 = 2 * clPC[M & ((1 << r) - 1)]; v = ((v >>> (i2 + 2)) << i2) | (v & ((1 << i2) - 1)); }
+    return v;
+  }
+  // At the 4th card of a trick each candidate card changes only its own suit's key: the suits' keys after the first
+  // three cards (sk0-sk3) are worked out once per trick() call, at its first look in the table, from the keys at the
+  // start of the trick (speed). (su, x: the 4th card's suit and bit; it is out of its hand meanwhile)
+  let sk0 = 0, sk1 = 0, sk2 = 0, sk3 = 0;
+  const skOne = (s2, b, M) => { const D = tM[b + s2]; return D ? keyDel(tK[b + s2], D, M | D) : tK[b + s2]; };
+  function skAll(b, su, x) {
+    sk0 = skOne(0, b, h[0] | h[4] | h[8] | h[12] | (su === 0 ? x : 0)); sk1 = skOne(1, b, h[1] | h[5] | h[9] | h[13] | (su === 1 ? x : 0));
+    sk2 = skOne(2, b, h[2] | h[6] | h[10] | h[14] | (su === 2 ? x : 0)); sk3 = skOne(3, b, h[3] | h[7] | h[11] | h[15] | (su === 3 ? x : 0));
+  }
 
-  function slot() { // where the current key lives (or would): >= 0 if found, ~slot if not
+  function keyHash() { // the current key's table index
     let x = Math.imul(key0 ^ Math.imul(key1, 0x9E3779B1) ^ Math.imul(key2, 0x85EBCA77) ^ Math.imul(key3, 0xC2B2AE3D), 0x27D4EB2F);
     x ^= x >>> 15;
-    const i = x & tmask, j = i * 4;
-    return GS[i] === gen && KS[j] === key0 && KS[j + 1] === key1 && KS[j + 2] === key2 && KS[j + 3] === key3 ? i : ~i;
+    return x & tmask;
   }
-  function put(i, lo, hi, best) { const j = i * 4; GS[i] = gen; KS[j] = key0; KS[j + 1] = key1; KS[j + 2] = key2; KS[j + 3] = key3; VS[i * 3] = lo; VS[i * 3 + 1] = hi; VS[i * 3 + 2] = best; }
+  function slot(i) { // where the current key (of index i) lives (or would): >= 0 if found, ~slot if not
+    const j = i << 3;
+    return ES[j + 4] === gen && ES[j] === key0 && ES[j + 1] === key1 && ES[j + 2] === key2 && ES[j + 3] === key3 ? i : ~i;
+  }
+  function put(i, lo, hi, best) { const j = i << 3; ES[j] = key0; ES[j + 1] = key1; ES[j + 2] = key2; ES[j + 3] = key3; ES[j + 4] = gen; ES[j + 5] = lo; ES[j + 6] = hi; ES[j + 7] = best; }
   let lastBest = -1; // the lead that settled the last trick searched from its start
   // The cards worth trying at place i of the search path (one of each run of equals), likeliest best first, into
-  // mvBuf[i * 14 ...]; returns how many.
+  // mvBuf[i * 14 ...] (the move in the low 8 bits); returns how many.
   function moves(seat, k, b, best) {
     const o0 = (b + k) * 14;
     let n = 0;
     const led = k ? tSuit[b] : -1;
-    let w = b; for (let j = b + 1; j < b + k; j++) if (tSuit[j] === tSuit[w] ? tRank[j] > tRank[w] : tSuit[j] === trump) w = j;
+    const w = k ? tWin[b + k - 1] : b;
     const partnerWins = k > 0 && (tSeat[w] & 1) === (seat & 1);
     const follow = k > 0 && h[seat * 4 + led] !== 0;
+    // The scores of one suit's cards all differ (on lead my cards above all the others' are one run, so one card),
+    // so the cards are made from the lowest up, for fewer moves in the sort (the order is the same: equal scores only
+    // come from different suits, made in suit order) (speed)
+    if (!k) {
+      for (let su = 0; su < 4; su++) {
+        const m = h[seat * 4 + su]; if (!m) continue;
+        const others = h[((seat + 1) & 3) * 4 + su] | h[((seat + 2) & 3) * 4 + su] | h[((seat + 3) & 3) * 4 + su];
+        const all = others | m, top = clTop(others), pTop = clTop(h[(seat ^ 2) * 4 + su]);
+        for (let x = m; x;) {
+          const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
+          if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue; // equal to my next card up, which stands for both
+          const s = best >= 0 && best >> 4 === su && clPC[all >>> (r + 1)] === (best & 15) ? 1000 : r > top ? 100 + clPC[m] : (pTop === top && top >= 0 ? 50 : 0) - r;
+          // (one word per move: score, then 15 - its place in the generation order, so equal scores keep that order, then the move)
+          const pk = ((s + 128) << 12) | ((15 - n) << 8) | (su << 4) | r;
+          let i = n++;
+          while (i > 0 && mvBuf[o0 + i - 1] < pk) { mvBuf[o0 + i] = mvBuf[o0 + i - 1]; i--; }
+          mvBuf[o0 + i] = pk;
+        }
+      }
+      return n;
+    }
     for (let su = follow ? led : 0; su < (follow ? led + 1 : 4); su++) {
       const m = h[seat * 4 + su]; if (!m) continue;
-      let others = h[((seat + 1) & 3) * 4 + su] | h[((seat + 2) & 3) * 4 + su] | h[((seat + 3) & 3) * 4 + su];
-      for (let j = b; j < b + k; j++) if (tSuit[j] === su) others |= 1 << tRank[j];
-      const all = others | m, top = clTop(others), pTop = clTop(h[(seat ^ 2) * 4 + su]);
-      let prev = -1;
+      const others = h[((seat + 1) & 3) * 4 + su] | h[((seat + 2) & 3) * 4 + su] | h[((seat + 3) & 3) * 4 + su] | tM[b + su];
       for (let x = m; x;) {
-        const r = clTop(x); x ^= 1 << r;
-        if (prev >= 0 && (others & ((1 << prev) - (1 << (r + 1)))) === 0) { prev = r; continue; } // equal to the card above
-        prev = r;
-        const mv = (su << 4) | r;
+        const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
+        if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue; // equal to my next card up, which stands for both
         let s;
-        if (best >= 0 && best >> 4 === su && clBits(all >>> (r + 1)) === (best & 15)) s = 1000;
-        else if (!k) s = r > top ? 100 + clBits(m) : (pTop === top && top >= 0 ? 50 : 0) - r;
-        else if (partnerWins) s = -r - (su === trump && su !== led ? 30 : 0) + (su !== led ? 3 * clBits(m) : 0);
+        if (partnerWins) s = -r - (su === trump && su !== led ? 30 : 0) + (su !== led ? 3 * clPC[m] : 0);
         else if (su === tSuit[w] ? r > tRank[w] : su === trump) s = 60 - r;
-        else s = -r - (su === trump ? 30 : 0) + (su !== led ? 3 * clBits(m) : 0);
+        else s = -r - (su === trump ? 30 : 0) + (su !== led ? 3 * clPC[m] : 0);
+        const pk = ((s + 128) << 12) | ((15 - n) << 8) | (su << 4) | r;
         let i = n++;
-        while (i > 0 && scBuf[i - 1] < s) { mvBuf[o0 + i] = mvBuf[o0 + i - 1]; scBuf[i] = scBuf[i - 1]; i--; }
-        mvBuf[o0 + i] = mv; scBuf[i] = s;
+        while (i > 0 && mvBuf[o0 + i - 1] < pk) { mvBuf[o0 + i] = mvBuf[o0 + i - 1]; i--; }
+        mvBuf[o0 + i] = pk;
       }
     }
     return n;
@@ -1208,21 +1256,26 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     const b = (L0 - left) * 4, seat = (leader + k) & 3, isMax = (seat & 1) === side, o0 = (b + k) * 14;
     const n = moves(seat, k, b, k ? -1 : best);
     if (k === 3) { // a card that ends the trick in a position whose bounds settle it
-      skOk = 0;
+      let skOk = false;
       for (let i = 0; i < n; i++) {
-        const mv = mvBuf[o0 + i], su = mv >> 4, bit = 1 << (mv & 15);
-        h[seat * 4 + su] ^= bit; tSeat[b + 3] = seat; tSuit[b + 3] = su; tRank[b + 3] = mv & 15;
-        const w = winnerAt(b), old = leader, nd = need - ((w & 1) === side ? 1 : 0);
+        const mv = mvBuf[o0 + i] & 255, su = mv >> 4, bit = 1 << (mv & 15);
+        h[seat * 4 + su] ^= bit;
+        const w2 = tWin[b + 2], w = (su === tSuit[w2] ? (mv & 15) > tRank[w2] : su === trump) ? seat : tSeat[w2], old = leader, nd = need - ((w & 1) === side ? 1 : 0);
         kW[o0 + i] = w; // (kept for the search below)
         leader = w; left--;
         let res = -1;
         kOk[o0 + i] = 0;
         if (nd <= 0) res = 1; else if (nd > left) res = 0;
         else if (left > 1) {
-          const own = suitKey(su);
-          key0 = (su === 0 ? own : skBase(0)) | (leader << 28); key1 = su === 1 ? own : skBase(1); key2 = su === 2 ? own : skBase(2); key3 = su === 3 ? own : skBase(3);
-          const q = (o0 + i) * 4; kBuf[q] = key0; kBuf[q + 1] = key1; kBuf[q + 2] = key2; kBuf[q + 3] = key3; kOk[o0 + i] = 1;
-          const j = slot(); if (j >= 0) res = VS[j * 3] >= nd ? 1 : VS[j * 3 + 1] < nd ? 0 : -1;
+          if (!skOk) { skAll(b, su, bit); skOk = true; }
+          const M = h[su] | h[4 + su] | h[8 + su] | h[12 + su];
+          if (su === 0) { key0 = keyDel(sk0, bit, M); key1 = sk1; key2 = sk2; key3 = sk3; }
+          else if (su === 1) { key0 = sk0; key1 = keyDel(sk1, bit, M); key2 = sk2; key3 = sk3; }
+          else if (su === 2) { key0 = sk0; key1 = sk1; key2 = keyDel(sk2, bit, M); key3 = sk3; }
+          else { key0 = sk0; key1 = sk1; key2 = sk2; key3 = keyDel(sk3, bit, M); }
+          key0 |= leader << 28;
+          const q = (o0 + i) * 4, hx = keyHash(); kBuf[q] = key0; kBuf[q + 1] = key1; kBuf[q + 2] = key2; kBuf[q + 3] = key3; kOk[o0 + i] = 1; kH[o0 + i] = hx;
+          const j = slot(hx); if (j >= 0) res = ES[(j << 3) + 5] >= nd ? 1 : ES[(j << 3) + 6] < nd ? 0 : -1;
         }
         leader = old; left++;
         h[seat * 4 + su] ^= bit;
@@ -1230,18 +1283,20 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       }
     }
     for (let i = 0; i < n; i++) {
-      const mv = mvBuf[o0 + i], su = mv >> 4, r = mv & 15, bit = 1 << r;
+      const mv = mvBuf[o0 + i] & 255, su = mv >> 4, r = mv & 15, bit = 1 << r;
       h[seat * 4 + su] ^= bit; tSeat[b + k] = seat; tSuit[b + k] = su; tRank[b + k] = r;
       let res;
+      if (k) { const w = tWin[b + k - 1]; tWin[b + k] = (su === tSuit[w] ? r > tRank[w] : su === trump) ? b + k : w; } else tWin[b] = b;
+      tM[b + su] ^= bit;
       if (k === 3) {
         const w = kW[o0 + i], old = leader;
         leader = w; left--;
         res = search(need - ((w & 1) === side ? 1 : 0), kOk[o0 + i] ? (o0 + i) * 4 : -1);
         leader = old; left++;
       } else res = trick(k + 1, need);
-      h[seat * 4 + su] ^= bit;
+      h[seat * 4 + su] ^= bit; tM[b + su] ^= bit;
       if (res === isMax) {
-        if (!k) lastBest = (su << 4) | clBits((h[su] | h[4 + su] | h[8 + su] | h[12 + su]) >>> (r + 1));
+        if (!k) lastBest = (su << 4) | clPC[(h[su] | h[4 + su] | h[8 + su] | h[12 + su]) >>> (r + 1)];
         return res;
       }
     }
@@ -1260,9 +1315,10 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       }
       return (w & 1) === side;
     }
-    if (kq >= 0) { key0 = kBuf[kq]; key1 = kBuf[kq + 1]; key2 = kBuf[kq + 2]; key3 = kBuf[kq + 3]; } else keyOf();
-    let i = slot(), lo, hi, best = -1;
-    if (i >= 0) { lo = VS[i * 3]; hi = VS[i * 3 + 1]; best = VS[i * 3 + 2]; }
+    let hx;
+    if (kq >= 0) { key0 = kBuf[kq]; key1 = kBuf[kq + 1]; key2 = kBuf[kq + 2]; key3 = kBuf[kq + 3]; hx = kH[kq >> 2]; } else { keyOf(); hx = keyHash(); }
+    let i = slot(hx), lo, hi, best = -1;
+    if (i >= 0) { lo = ES[(i << 3) + 5]; hi = ES[(i << 3) + 6]; best = ES[(i << 3) + 7]; }
     else {
       const q = quick(leader), mine = (leader & 1) === side;
       lo = Math.max(mine ? q : 0, topTrumps(side), left - most(side ^ 1));
@@ -1271,19 +1327,25 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     }
     if (lo >= need) return true;
     if (hi < need) return false;
-    const k0_ = key0, k1 = key1, k2 = key2, k3 = key3;
+    const k0_ = key0, k1 = key1, k2 = key2, k3 = key3, b = (L0 - left) * 4;
+    tK[b] = key0 & 0x0FFFFFFF; tK[b + 1] = key1; tK[b + 2] = key2; tK[b + 3] = key3;
     lastBest = -1;
     const res = trick(0, need, best);
     if (res) lo = need; else hi = need - 1;
     if (lastBest >= 0) best = lastBest;
     key0 = k0_; key1 = k1; key2 = k2; key3 = k3;
-    i = slot();
-    if (i >= 0) { lo = Math.max(lo, VS[i * 3]); hi = Math.min(hi, VS[i * 3 + 1]); } else i = ~i; // (another position may have taken the slot meanwhile)
+    i = slot(hx);
+    if (i >= 0) { lo = Math.max(lo, ES[(i << 3) + 5]); hi = Math.min(hi, ES[(i << 3) + 6]); } else i = ~i; // (another position may have taken the slot meanwhile)
     put(i, lo, hi, best);
     return res;
   }
   function win(n) {
     setCur();
+    if (k0) { // the keys at the start of the trick in progress: its cards back in their hands meanwhile
+      for (let k = 0; k < k0; k++) h[tSeat[k] * 4 + tSuit[k]] ^= 1 << tRank[k];
+      for (let su = 0; su < 4; su++) tK[su] = suitKey(su);
+      for (let k = 0; k < k0; k++) h[tSeat[k] * 4 + tSuit[k]] ^= 1 << tRank[k];
+    }
     try { return n <= 0 ? true : n > L0 ? false : k0 ? trick(k0, n) : search(n); } catch (e) { if (e === CL_BUDGET) return null; throw e; }
   }
   return {
