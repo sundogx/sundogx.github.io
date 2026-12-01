@@ -178,7 +178,8 @@
     ['js/min/flashcards.js', '#flashBtn, [data-flashcards]', 'startFlashcards'], ['js/min/counting.js', '[data-counting]', 'startCounting'], ['js/min/scoring.js', '[data-scoring]', 'startScoring'],
     ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer']];
   const ready = {}; let want = null;
-  document.addEventListener('click', e => { if (e.target.closest) for (const [src, sel, fn] of L) if (!ready[src] && e.target.closest(sel)) want = [src, fn]; }, true);
+  // a tap on another button meanwhile (a table, another screen) cancels the wait, so a late file doesn't open over it
+  document.addEventListener('click', e => { if (!e.target.closest) return; let hit = null; for (const [src, sel, fn] of L) if (!ready[src] && e.target.closest(sel)) hit = [src, fn]; if (hit) want = hit; else if (e.target.closest('button, a, [role="button"]')) want = null; }, true);
   for (const [src] of L) {
     const s = document.createElement('script'); s.src = src; s.async = false;
     s.onload = () => { ready[src] = 1; if (want && want[0] === src) { const fn = want[1]; want = null; if (typeof window[fn] === 'function') window[fn](); } };
