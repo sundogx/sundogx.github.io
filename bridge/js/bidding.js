@@ -898,6 +898,13 @@ function resp2C(ctx) {
   return T;
 }
 function reb2C(ctx) {
+  // round 19 (p2c): after a positive response, notrump at the cheapest level shows a balanced 22+ (it read as a natural
+  // 19+, so responder with a positive passed 3NT with slam values: 2C 3D 3N P with 23 + 9). Double dummy
+  // (tests/bidslam19.js): r19a +249 ± 91 / 200,000 deals, r19b +251 ± 110 / 300,000 (167 + 245 auctions changed)
+  if (ctx.seq[1] !== '2D' && !BID_OFF('p2c') && ctx.pLast.m && ctx.pLast.m.f === 2 && /^(2[HS]|3[CD])$/.test(ctx.seq[1])) {
+    const s = ctx.seq[1][1], n = ctx.cheap('N') + 'N';
+    return [T_(n, h => h.bal && !(MAJ(s) && h.L[s] >= 3), MM(22, 27, { bal: true, nt: true, a: 'Balanced, 22-27 points' }))];
+  }
   if (ctx.seq[1] !== '2D') return null;
   const T = [];
   T.push(T_('2N', h => h.bal && h.H <= 24, MM(22, 24, { bal: true, nt: true, a: '22-24 points, balanced' })));
@@ -1081,7 +1088,7 @@ function advanceOvc(ctx) { // partner overcalled (or made a two-suited bid); my 
   if (cueS && cueS !== 'N' && !wjo && ctx.ok(ctx.cheap(cueS) + cueS) && ctx.cheap(cueS) <= 3 && bidValue(ctx.cheap(cueS) + cueS) < bidValue('3' + s))
     // round 18 (crl8): a cue-bid raise reads 8+ HCP, not 10+ (the rule is 10+ support points; a third held under 10 HCP),
     // so partner no longer bids on to game over it (1C 1H P 2C 3C 4H). Card play (tests/bidsim18.js) r18r +581 ± 160, r18u +445 ± 149.
-    T.push(T_(ctx.cheap(cueS) + cueS, h => h.L[s] >= 3 && supPts(h, s) >= (ctx.cheap(cueS) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [s]: 3 }, agree: s, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[s]}, limit raise or better`, t: 'cueraise' })));
+    T.push(T_(ctx.cheap(cueS) + cueS, h => h.L[s] >= 3 && supPts(h, s) >= (ctx.cheap(cueS) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [s]: 3 }, agree: s, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[s]}, limit raise or better (${ctx.cheap(cueS) >= 3 ? 13 : 10}+ points counting shortness)`, t: 'cueraise' })));
   if (ctx.cheap(s) <= 3) {
     const jl = ctx.cheap(s) + 1;
     if (jl <= 3 && !rhoBid) T.push(T_(jl + s, h => h.L[s] >= 4 && h.H <= 9, MM(0, 9, { mn: { [s]: 4 }, agree: s, a: 'Preemptive raise' })));
@@ -1131,7 +1138,7 @@ function respComp(ctx) { // partner opened one of a suit, RHO came in; my first 
     T.push(T_('4' + t, h => h.L[t] >= 4 && (supPts(h, t) >= 13 || h.H <= 9 && h.L[t] >= 5), MM(0, 37, { mn: { [t]: 4 }, agree: t })));
     // their overcall at the three level or higher (a jump, or any four-level call) left no cue bid below four of our major: game with three trumps and game values
     if (ctx.cheap(os) > 3 && !BID_OFF('r3g')) T.push(T_('4' + t, h => h.L[t] === 3 && supPts(h, t) >= 13, MM(13, 37, { mn: { [t]: 3 }, agree: t })));
-    if (ctx.cheap(os) <= 3) T.push(T_(ctx.cheap(os) + os, h => h.L[t] >= 3 && supPts(h, t) >= (ctx.cheap(os) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [t]: 3 }, agree: t, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[t]}, limit raise or better`, t: 'cueraise' })));
+    if (ctx.cheap(os) <= 3) T.push(T_(ctx.cheap(os) + os, h => h.L[t] >= 3 && supPts(h, t) >= (ctx.cheap(os) >= 3 ? 13 : 10), MM(BID_K('crl') ?? (BID_OFF('crl8') ? 10 : 8), 37, { mn: { [t]: 3 }, agree: t, art: true, f: 1, a: `Cue bid: 3+ ${SNAME[t]}, limit raise or better (${ctx.cheap(os) >= 3 ? 13 : 10}+ points counting shortness)`, t: 'cueraise' })));
     if (ctx.cheap(t) <= 2 && ctx.ok('3' + t)) T.push(T_('3' + t, h => h.L[t] >= 4 && h.H <= 9, MM(0, 9, { mn: { [t]: 4 }, agree: t, a: 'Preemptive raise' })));
     if (ctx.cheap(t) <= 3) T.push(T_(ctx.cheap(t) + t, h => h.L[t] >= 3 && supPts(h, t) >= 6, MM(6, 10, { mn: { [t]: 3 }, agree: t })));
   }
@@ -1250,7 +1257,7 @@ function rkcbTable(ctx) {
   if (ml && ml.m && ml.m.tag === 'lrask' && pl.m.tag === 'lrmax') { const M = ml.m.trump; return [T_('4N', () => true, MM(15, 21, { t: 'rkcb', trump: M, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[M]}: asks for key cards (4 aces and the trump king)` }))]; }
   if (pl.m.tag === 'quant') {
     const mid = ctx.Me.lo + Math.min(2, (Math.min(ctx.Me.hi, ctx.Me.lo + 4) - ctx.Me.lo) / 2);
-    return [T_('6N', h => h.H + (BID_K('qa') ? qBonus(h, BID_K('qa')) : 0) >= mid || (h.H >= ctx.Me.lo && h.sh[0] >= 5), ANY()), T_('P', () => true, ANY())];
+    return [T_('6N', h => h.H + (BID_K('qa') ? qBonus(h, BID_K('qa')) : 0) >= mid + (BID_K('qm') ?? 0) || (h.H >= ctx.Me.lo && h.sh[0] >= 5), ANY()), T_('P', () => true, ANY())];
   }
   if (pl.m.tag === 'qask') {
     const t2 = pl.m.trump;
@@ -1288,8 +1295,8 @@ function rkcbPlace(ctx, pl, tr) {
       if (ask) return ask;
       return '6' + tr;
     }
-    if (qKnown && tot >= (BID_K('g7') ?? 36)) return '7' + tr;
-    if (qKnown && tot >= (BID_K('g5') ?? 32) && ctx.ok('5N') && !BID_OFF('kask')) return '5N';
+    if (qKnown && tot >= (BID_K('g7') ?? (BID_OFF('sl19') ? 36 : 35))) return '7' + tr;
+    if (qKnown && tot >= (BID_K('g5') ?? (BID_OFF('sl19') ? 32 : 31)) && ctx.ok('5N') && !BID_OFF('kask')) return '5N';
     return '6' + tr;
   };
   const T = [];
@@ -1629,10 +1636,10 @@ function ctlTable(ctx) {
   const ctl = (h, s) => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
   const side = SUITS.filter(s => s !== tr);
   const pCued = pCtl.size > 0;
-  const interest = h => { const v = slamVal(ctx, h, tr); if (h.L[tr] + ctx.P.mn[tr] < 8) return false; return v.pts >= SLAM_PTS - (pCued ? 2 : 1) || (v.pts >= SLAM_PTS - (pCued ? 3 : 2) && v.tricks >= SLAM_TR); };
+  const interest = h => { const v = slamVal(ctx, h, tr); if (h.L[tr] + ctx.P.mn[tr] < 8) return false; return v.pts >= SP_() - (pCued ? 2 : 1) || (v.pts >= SP_() - (pCued ? 3 : 2) && v.tricks >= ST_()); };
   const allCovered = h => side.every(s => ctl(h, s) || pCtl.has(s));
   const T = [];
-  T.push(T_('4N', h => interest(h) && allCovered(h) && slamVal(ctx, h, tr).pts >= SLAM_PTS - (pCued ? 1 : 0), MM(ctx.Me.lo, 37, { t: 'rkcb', trump: tr, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king)` })));
+  T.push(T_('4N', h => interest(h) && allCovered(h) && slamVal(ctx, h, tr).pts >= SP_() - (pCued ? 1 : 0), MM(ctx.Me.lo, 37, { t: 'rkcb', trump: tr, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king)` })));
   const cues = side.map(s => ctx.cheap(s) + s).filter(c => bidValue(c) < bidValue('4' + tr) && ctx.ok(c)).sort((a, b) => bidValue(a) - bidValue(b));
   for (const c of cues) {
     const s = c[1];
@@ -1664,16 +1671,21 @@ function natRescue(ctx, h, T, call) { // a table with no fitting call fell back 
   if (ds.some(d => d.m.art || d.m.tag === 'signoff')) return null;
   return c;
 }
-let SLAM_PTS = 30, SLAM_TR = 11;
-if (BID_K('sp') !== undefined) SLAM_PTS = BID_K('sp');
-if (BID_K('st') !== undefined) SLAM_TR = BID_K('st');
+// round 19 (sl19): suit slams one point lighter, judged double dummy (tests/bidslam19.js; first seed r19a 100,000 deals,
+// confirmation r19b 300,000): slam values with 10 tricks, not 11 (st: +632 ± 174, +971 ± 308); natural slam target 30,
+// not 31 (n6: +613 ± 201, +1592 ± 336); slam zone with an open side suit 32, not 34 (szo=33: +200 ± 94, +420 ± 158; 32 on top of 33: r19j +407 ± 172, r19k +347 ± 233); grand
+// slam 35 and the 5NT grand try 31 after all key cards and the queen, not 36/32 (g7+g5: r19b +653 ± 145). Lighter grands
+// gained more double dummy among robots (33/29 on top of 35/31: r19f +1093 ± 234) but lost with humans, whose calls
+// overstate (tests/bidhuman.js, 6 DD sets of 4000: 33/29 -160 IMPs, 35/31 -36): knobs g7/g5 only. Notrump slam thresholds are
+// not lighter (nts=30 -408 ± 155, ntq=30 card play -1541). BID_OFF 'sl19' restores the old values.
+const SP_ = () => BID_K('sp') ?? 30, ST_ = () => BID_K('st') ?? (BID_OFF('sl19') ? 11 : 10); // slam values: points, or points less 2 with tricks (test knobs sp, st)
 function slamZone(ctx, h, tr) { // worth a slam try: values, and no side suit where we may have two fast losers
   if (BID_OFF('slamzone')) return false;
   const v = slamVal(ctx, h, tr);
   if (tr === 'N') return v.pts >= (BID_K('nts') ?? 31);
-  return slamValues(ctx, h, tr) && (openSuits(ctx, h, tr) === 0 || (!BID_OFF('szo') && v.pts >= (BID_K('szo') ?? 34)));
+  return slamValues(ctx, h, tr) && (openSuits(ctx, h, tr) === 0 || (!BID_OFF('szo') && v.pts >= (BID_K('szo') ?? (BID_OFF('sl19') ? 34 : 32))));
 }
-function slamValues(ctx, h, tr) { const v = slamVal(ctx, h, tr); return v.pts >= SLAM_PTS + 2 || (v.pts >= SLAM_PTS && v.tricks >= SLAM_TR); }
+function slamValues(ctx, h, tr) { const v = slamVal(ctx, h, tr); return v.pts >= SP_() + 2 || (v.pts >= SP_() && v.tricks >= ST_()); }
 
 // ---- Which table applies ----
 function tablesFor(ctx) {
@@ -1796,8 +1808,8 @@ function natural(ctx, h, reserved) {
     if (h.L[myLong] >= 6 || !pS || h.L[pS] < 2) strain = myLong; else strain = pS;
   }
   const gl = gameLevel(strain);
-  const lvlFor = t => t >= 37 ? 7 : t >= (BID_K('n6') ?? 31) ? 6 : t >= (strain === 'N' || MAJ(strain) ? ((ctx.quiet || !BID_OFF('game24c')) && !BID_OFF('game24') ? (BID_K('g4') ?? 24) : 25) : (BID_K('g5m') ?? 27)) ? gl : t >= 23 ? Math.min(gl - 1, 3) : t >= 20 ? (strain === 'N' && !BID_OFF('nt2') ? 1 : 2) : t >= 17 ? 1 : 0;
-  let target = lvlFor((total + totLo) / 2 >= (BID_K('n6') ?? 31) ? total : Math.min(total, (BID_K('n6') ?? 31) - 0.5));
+  const lvlFor = t => t >= 37 ? 7 : t >= (BID_K('n6') ?? (BID_OFF('sl19') ? 31 : 30)) ? 6 : t >= (strain === 'N' || MAJ(strain) ? ((ctx.quiet || !BID_OFF('game24c')) && !BID_OFF('game24') ? (BID_K('g4') ?? 24) : 25) : (BID_K('g5m') ?? 27)) ? gl : t >= 23 ? Math.min(gl - 1, 3) : t >= 20 ? (strain === 'N' && !BID_OFF('nt2') ? 1 : 2) : t >= 17 ? 1 : 0;
+  let target = lvlFor((total + totLo) / 2 >= (BID_K('n6') ?? (BID_OFF('sl19') ? 31 : 30)) ? total : Math.min(total, (BID_K('n6') ?? (BID_OFF('sl19') ? 31 : 30)) - 0.5));
   if (!pBid && !fit && !(h.L[strain] >= 6 && myV >= 12)) target = Math.min(target, 0);
   const oppNT = ctx.theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === 'N' && x.m && x.m.nt);
   if (lb && !sameSide(lb.by, ctx.seat) && !fit && !ctx.forced && !(ctx.gf && !ourGame(ctx))) { // no fit and they hold the contract: bid on only with real values
@@ -2030,6 +2042,7 @@ function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty 
   if (dblMeaning(ctx).tag !== 'xpen') return false;
   const lv = +lb.call[0], st = lb.call[1];
   if (lv < (BID_K('pxl') ?? 2)) return false;
+  if (BID_K('nfx') && lv <= BID_K('nfx') && st !== 'N' && SUITS.some(s => ctx.Me.mn[s] + ctx.P.mn[s] >= 8 && ctx.ours.some(x => x.by === ctx.seat && x.call[1] === s && bidValue(x.call) >= 0) && ctx.ours.some(x => x.by === ctx.p && x.call[1] === s && bidValue(x.call) >= 0))) return false; // round 19 test: no judgement double once we have bid and raised a suit
   if (!BID_OFF('xfln') && st === 'N' && h.H < (BID_K('xfln') ?? 6)) return false; // round 17: no penalty double of notrump with 0-5 HCP (card play +0.0011 ± 0.0004 a board over 1.1M trials; double dummy -0.002: perfect defence rewards these doubles)
   const [pPts] = pointShares(ctx, h);
   let D = defTricks(ctx, h, pPts);

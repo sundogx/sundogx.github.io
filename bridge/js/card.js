@@ -17,7 +17,7 @@ const SYSCARD = [
     ['1{C}: 3+', '', '1C'],
     ['1NT: 15-17 balanced, may hold a five-card major', 'n', '1N'],
     ['2NT: 20-21 balanced', '', '2N'],
-    ['2{C}: strong, artificial, 22+ or 9+ tricks. 2{D} waiting; 2NT rebid 22-24; 3{C} second negative over a major rebid', '', '2C'],
+    ['2{C}: strong, artificial, 22+ or 9+ tricks. 2{D} waiting; 2NT rebid 22-24 (after a positive response, the cheapest NT: balanced 22-27); 3{C} second negative over a major rebid', '', '2C'],
     ['2{D} / 2{H} / 2{S}: weak, 6 cards, 5-10 (7 when too weak for the three level). 2NT asks for a feature', '', '2H'],
     ['3-level: 7 cards (3{C} also a good six, not vulnerable). 4{H} / 4{S}: 8 cards', '', '3D'],
   ]],
