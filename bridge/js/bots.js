@@ -1316,10 +1316,6 @@ function robotClaimCount(t, seat, maxNodes = CLAIM_NODES, maxLayouts = 120, know
   const left = 13 - completedTricks(play).length;
   if (left < 2) return null;
   const side = SEATS.indexOf(seat) & 1;
-  const S = claimSolver(claimPos(t), side, left > 8 ? Math.min(500, maxNodes) : maxNodes); // early in the play only the plainest claims
-  const v = S.value();
-  if (v === null) return null;
-  let budget = maxNodes - S.nodes();
   const dummy = partnerOf(c.declarer);
   const hidden = SEATS.filter(s => s !== seat && s !== dummy);
   const rem = {}; for (const s of SEATS) rem[s] = remainingHand(t.hands, play, s);
@@ -1349,6 +1345,11 @@ function robotClaimCount(t, seat, maxNodes = CLAIM_NODES, maxLayouts = 120, know
   };
   pick(0, [], 0);
   if (layouts.length > maxLayouts) return null;
+  // the exact solve after counting the layouts: a position with too many layouts returns null without it (round 19 audit, -22% solver nodes)
+  const S = claimSolver(claimPos(t), side, left > 8 ? Math.min(500, maxNodes) : maxNodes); // early in the play only the plainest claims
+  const v = S.value();
+  if (v === null) return null;
+  let budget = maxNodes - S.nodes();
   for (const a of layouts) {
     const hands = { ...rem, [hidden[0]]: [], [hidden[1]]: [] };
     groups.forEach((g, i) => g.forEach((x, j) => hands[j < a[i] ? hidden[0] : hidden[1]].push(x)));
