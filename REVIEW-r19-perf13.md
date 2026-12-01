@@ -1,0 +1,3 @@
+# Review r19-perf13 — MERGE
+warm.js: END_NODES restored in finally; ROLL_WARM untouched; caches pure/keyed; TT generation-scoped. Worker-only bundle. Cloudflare startup limit 1 s (developers.cloudflare.com/workers/platform/limits); whether global-scope CPU counts toward first request's 10 ms is undocumented — check startup_time_ms after deploy. Scratch arrays: no reentrancy. Decision diff seed rev7 100 boards identical (hash ec10e4740b95); alloc/step 307.5->263.4 KB. build --check clean, npm test ok.
+Follow-ups: bridge/.gitignore `node_modules/` doesn't ignore a symlink (use `node_modules`); newTable uses Math.random rid at global scope (harmless).
