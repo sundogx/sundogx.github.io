@@ -73,7 +73,13 @@ if (isMainThread) {
   const newPlay = (t, s) => { globalThis.BOT_OFF = NEWOFF; globalThis.BOT_EXP = NEWEXP; const t0 = process.hrtime.bigint(); const c = NEWB.botPlay(t, s); const dt = Number(process.hrtime.bigint() - t0) / 1e6; newMs += dt; newN++; if (dt > newMax) newMax = dt; globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = undefined; return c; };
   const OLDEXP = (process.env.OLDEXP || '').split(',').filter(Boolean); // experiments for the old heuristic (with BASE=js/bots.js)
   const OLDOFF = process.env.OLDOFF != null ? process.env.OLDOFF.split(',').filter(Boolean) : undefined; // BOT_OFF for the old heuristic
-  const oldPlay = (t, s) => { globalThis.BOT_OFF = OLDOFF; globalThis.BOT_EXP = OLDEXP; const c = OLDB.botPlay(t, s); globalThis.BOT_EXP = undefined; return c; };
+  // (round 22) OLDROLL_X=v: the old side's rollout knob ROLL_X (e.g. OLDROLL_CARDS=150 against ROLL_CARDS=200 for the new side)
+  const OLDROLL = Object.keys(process.env).filter(k => /^OLDROLL_/.test(k)).map(k => [k.slice(3), process.env[k]]);
+  const oldPlay = (t, s) => {
+    globalThis.BOT_OFF = OLDOFF; globalThis.BOT_EXP = OLDEXP;
+    const sv = OLDROLL.map(([k, v]) => { const o = [k, k in globalThis, globalThis[k]]; globalThis[k] = v; return o; });
+    try { return OLDB.botPlay(t, s); } finally { for (const [k, had, o] of sv) { if (had) globalThis[k] = o; else delete globalThis[k]; } globalThis.BOT_EXP = undefined; }
+  };
   const wasmDir = path.join(__dirname, '..', 'js', 'wasm');
   const create = require(path.join(wasmDir, 'compiled.js'));
   const { mode, seed } = workerData;

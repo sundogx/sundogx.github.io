@@ -13,7 +13,7 @@ const os = require('os');
 Object.assign(globalThis, require('../js/engine.js'));const B=require('../js/bots.js');
 const N=+process.argv[2]||600, feat=process.argv[3].split(','), OLD=!!process.env.OLD, SEED=process.argv[5]||'defsim';
 const W=Math.max(1,Math.min(N,+process.argv[4]||Math.max(1,os.cpus().length-2)));
-const DEF_OFF=['trlead','holdup','rolldef']; // js/bots.js BOT_DEFAULT_OFF (keep in step)
+const DEF_OFF=['trlead','holdup']; // js/bots.js BOT_DEFAULT_OFF (keep in step)
 const oldBase=['fin','hold','second'], oldF=['setcash','sluff','trlead'];
 const offOn=OLD?oldBase.concat(oldF.filter(x=>!feat.includes(x))):DEF_OFF.filter(x=>!feat.includes(x));
 const offOff=OLD?oldBase.concat(oldF):[...new Set(DEF_OFF.concat(feat))];

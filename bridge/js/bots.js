@@ -100,9 +100,10 @@ function botPlayOld(t, seat) {
 
 
 const FIN_SHARE = 0.45; // declarer's third hand finesses only if the second hand has at least this share of the opponents' high cards
-// measured as neutral or harmful against the previous heuristic (tests/heurstim.js); rolldef (round 19): within the
-// server's CPU budget (ROLL_CARDS 150) the defenders' rollouts measured flat (+0.017 +- 0.016 IMPs a board)
-const BOT_DEFAULT_OFF = ['trlead', 'holdup', 'rolldef'];
+// measured as neutral or harmful against the previous heuristic (tests/heurstim.js). (rolldef, the defenders' rollouts,
+// was off in round 19: flat at ROLL_CARDS 150, +0.017 +- 0.016 IMPs a board; round 22, at 200: +0.062 +- 0.013 (20,000
+// boards) and +0.044 +- 0.019 (10,000), and against a double-dummy declarer (tests/r19-vsdd.js) -0.019 +- 0.027: on.)
+const BOT_DEFAULT_OFF = ['trlead', 'holdup'];
 const OFF = k => ((typeof globalThis !== 'undefined' && globalThis.BOT_OFF) || BOT_DEFAULT_OFF).includes(k);
 const EXP = k => typeof globalThis !== 'undefined' && !!globalThis.BOT_EXP && globalThis.BOT_EXP.includes(k); // experiments (tests/heurstim.js NEWEXP)
 // ---- Card play v2: finesses, hold-ups, covering honours, ruffing in the short hand, signals ----
@@ -180,13 +181,18 @@ function botPlay(t, seat, want) {
 // beats the heuristic's card by more than ROLL_M IMPs a layout on average (ROLL_MD for the defenders). Within ROLL_CARDS
 // heuristic cards (about 8 microseconds each in Node), fewer layouts with more cards left; under 2 layouts, none.
 // Measured with tests/r19-stim.js (server budget, endgame search on) and against double-dummy-sampling opponents
-// (tests/r19-vsdd.js). BOT_OFF roll: off; rolldecl / rolldef: one side (rolldef is off by default). The budget is set
+// (tests/r19-vsdd.js). BOT_OFF roll: off; rolldecl / rolldef: one side. The budget is set
 // for the free plan's ~10 ms of CPU a request: in a cold Node process, botPlay at these leads p95 ~4 ms. With 300
 // cards the gain was three times larger (declarer +0.24 IMPs a board, defenders +0.15) but p95 ~11 ms, max 25 ms.
 // ROLL_FIXED: the features and auction limits, ROLL_LAY: dealing and scoring one layout of the pool (in heuristic cards).
 // ROLL_WARM: tries in a new isolate that only warm the code.
-const ROLL_K = 3, ROLL_CARDS = 150, ROLL_POOL = 32, ROLL_NC = 2, ROLL_M = 0.5, ROLL_MD = 2;
-const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 6;
+// (round 22) ROLL_CARDS 150 -> 200 (2 layouts at every lead with 8-12 cards; 150: only at 8 cards): declarer +0.13 to +0.17 IMPs
+// a board against 150 (tests/r19-stim.js); 250 or 225 (any K) no better than 200, 300 +0.04 more but p95 over 5 ms.
+// Cold Node process, rollout leads (tests/r22-rollcpu.mjs): p95 ~3.7 ms (150: ~2.5). ROLL_RAMP: after the warm-up
+// tries, the budget rises from ROLL_COLD to ROLL_CARDS over this many tries (the first full-budget tries in an isolate
+// cost about twice the later ones).
+const ROLL_K = 3, ROLL_CARDS = 200, ROLL_POOL = 32, ROLL_NC = 2, ROLL_M = 0.5, ROLL_MD = 2;
+const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 6, ROLL_RAMP = 24, ROLL_COLD = 150;
 let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
 const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
 // A random layout of the two hidden hands (botRollout, botEndgame): cards of a suit one hand has shown out of go to
@@ -237,8 +243,9 @@ function botRollout(t, seat, rc) {
   // The budget, in heuristic cards, covers all the work: the auction limits and the pool of layouts as well as the
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
-  const warm = botRollStats.tries++ < (globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM);
-  const budget = (+globalThis.ROLL_CARDS || ROLL_CARDS) - ROLL_FIXED;
+  const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, tr = botRollStats.tries++, warm = tr < nw;
+  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = +globalThis.ROLL_CARDS || ROLL_CARDS;
+  const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
   const per = cands.length * (4 * left - 1), lay = ROLL_LAY;
   const K = warm ? 1 : Math.min(+globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (K < (warm ? 1 : 2)) return null;

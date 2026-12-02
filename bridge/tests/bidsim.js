@@ -26,7 +26,7 @@ const N=+process.argv[2]||2000, featAll=process.argv[3].split(','), feat=featAll
 for(const x of featAll.filter(x=>x.startsWith('k:'))){const[k,v]=x.slice(2).split('=');KN[k]=+v}const hasK=Object.keys(KN).length>0;
 // Card play: the shipped heuristic robot (BOT_OFF unset, js/bots.js BOT_DEFAULT_OFF). Before round 19 this harness set
 // BOT_OFF=fin,hold,second,trlead,balance,pendbl for every seat: 'fin' and 'second' off and 'holdup' on (the stale
-// name 'hold' replaced the defaults), i.e. not the shipped robot. BOTOFF=old restores that list; BOTOFF=a,b sets another. A BOTOFF list replaces bots.js's defaults, so add 'rolldef' to it when using END=1.
+// name 'hold' replaced the defaults), i.e. not the shipped robot. BOTOFF=old restores that list; BOTOFF=a,b sets another. A BOTOFF list replaces bots.js's defaults (since round 22 they leave the defenders' rollouts, rolldef, on: with END=1, BOTOFF=trlead,holdup,rolldef gives the round-19 robot).
 const BO=process.env.BOTOFF, offAll=BO==='old'?['fin','hold','second','trlead','balance','pendbl']:BO?BO.split(','):undefined, offVar=offAll;
 const SEED=process.argv[4]||'99', LCG=!!process.env.LCG, END=!!process.env.END;
 const W=Math.max(1,Math.min(N,+process.argv[5]||Math.max(1,os.cpus().length-2)));
