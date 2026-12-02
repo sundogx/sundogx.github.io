@@ -61,7 +61,9 @@ function leadLimits(auction, seat, vul, X) {
 
 // ---- The prior: features of leading each suit ----
 const LEAD_FEATURES = ['len4', 'len5', 'single', 'dbl', 'xxx', 'seq3', 'seq2', 'AK', 'inter', 'Kunsup', 'Aunsup', 'Qunsup', 'honDbl', 'singHon',
-  'pSuit', 'pSuitA', 'oSuit', 'oSuit5', 'unbid', 'major', 'trump', 'trumpDummyPref', 'trumpPenPass', 'singleTrumpCtl', 'hcpOther'];
+  'pSuit', 'pSuitA', 'oSuit', 'oSuit5', 'unbid', 'major', 'trump', 'trumpDummyPref', 'trumpPenPass', 'singleTrumpCtl', 'hcpOther',
+  // round 24: the contract's level and doubling with the holding (weights 0 in LEAD_W, used by LEAD_WB)
+  'AunsupSlam', 'AunsupPart', 'trumpPart', 'honSlam', 'xxxSlam', 'singleHigh', 'seqX', 'trumpX', 'len4Game', 'long4Tr', 'single4Tr', 'pSuitX', 'AKslam', 'honDblGame', 'oSuitGame'];
 // Feature vector for leading suit s. hand: the leader's 13 cards; seat: the leader.
 function leadFeatures(hand, s, auction, contract, seat, ctx) {
   ctx = ctx || leadContext(hand, auction, contract, seat);
@@ -92,6 +94,23 @@ function leadFeatures(hand, s, auction, contract, seat, ctx) {
   f.trumpPenPass = f.trump && ctx.penPass ? 1 : 0;
   f.singleTrumpCtl = f.single && ctx.trumpCtl ? 1 : 0;
   f.hcpOther = (ctx.hcp - leadHcp(cs)) / 10; // outside entries
+  const lv = contract.level, slam = lv >= 6, part = !ctx.game && !slam, X = !!contract.doubled;
+  const hon = !f.seq3 && !f.seq2 && !f.AK && (has('K') || has('Q') || has('J')) && L >= 2 && !has('A'); // an unsupported K/Q/J
+  f.AunsupSlam = f.Aunsup && slam ? 1 : 0;
+  f.AunsupPart = f.Aunsup && part ? 1 : 0;
+  f.trumpPart = f.trump && part ? 1 : 0;
+  f.honSlam = hon && slam ? 1 : 0;
+  f.xxxSlam = (f.xxx || f.dbl) && slam ? 1 : 0;
+  f.singleHigh = f.single && lv >= 5 ? 1 : 0;
+  f.seqX = (f.seq3 || f.seq2) && X ? 1 : 0;
+  f.trumpX = f.trump && X ? 1 : 0;
+  f.len4Game = f.len4 && r[0] >= 9 && !part ? 1 : 0;
+  f.long4Tr = L >= 4 && !f.trump && ctx.myTr >= 4 ? 1 : 0;
+  f.single4Tr = f.single && ctx.myTr >= 4 ? 1 : 0;
+  f.pSuitX = f.pSuit && X ? 1 : 0;
+  f.AKslam = f.AK && slam ? 1 : 0;
+  f.honDblGame = f.honDbl && !part ? 1 : 0;
+  f.oSuitGame = f.oSuit && !part ? 1 : 0;
   return LEAD_FEATURES.map(n => f[n] || 0);
 }
 function leadHcp(cs) { return cs.reduce((a, c) => a + Math.max(0, rankOf(c) - 8), 0); }
@@ -118,7 +137,8 @@ function leadContext(hand, auction, contract, seat, vul) {
   const penPass = !!trump && contract.doubled && contract.level <= 2;
   const myTr = trump ? hand.filter(c => c[0] === trump) : [];
   const trumpCtl = !!trump && myTr.length >= 1 && myTr.length <= 3 && myTr.some(c => c[1] === 'A' || (c[1] === 'K' && myTr.length >= 2));
-  return { pLen, oLen, bidSuits, dummyPref, penPass, trumpCtl, hcp: leadHcp(hand) };
+  const lv = contract.level, game = lv >= 6 ? false : (lv >= 3 && !trump) || (lv >= 4 && (trump === 'H' || trump === 'S')) || lv >= 5;
+  return { pLen, oLen, bidSuits, dummyPref, penPass, trumpCtl, hcp: leadHcp(hand), myTr: myTr.length, game };
 }
 
 // Weights (tricks per feature, against the average lead from the same hand), fitted by ridge regression on the
@@ -147,13 +167,25 @@ function leadPrior(hand, auction, contract, seat, W, vul) {
 // 30,000 fresh boards (seed p16b): +0.059 +- 0.022 IMPs a board against notrump (+0.018 +- 0.0065 over all boards), 31% of
 // notrump leads changed. Refits for suit contracts measured worse than LEAD_W.S, so those stay. The double-dummy lead's prior
 // keeps LEAD_W (in tricks; a refit gained nothing there, round 10). BOT_OFF 'lwb' (test knob): the old notrump weights.
-const LEAD_WB = {
+const LEAD_WB16 = {
   N: [0.119, 0.45, -0.006, 0.084, 0.029, 0.409, -0.076, 0.735, 0.006, -0.418, -0.466, -0.261, -0.131, 0.15, 1.071, -0.045, -0.275, -0.364, 0.179, 0.217, 0, 0, 0, 0, -0.288],
+};
+// Against suit contracts (round 24): LEAD_FEATURES (incl. the round-24 level/doubling ones) fitted to the choice itself, the
+// expected DD IMPs of a softmax(5 x score) lead against botLead's (Adam, ridge 0.03 toward LEAD_W.S), on 80,000 robot
+// auctions (seeds r24la, r24lb; tests/r24-leadfit.js soft). Fit on r24la alone and held out on r24lb (27,800 suit boards):
+// +0.018 +- 0.007 IMPs a suit board; on fresh r24lc: see HANDOFF-r24-leads24.md. Mostly: fewer unsupported A/K/Q and
+// trump leads, more AK, sequences, singletons, doubletons and partner's suit. Notrump refits measured flat (+0.010 +- 0.011),
+// so N keeps the round-16 weights. BOT_OFF 'lw24' (test knob): the round-16 weights (LEAD_W.S against suits).
+const LEAD_WB = {
+  N: LEAD_WB16.N,
+  S: [-0.066, 0.047, 0.466, 0.192, -0.148, 0.277, 0.056, 0.576, -0.103, -0.581, -0.282, -0.299, -0.001, 0.166, 0.395, -0.033, -0.254, -0.206, -0.038, -0.025, -0.278, -0.02, 0.058, 0.123, -0.114,
+    0.032, -0.169, -0.092, -0.06, -0.003, 0.033, 0.031, -0.037, 0.018, -0.007, 0.086, 0.059, 0.015, -0.023, -0.133],
 };
 // The heuristic robot's opening lead.
 function botLead(hand, auction, contract, seat, vul) {
-  const off = typeof globalThis !== 'undefined' && globalThis.BOT_OFF && globalThis.BOT_OFF.includes('lwb');
-  const p = leadPrior(hand, auction, contract, seat, contract.strain === 'N' && !off ? LEAD_WB.N : null, vul);
+  const OFF = typeof globalThis !== 'undefined' && globalThis.BOT_OFF || [], off = OFF.includes('lwb'), off24 = OFF.includes('lw24');
+  const W = off24 ? (contract.strain === 'N' && !off ? LEAD_WB16.N : null) : contract.strain === 'N' ? (off ? null : LEAD_WB.N) : LEAD_WB.S;
+  const p = leadPrior(hand, auction, contract, seat, W, vul);
   let best = null;
   for (const s in p) if (best === null || p[s] > p[best]) best = s;
   return leadCardOf(hand.filter(c => c[0] === best), contract.strain);
