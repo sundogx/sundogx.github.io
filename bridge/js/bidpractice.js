@@ -20,7 +20,7 @@ function bpBuild() {
     <label class="row note bp-unc"><input type="checkbox" id="bpUnc"> Uncontested</label>
     <button class="btn small" id="bpLeave">Leave</button></div>
     <div class="bp-wrap"><div class="bp-main"><div id="bpInfo" class="note"></div><div id="bpHand" class="bp-hand"></div>
-    <div id="bpBox"></div><div id="bpResult"></div></div><div class="bp-side" id="bpAuction"></div></div>`;
+    <div id="bpBox"></div><div id="bpResult" aria-live="polite"></div></div><div class="bp-side" id="bpAuction"></div></div>`;
   bpEl('home').after(s);
   if (typeof Conv !== 'undefined') Conv.bpBuild(s); /* feature: conventions (the Deals menu) */
   s.addEventListener('click', bpClick);
@@ -56,6 +56,7 @@ function leaveBidPractice() {
 function bpNext() {
   const d = BP.next || bpDeal();
   Object.assign(BP, { conv: null }, d, { auction: [], level: null, done: false, next: null, unc: d.unc ?? BP.uncontested }); /* feature: conventions: d.conv, d.unc */
+  BP.srBoard = BP.board; BP.srN = 0; // a11y25: a new deal: its robots' calls are read out (bpRender)
   if (d.convMiss && typeof toast === 'function') toast(`No ${d.convMiss} deal turned up in time, so this one is random`); /* feature: conventions */
   clearInterval(BP.poll); bpRobots_();
 }
@@ -103,6 +104,13 @@ function bpRender() {
   bpEl('bpBox').innerHTML = BP.done ? '' : bpBoxHTML();
   if (!BP.done) bpEl('bpResult').innerHTML = '';
   else bpRenderResult();
+  // a11y25: the robots' calls for screen readers (render.js srQueue), each once
+  if (typeof srQueue === 'function') {
+    if (BP.srBoard !== BP.board) { BP.srBoard = BP.board; BP.srN = BP.auction.length; } // a board drawn again (restored): nothing to read out
+    const say = BP.auction.slice(BP.srN).filter(a => a.by !== 'S').map(a => `${SEAT_NAME[a.by]}: ${callWords(a.call)}.`);
+    if (BP.done && BP.srN < BP.auction.length) say.push('The auction is over.');
+    BP.srN = BP.auction.length; srQueue(say);
+  }
 }
 function bpFocusBox(part) { /* feature: a11y */ const b = bpEl('bpBox') && bpEl('bpBox').querySelector(`${part || ''} button:not(:disabled)`); if (b) b.focus({ preventScroll: true }); }
 function bpHandHTML(cards) {
@@ -116,8 +124,8 @@ function bpBoxHTML() {
   const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
   const lv = BP.level;
   return `<div class="bbox"><div class="lv">${[1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${lv === l ? 'sel' : ''}" data-bplevel="${l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('')}</div>
-    <div class="st">${STRAINS.map(s => `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}" data-bpcall="${lv ? lv + s : ''}" aria-label="${lv ? lv + ' ' : ''}${STRAIN_WORD[s]}" ${lv && legal.includes(lv + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
-    <div class="sp"><button class="bcard pass" data-bpcall="P">Pass</button><button class="bcard dbl" data-bpcall="X" aria-label="Double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl" data-bpcall="XX" aria-label="Redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button></div></div>`;
+    <div class="st">${STRAINS.map(s => `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}" data-bpcall="${lv ? lv + s : ''}" aria-label="${s === 'N' ? `NT, ${lv ? lv + ' ' : ''}notrump` : (lv ? lv + ' ' : '') + STRAIN_WORD[s]}" ${lv && legal.includes(lv + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
+    <div class="sp"><button class="bcard pass" data-bpcall="P">Pass</button><button class="bcard dbl" data-bpcall="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl" data-bpcall="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button></div></div>`;
 }
 const bpCallHTML = call => bidValue(call) >= 0 ? `${call[0]}${call[1] === 'N' ? 'NT' : `<span class="${isRed(call[1]) ? 'red ' : ''}s-${call[1]}">${SYM[call[1]]}</span>`}` : callText(call);
 function bpRenderResult() {

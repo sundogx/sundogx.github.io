@@ -82,6 +82,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 .mast { display: flex; align-items: baseline; gap: 14px; margin-bottom: 22px; }
 .mast h1 { font-size: 34px; letter-spacing: -.01em; }
 .mast .suits { font-family: var(--serif); font-size: 26px; letter-spacing: 4px; }
+@media (max-width: 340px) { .mast { gap: 10px; } } /* a11y25: at 320 px (a phone zoomed, WCAG reflow) Options ran 1 px off the screen */
 .hero { text-align: center; padding: 22px 16px; }
 .hero .note { margin: 8px 0 0; }
 .btn.big { font-size: 19px; padding: 12px 28px; border-radius: 8px; }
@@ -273,6 +274,7 @@ html[data-deck="4"] .s-C { color: #12822e !important; }
 .explain .rs { color: #ff7a70; } /* red suits stay red on the dark bubble */
 .explain { position: absolute; z-index: 40; max-width: min(280px, calc(100vw - 16px)); background: #1b1b1b; color: #fff; font-size: 13px; line-height: 1.35; padding: 7px 10px; border-radius: 6px; box-shadow: 0 3px 10px #0006; pointer-events: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#home:not(.hidden) ~ #srH1 { display: none; }
 /* the auction on the table stays inside the middle; after about three rounds it scrolls (latest calls shown) under a fixed W N E S row */
 .felt .agrid { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(290px, 100%); box-shadow: 0 4px 14px #0004;
   max-height: min(100%, 158px); overflow-y: auto; overscroll-behavior: contain; padding-top: 3px; }
@@ -635,6 +637,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 .sc li.sc-a, .sc-key .sc-a { color: #c62828; }
 .sc li.sc-n, .sc-key .sc-n { color: #1565c0; }
 .sc li.sc-a .red, .sc li.sc-n .red { color: var(--card-red); }
+@media (prefers-color-scheme: dark) { .sc li.sc-a, .sc-key .sc-a, .sc li.sc-a .red, .sc li.sc-n .red { color: #ff7a70; } .sc li.sc-n, .sc-key .sc-n { color: #7fb0f0; } } /* a11y25: 2.9:1 and 2.8:1 on the dark panel -> 6:1 and 7:1 */
 .sc-ex { background: none; border: 0; padding: 0 2px; font: inherit; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
 .sc-out { color: var(--ink); margin: 4px 0 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .sc-out .note { margin: 4px 0 0; }
@@ -860,6 +863,9 @@ table.daily-lb tr.you td { font-weight: 600; }
 #declarer .diagram .rows .rr { flex-wrap: nowrap; gap: 0; }
 #declarer .diagram .rows { font-size: 17px; background: #fff; color: #111; padding: 2px 6px; }
 #declarer .diagram .rows .red, #declarer .bp-res .red, #declarer .dc-tricks .red { color: #d32f2f; }
+/* a11y25: the tricks list sits on the page colour, where #d32f2f is 4.4:1 (light) and 3.7:1 (dark) */
+#defence .df-tricks .red, #declarer .dc-tricks .red { color: var(--card-red); }
+@media (prefers-color-scheme: dark) { #defence .df-tricks .red, #declarer .dc-tricks .red { color: #ff7a70; } html[data-deck="4"] :is(#defence .df-tricks, #declarer .dc-tricks) .s-C { color: #3fb35a !important; } } /* four-colour clubs there: 3.7:1 -> 6.8:1 */
 #declarer .diagram .rows .rk { padding: 1px 2px; min-width: 15px; }
 #declarer .dc-mover .rows .rk.play { min-width: 26px; min-height: 30px; padding: 1px 4px; font-weight: 700; }
 #declarer .dc-mover .rows { box-shadow: inset 0 0 0 1.5px var(--brass); }

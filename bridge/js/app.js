@@ -12,6 +12,8 @@ function closeModal() {
   $('modalRoot').innerHTML = ''; openRecord = null; replayDraw = null; setBackgroundInert(false);
   const r = modalReturn; modalReturn = null;
   if (r && r.isConnected) r.focus({ preventScroll: true });
+  // a11y25: a window opened from the More menu (System card, Played cards...): the menu closed, so the focus goes back to More
+  if (kbdNav && r && document.activeElement !== r && r.closest && r.closest('#moreBox') && $('moreBtn').offsetParent) $('moreBtn').focus({ preventScroll: true });
 }
 function modal(html, bare) { // bare: a question with its own answer buttons (one of them cancels), so no ✕
   if (!$('modalRoot').firstChild) modalReturn = document.activeElement;
@@ -22,14 +24,14 @@ function modal(html, bare) { // bare: a question with its own answer buttons (on
   m.addEventListener('click', e => { if (e.target === m || e.target.dataset.close) closeModal(); });
   m.addEventListener('keydown', e => { // Tab and Shift+Tab cycle within the dialog
     if (e.key !== 'Tab') return;
-    const f = [...m.querySelectorAll('button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent !== null);
+    const f = [...m.querySelectorAll('button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null); // a11y25: not the cards (tabindex -1), which Tab never reaches, so the last trick's window let the focus out
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
     else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
   });
   openRecord = null; replayDraw = null;
-  const b = m.querySelector('button:not(.mclose):not(:disabled)') || m.querySelector('button'); if (b) b.focus({ preventScroll: true });
+  const b = m.querySelector('button:not(.mclose):not(:disabled):not([tabindex="-1"])') || m.querySelector('button'); if (b) b.focus({ preventScroll: true });
   return m;
 }
 function showLastTrick() {
@@ -425,6 +427,7 @@ $('sideBtn').addEventListener('click', () => {
   if (drawerMode.matches) { if (!$('side').classList.contains('open') && $('sideBtn').classList.contains('unread')) { tabAuto = false; selectTab('chat'); } setSide(!$('side').classList.contains('open')); return; }
   // phone held upright: the sidebar is below the table, so the button takes you to the chat
   tabAuto = false; selectTab('chat'); $('side').scrollIntoView({ block: 'start' }); recheckUnread();
+  if (kbdNav) { const t = $('side').querySelector('[aria-selected=true]'); if (t) t.focus({ preventScroll: true }); } // a11y25: the keyboard's focus follows to the chat (Tab then reaches its box)
 });
 $('sideClose').addEventListener('click', () => setSide(false));
 $('moreBtn').addEventListener('click', () => {
@@ -458,17 +461,17 @@ const hintOK = t => !!(Prefs.hint && t && t.local && isMyTurn(t) && !t.timeUp &&
 const isHint = c => !!(hint && hint.card === c && T && hint.key === hintKey(T));
 async function showHint() {
   if (!hintOK(T)) return;
-  const key = hintKey(T), btn = $('hintBtn'), say = text => { const d = showExplain(btn, text); d.dataset.hint = '1'; };
+  const key = hintKey(T), btn = $('hintBtn'), say = (text, words) => { const d = showExplain(btn, text); d.dataset.hint = '1'; srQueue([words || text]); }; // a11y25: read out in words (srQueue, render.js)
   if (T.phase === 'auction') {
     const mine = mySeat(T), r = botCall(T.hands[mine], mine, T.dealer, T.auction, T.vul);
     let why = null;
     try { why = describeCall(T.auction.concat([{ call: r.call, by: mine }]), T.auction.length, T.vul); } catch (e) { }
     hint = { key, call: r.call }; renderBidBox();
-    say(`${r.call === 'P' ? 'Pass' : r.call === 'X' ? 'Double' : r.call === 'XX' ? 'Redouble' : 'Bid ' + callText(r.call)}${why ? '. ' + why : ''}`);
+    say(`${r.call === 'P' ? 'Pass' : r.call === 'X' ? 'Double' : r.call === 'XX' ? 'Redouble' : 'Bid ' + callText(r.call)}${why ? '. ' + why : ''}`, `Hint: ${bidValue(r.call) >= 0 ? 'bid ' : ''}${callWords(r.call)}${why ? '. ' + why : ''}`);
     return;
   }
   const ts = turnSeat(T);
-  if (hint && hint.key === key && hint.card) { say(`Play ${SYM[suitOf(hint.card)]}${rankLabel(hint.card[1])}`); return; }
+  if (hint && hint.key === key && hint.card) { say(`Play ${SYM[suitOf(hint.card)]}${rankLabel(hint.card[1])}`, `Hint: play the ${cardWords(hint.card)}`); return; }
   say('Thinking…');
   let card = null;
   try { card = typeof robotDDCard === 'function' ? await robotDDCard(T, ts) : null; } catch (e) { card = null; }
@@ -476,7 +479,7 @@ async function showHint() {
   if (!card || !myLegal(T, ts).includes(card)) { try { card = botPlay(T, ts); } catch (e) { card = null; } }
   if (!card) { hideExplain(); return; }
   hint = { key, card }; renderHand(); renderFelt();
-  say(`Play ${SYM[suitOf(card)]}${rankLabel(card[1])}${ts !== mySeat(T) ? ' from dummy' : ''}`);
+  say(`Play ${SYM[suitOf(card)]}${rankLabel(card[1])}${ts !== mySeat(T) ? ' from dummy' : ''}`, `Hint: play the ${cardWords(card)}${ts !== mySeat(T) ? ' from dummy' : ''}`);
 }
 $('hintBtn').addEventListener('click', showHint);
 
@@ -665,7 +668,9 @@ document.addEventListener('keydown', e => {
       const order = sortForHand(legal);
       let i = order.indexOf(selCard);
       i = i < 0 ? (k === 'ArrowRight' ? 0 : order.length - 1) : (i + (k === 'ArrowRight' ? 1 : -1) + order.length) % order.length;
-      selCard = order[i]; renderHand(); renderFelt(); e.preventDefault(); return;
+      selCard = order[i]; renderHand(); renderFelt(); e.preventDefault();
+      const cb = document.querySelector(`#tableView [data-play="${selCard}"]`); if (cb) cb.focus({ preventScroll: true }); // a11y25: screen readers hear the card picked
+      return;
     }
     if (legal.length && (k === 'Enter' || k === ' ') && legal.includes(selCard)) { const c = selCard; selCard = null; doAct('card', ts, c); e.preventDefault(); return; }
   }

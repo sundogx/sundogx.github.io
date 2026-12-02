@@ -47,7 +47,8 @@ const BidReview = {
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   const brvEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const sym = s => typeof redSym === 'function' ? redSym(brvEsc(s)) : brvEsc(s);
-  const callH = c => bidValue(c) >= 0 ? `${c[0]}${c[1] === 'N' ? 'NT' : `<span class="${isRed(c[1]) ? 'red ' : ''}s-${c[1]}">${SYM[c[1]]}</span>`}` : brvEsc(callText(c));
+  // a11y25: a suit bid is read as words ("1 heart"), not "1 black heart suit"
+  const callH = c => bidValue(c) >= 0 ? (c[1] === 'N' ? `${c[0]}NT` : `<span aria-hidden="true">${c[0]}<span class="${isRed(c[1]) ? 'red ' : ''}s-${c[1]}">${SYM[c[1]]}</span></span><span class="sr">${typeof callWords === 'function' ? callWords(c) : c}</span>`) : brvEsc(callText(c));
   const conH = c => typeof contractHTML === 'function' ? contractHTML(c) : brvEsc(c ? contractText(c) : 'Passed out');
   const sign = v => (v > 0 ? '+' : '') + v;
   let cur = null; // { h, seat, rows } of the open record (Stats draws it with a stand-in table, so it is kept here)

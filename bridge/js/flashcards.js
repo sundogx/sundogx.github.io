@@ -90,7 +90,7 @@ function fcBuild() {
     <button class="btn small" id="fcLeave">Leave</button></div>
     <div class="fc-topics" role="group" aria-label="Topic">${[['mixed', 'Mixed']].concat(FC_TOPICS).map(([k, t]) => `<button class="btn small" data-fctopic="${k}" aria-pressed="false">${t}</button>`).join('')}</div>
     <div class="bx-wrap"><div class="bx-main"><div id="fcInfo" class="note"></div><div id="fcHand" class="bx-hand"></div>
-    <div id="fcBox"></div><div id="fcResult"></div></div><div class="bx-side"><div id="fcGrid"></div></div></div>
+    <div id="fcBox"></div><div id="fcResult" aria-live="polite"></div></div><div class="bx-side"><div id="fcGrid"></div></div></div>
     <p class="note fc-acc" id="fcAcc"></p>`;
   bxEl('tableView').after(s); // after the table's topbar: app.js finds that one as the first .topbar
   s.addEventListener('click', fcClick);

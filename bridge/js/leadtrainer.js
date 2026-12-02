@@ -35,7 +35,7 @@ function ltBuild() {
     <select id="ltKind" aria-label="Contracts">${LT_KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
     <button class="btn small" id="ltLeave">Leave</button></div>
     <div class="bp-wrap"><div class="bp-main"><div id="ltInfo" class="note"></div><div id="ltHand" class="lt-hand"></div>
-    <div id="ltResult"></div></div><div class="bp-side" id="ltAuction"></div></div>`;
+    <div id="ltResult" aria-live="polite"></div></div><div class="bp-side" id="ltAuction"></div></div>`;
   ltEl('tableView').after(s);
   s.addEventListener('click', ltClick);
   ltEl('ltKind').addEventListener('change', e => {

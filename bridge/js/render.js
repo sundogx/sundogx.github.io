@@ -68,8 +68,9 @@ let selCard = null;     // card picked (confirm-before-play, or keyboard) but no
 let actChain = Promise.resolve();
 
 function toast(msg, ms = 2600) {
-  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg;
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
   document.body.appendChild(d); setTimeout(() => d.remove(), ms);
+  srQueue([msg]); // a11y25: a live region added with its text already in it is often not read, so the page's own (#srLive) says it
 }
 
 async function act(fn) {
@@ -138,14 +139,21 @@ function myLegal(t, seat) {
   if (ts !== seat || controllerOf(t, ts) !== mine) return [];
   return legalPlays(t.hands, t.play, t.contract, seat);
 }
+// a11y25: a card or a call in words for the live region ("ace of spades", "1 heart"); ♥ was read as "black heart suit"
+const RANK_WORD = { A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: '10' };
+const cardWords = c => `${RANK_WORD[c[1]] || c[1]} of ${({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[suitOf(c)]}`;
+const callWords = call => call === 'P' ? 'Pass' : call === 'X' ? 'Double' : call === 'XX' ? 'Redouble'
+  : `${call[0]} ${call[1] === 'N' ? 'notrump' : ({ C: 'club', D: 'diamond', H: 'heart', S: 'spade' })[call[1]] + (call[0] === '1' ? '' : 's')}`;
+// the same as a name for a call shown as text: it starts with what is shown (speech input says "click XX" or "click 1NT")
+const callLabel = call => call === 'X' ? 'X, double' : call === 'XX' ? 'XX, redouble' : call[1] === 'N' ? call[0] + 'NT, notrump' : callWords(call);
 function cardHTML(c, cls = '', attrs = '') {
   const s = suitOf(c), r = rankLabel(c[1]);
-  return `<button class="card ${isRed(s) ? 'red' : ''} s-${s} ${cls}" ${attrs} aria-label="${r} of ${({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[s]}"><span class="cr">${r}</span><span class="cs">${SYM[s]}</span><span class="cb">${SYM[s]}</span></button>`;
+  return `<button class="card ${isRed(s) ? 'red' : ''} s-${s} ${cls}" ${attrs}${/\bdim\b/.test(cls) ? ' aria-disabled="true"' : ''} aria-label="${r} of ${({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[s]}"><span class="cr">${r}</span><span class="cs">${SYM[s]}</span><span class="cb">${SYM[s]}</span></button>`;
 }
 function rowsHTML(cards, legal = [], seat = '', order = UI_SUITS) {
   return `<div class="rows">${order.map(s => {
     const cs = cards.filter(c => suitOf(c) === s).sort((a, b) => rankOf(b) - rankOf(a));
-    const al = c => ` aria-label="${rankLabel(c[1])} of ${STRAIN_WORD[s]}"`; // screen readers hear the suit too, not the rank alone (stab4)
+    const al = c => ` aria-label="${rankLabel(c[1])} of ${STRAIN_WORD[s]}"`; // screen readers hear the suit too, not the rank alone (stab4); the rank as shown, so speech input ("click Q of spades") works
     const ranks = cs.length ? cs.map(c => legal.includes(c)
       ? `<button class="rk play ${c === selCard ? 'sel' : ''} ${isHint(c) ? 'hint' : ''}${c[1] === 'T' ? ' ten' : ''}" data-play="${c}" data-seat="${seat}"${al(c)}>${rankLabel(c[1])}</button>`
       : `<button class="rk${c[1] === 'T' ? ' ten' : ''}" disabled${al(c)}>${rankLabel(c[1])}</button>`).join('') : '<span class="void">–</span>';
@@ -338,7 +346,7 @@ function auctionGridHTML(t, auction = t.auction, dealer = t.dealer, vul = t.vul,
     // the level is always black; only the suit symbol takes its suit's colour
     const txt = isBid ? `${a.call[0]}<span class="sy ${a.call[1] !== 'N' ? (red ? 'red' : 'blk') + ' s-' + a.call[1] : ''}">${SYM[a.call[1]]}</span>` : callText(a.call);
     const cls = !text ? '' : ak && ak.kind === 'alert' ? 'alert' : 'expl';
-    cells.push(`<div class="c ${kind} ${cls}" ${text ? `role="button" tabindex="0" aria-label="${esc(callText(a.call) + '. ' + expl)}" data-alert="${esc(expl)}" data-ai="${i}" title="${esc(expl)}"` : `aria-label="${callText(a.call)}"`}>${txt}</div>`);
+    cells.push(`<div class="c ${kind} ${cls}" ${text ? `role="button" tabindex="0" aria-label="${esc(callLabel(a.call) + ', ' + SEAT_NAME[a.by] + '. ' + expl)}" data-alert="${esc(expl)}" data-ai="${i}" title="${esc(expl)}"` : `role="img" aria-label="${callLabel(a.call)}, ${SEAT_NAME[a.by]}"`}>${txt}</div>`);
   });
   if (t.phase === 'auction' && auction === t.auction) cells.push('<div class="c">?</div>');
   return `<div class="agrid">${cells.join('')}</div>`;
@@ -556,6 +564,7 @@ let kbdNav = false;  // the last input was the keyboard: when your turn to bid c
 document.addEventListener('keydown', e => { if (['Tab', 'Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) kbdNav = true; }, true);
 document.addEventListener('pointerdown', () => { kbdNav = false; }, true);
 const bidSeated = t => !!(t.phase === 'auction' && mySeat(t) && !t.timeUp && !t.masked);
+const focusLost = () => { const a = document.activeElement; return !a || a === document.body || !a.isConnected || !!a.closest('.hidden'); }; // no layout read
 const bidActive = () => !$('bidArea').classList.contains('hidden') && !$('bidArea').classList.contains('idle');
 function renderBidBox() {
   const t = T, mine = mySeat(t);
@@ -578,19 +587,19 @@ function renderBidBox() {
   $('bbLevels').innerHTML = [1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${selLevel === l ? 'sel' : ''} ${hc && hc[0] === String(l) ? 'hint' : ''}" data-level="${l}" aria-pressed="${selLevel === l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('');
   $('bbStrains').innerHTML = STRAINS.map(s => {
     const ok = selLevel && legal.includes(selLevel + s);
-    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${selLevel ? selLevel + ' ' : ''}${STRAIN_WORD[s]}" ${ok ? '' : 'disabled'}>${SYM[s]}</button>`;
+    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${s === 'N' ? `NT, ${selLevel ? selLevel + ' ' : ''}notrump` : (selLevel ? selLevel + ' ' : '') + STRAIN_WORD[s]}" ${ok ? '' : 'disabled'}>${SYM[s]}</button>`;
   }).join('');
   const ps = c => (pendingCall === c ? 'sel' : '') + (hc === c ? ' hint' : '');
-  $('bbSpecial').innerHTML = `<button class="bcard pass ${ps('P')}" data-call="P" ${show ? '' : 'disabled'}>Pass</button><button class="bcard dbl ${ps('X')}" data-call="X" aria-label="Double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl ${ps('XX')}" data-call="XX" aria-label="Redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button>`;
-  if (show && bidFocus && (keep || (kbdNav && (!document.activeElement || document.activeElement === document.body)))) {
-    const el = area.querySelector(bidFocus);
+  $('bbSpecial').innerHTML = `<button class="bcard pass ${ps('P')}" data-call="P" ${show ? '' : 'disabled'}>Pass</button><button class="bcard dbl ${ps('X')}" data-call="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl ${ps('XX')}" data-call="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button>`;
+  if (show && (bidFocus || kbdNav) && (keep || (kbdNav && focusLost() && !$('modalRoot').firstChild))) {
+    const el = area.querySelector(bidFocus || '[data-level]:not(:disabled)'); // a11y25: the first turn too (the focus was lost when the home screen hid)
     (el && !el.disabled ? el : area.querySelector('[data-call="P"]')).focus({ preventScroll: true }); // e.g. a strain that is no longer open: Pass
   }
   if (!show) return;
   if (pendingCall && !legal.includes(pendingCall)) pendingCall = null;
   const cf = $('bbConfirm');
   cf.classList.toggle('hidden', !pendingCall);
-  cf.innerHTML = pendingCall ? `<button class="btn primary" data-confirmcall="1">${pendingCall === 'P' ? 'Pass' : pendingCall === 'X' ? 'Double' : pendingCall === 'XX' ? 'Redouble' : 'Bid ' + callText(pendingCall)}</button><button class="btn" data-cancelcall="1">Cancel</button>` : '';
+  cf.innerHTML = pendingCall ? `<button class="btn primary" data-confirmcall="1"${bidValue(pendingCall) >= 0 ? ` aria-label="Bid ${callLabel(pendingCall)}"` : ''}>${pendingCall === 'P' ? 'Pass' : pendingCall === 'X' ? 'Double' : pendingCall === 'XX' ? 'Redouble' : 'Bid ' + callText(pendingCall)}</button><button class="btn" data-cancelcall="1">Cancel</button>` : '';
 }
 let sideSig = { a: '', c: '', r: '' }, ddVersion = 0;
 function renderSide(force) {
@@ -747,8 +756,15 @@ function render() {
   }
   // the table is shorter while the bidding box is below it (set before drawing, since the felt measures itself)
   $('tableView').classList.toggle('bidding', bidSeated(T));
-  renderTop(); showWatchers(); renderOnline(); renderFelt(); renderHand(); renderBidBox(); renderSide(); tick();
+  renderTop(); showWatchers(); renderOnline(); renderFelt(); renderHand(); renderBidBox(); renderSide(); tick(); srAnnounce(T);
   if (keep && (!document.activeElement || document.activeElement === document.body)) { const el = document.querySelector(keep); if (el) el.focus({ preventScroll: true }); }
+  // a11y25: keyboard users whose focus was lost (the card they played, the home screen's button) get it back where the next
+  // action is: a card to play, or Next board. Only after a key press, so mouse and touch users see no change.
+  if (kbdNav && focusLost() && !$('modalRoot').firstChild && !T.masked) {
+    const ts = turnSeat(T), legal = T.phase === 'play' && ts ? myLegal(T, ts) : [];
+    const el = T.claim ? $('felt').querySelector('[data-claim="yes"]') : legal.length ? document.querySelector(`#tableView [data-play="${legal.includes(selCard) ? selCard : sortForHand(legal)[0]}"]`) : T.phase === 'done' ? $('tableView').querySelector('[data-next]') : null;
+    if (el) el.focus({ preventScroll: true });
+  }
   if (T.daily) Daily.onRender(T); /* feature: daily */
   if (typeof Mini !== 'undefined') Mini.onRender(T); /* feature: minibridge */
   if (T.hands && T.phase === 'done' && SEATS.every(s => T.hands[s].every(c => c[0] !== '?'))) requestDD(T.hands, true, T.contract ? T.contract.strain : null);
@@ -770,4 +786,47 @@ function render() {
   if (typeof Stats !== 'undefined' && !T.whatIf) Stats.note(T); /* feature: stats; playfrom: what-if boards aren't kept */
   if (typeof Skip !== 'undefined') Skip.render(T); /* feature: skip */
   if (typeof LeadTrainer !== 'undefined') LeadTrainer.render(T); /* feature: leadtrainer */
+}
+
+// a11y25: what changed at the table, for screen readers (#srLive, a polite live region in index.html): each call, each card,
+// who won the trick, the contract and the result. Changes in one short burst (a robot's call and the next turn) are joined
+// into one message, so a fast robot doesn't cut its own words off. A reload or a new table says nothing about the past.
+const srSay = { key: '', calls: 0, cards: 0, phase: '', q: [], timer: 0 };
+function srAnnounce(t) {
+  const el = $('srLive'); if (!el || !t) return;
+  const key = t.id + ':' + t.board, nCards = t.play ? t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0) : 0, mine = mySeat(t);
+  const who = s => s === mine ? 'You' : SEAT_NAME[s];
+  const fresh = srSay.key !== key, first = !srSay.key || srSay.tid !== t.id;
+  srSay.tid = t.id;
+  if (first || t.masked) { Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase }); return; }
+  const say = [];
+  if (fresh) { srSay.calls = 0; srSay.cards = 0; srSay.phase = ''; if (t.board && t.phase !== 'waiting') say.push(`Board ${t.board}. Dealer ${SEAT_NAME[t.dealer]}, ${vulText(t.vul)}.`); }
+  if (t.auction.length < srSay.calls) srSay.calls = t.auction.length; // undone
+  for (const a of t.auction.slice(srSay.calls)) say.push(`${who(a.by)}: ${callWords(a.call)}.`);
+  if ((t.phase === 'play' || t.phase === 'done') && srSay.phase === 'auction') say.push(t.contract ? `The contract is ${contractWords(t.contract)}.${t.phase === 'play' ? ` ${who(nextSeat(t.contract.declarer))} to lead.` : ''}` : 'Passed out.');
+  if (nCards < srSay.cards) srSay.cards = nCards;
+  if (t.play && nCards > srSay.cards) {
+    let i = 0;
+    for (const tr of t.play.tricks) for (let j = 0; j < tr.cards.length; j++, i++) {
+      if (i < srSay.cards) continue;
+      say.push(`${who(tr.cards[j].seat)}: ${cardWords(tr.cards[j].card)}.`);
+      if (j === 3) { const w = trickWinner(tr, t.contract.strain); say.push(`${who(w)} won the trick.`); }
+    }
+  }
+  const ck = t.claim ? t.claim.by + t.claim.tricks + ':' + nCards : '';
+  if (ck && ck !== srSay.claim) say.push(`${who(t.claim.by)} ${t.claim.by === mine ? 'claim' : 'claims'} ${t.claim.tricks} of the last ${13 - completedTricks(t.play).length} tricks.`);
+  srSay.claim = ck;
+  if (t.phase === 'done' && srSay.phase !== 'done' && !fresh) {
+    const h = t.history[t.history.length - 1];
+    if (h && h.contract) { const sc = !mine ? h.scoreNS : sideOf(mine) === 'NS' ? h.scoreNS : -h.scoreNS; say.push(`${contractWords(h.contract)}: ${h.declTricks} tricks for declarer. ${mine ? 'Your side' : 'North-South'} ${sc > 0 ? '+' : ''}${sc}.`); }
+  }
+  Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase });
+  srQueue(say);
+}
+// At most one write a second (robots at Fast play a card every ~255 ms): what comes meanwhile is joined into the next message.
+function srQueue(say) {
+  const el = $('srLive'); if (!el || !say.length) return;
+  srSay.q.push(...say); clearTimeout(srSay.timer);
+  const wait = Math.max(150, 1000 - (Date.now() - (srSay.last || 0)));
+  srSay.timer = setTimeout(() => { const m = srSay.q.join(' '); srSay.q = []; srSay.last = Date.now(); el.textContent = m === el.textContent ? m + '\u00a0' : m; }, wait); // the same words again still change the text
 }
