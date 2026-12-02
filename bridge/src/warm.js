@@ -3,28 +3,41 @@
 // cold, several times slower (a first robot card at 7 cards left took 30-40 ms of CPU in a cold Node process, against
 // the free plan's ~10 ms a request). This plays a fixed board with the heuristic, then runs the claim check and
 // the endgame search at their 7- and 6-card positions, so the code is compiled before the first request.
-// It leaves no state that changes a robot's choice: the heuristic, robotClaimCount and the endgame search are pure
-// apart from caches of pure results and the solver's scratch tables; botPlay is called only with 7 or fewer cards
-// left, where botRollout returns before it counts a try (its first tries in an isolate are warm-ups of its own).
-// tests/perfsim.mjs WARM=n checks that the decisions stay the same.
-export function warmRobots(G, boards = 1, nodes = 1500) { // boards: played boards (passed-out deals don't count)
+// (round 23 warm23) It also plays the leads after the first trick with 8-12 cards left by botPlay, so its rollouts
+// (botRollout, rollPick and the heuristic's play-outs) are compiled too: 4 boards' leads (~20 rollouts) at full budget
+// with ROLL_WARMUP set (js/bots.js: the try is not counted in botRollStats and no stats change). With that, rollouts
+// need no cheap first tries (ROLL_WARM, ROLL_RAMP 0). Bidding: the boards' auctions (it was already warm: first calls
+// after the warm-up p95 ~0.6 ms against ~2.4 ms in a cold process, tests/r23-bidcpu.mjs).
+// Cost: ~150 ms of CPU in Node (all threads), ~85-120 ms in workerd (npx wrangler check startup; 1 board before: ~35-50).
+// It leaves no state that changes a robot's choice: the heuristic, robotClaimCount, the endgame search and the
+// rollouts are pure apart from caches of pure results and the solver's scratch tables; the knobs it sets (END_NODES,
+// ROLL_WARMUP) are restored in finally. tests/perfsim.mjs WARM=n checks that the decisions stay the same (also with
+// ROLL_WARM / ROLL_RAMP set: the rollout try count is untouched).
+export function warmRobots(G, boards = 1, nodes = 1500, auctions = 1, roll = 4) {
+  // boards: played boards with claim checks and endgame searches; roll: played boards with rollout leads (the first
+  // `boards` of them do both; the others stop at 7 cards left); auctions: at least this many robot auctions
+  // (passed-out deals count as auctions, not as played boards)
   // (smaller node budgets than a real decision: enough to compile the search; END_NODES is botEndgame's harness knob)
-  const g = globalThis, had = 'END_NODES' in g, old = g.END_NODES;
-  g.END_NODES = nodes;
+  const g = globalThis, keep = {};
+  for (const k of ['END_NODES', 'ROLL_WARMUP']) keep[k] = [k in g, g[k]];
+  g.END_NODES = nodes; g.ROLL_WARMUP = 1;
   try {
     const t = G.newTable({ name: 'warm', priv: false, local: false });
     for (const s of G.SEATS) t.seats[s] = { kind: 'robot' };
     t.seed = 'warm-up';
-    for (let b = 0, played = 0; b < 6 && played < boards; b++) {
+    const need = Math.max(boards, roll);
+    for (let b = 0, played = 0; b < need + auctions + 6 && (played < need || b < auctions); b++) {
       G.startBoard(t);
       for (let k = 0; t.phase === 'auction' && k < 60; k++) { const s = G.turnSeat(t); const r = G.botCall(t.hands[s], s, t.dealer, t.auction, t.vul); G.A.call(t, s, r.call, r.alert); }
-      if (t.phase !== 'play') continue;
+      if (t.phase !== 'play' || played >= need) continue;
+      const end = played < boards, rl = played < roll;
       played++;
-      for (let i = 0; i < 32 && t.phase === 'play'; i++) {
+      for (let i = 0; i < (end ? 32 : 24) && t.phase === 'play'; i++) {
         const s = G.turnSeat(t), left = 13 - Math.floor(i / 4);
-        if (i % 4 === 0 && left <= 8) G.robotClaimCount(t, G.controllerOf(t, s), nodes);
-        G.A.card(t, s, left <= 7 ? G.botPlay(t, s) : G.botPlayH(t, s));
+        if (end && i % 4 === 0 && left <= 8) G.robotClaimCount(t, G.controllerOf(t, s), nodes);
+        // leads after the first trick with 8-12 cards left: botPlay's rollouts (ROLL_WARMUP: full budget, not counted)
+        G.A.card(t, s, left <= 7 || (rl && i % 4 === 0 && i >= 4) ? G.botPlay(t, s) : G.botPlayH(t, s));
       }
     }
-  } finally { if (had) g.END_NODES = old; else delete g.END_NODES; }
+  } finally { for (const k in keep) if (keep[k][0]) g[k] = keep[k][1]; else delete g[k]; }
 }

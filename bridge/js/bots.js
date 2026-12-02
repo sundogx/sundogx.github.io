@@ -191,8 +191,11 @@ function botPlay(t, seat, want) {
 // Cold Node process, rollout leads (tests/r22-rollcpu.mjs): p95 ~3.7 ms (150: ~2.5). ROLL_RAMP: after the warm-up
 // tries, the budget rises from ROLL_COLD to ROLL_CARDS over this many tries (the first full-budget tries in an isolate
 // cost about twice the later ones).
+// (round 23) src/warm.js now plays 4 boards' rollout leads at full budget when the isolate starts (ROLL_WARMUP: not
+// counted), so ROLL_WARM and ROLL_RAMP are 0: full rollouts from an isolate's first try. tests/r23-warmcmp.mjs, 12 seeds
+// x 30 boards, fresh processes, min of 3: rollout leads p95 ~3.0 ms, max ~6 ms, 0 over 10 (6 / 24 with the old warm-up: p95 ~3.4).
 const ROLL_K = 3, ROLL_CARDS = 200, ROLL_POOL = 32, ROLL_NC = 2, ROLL_M = 0.5, ROLL_MD = 2;
-const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 6, ROLL_RAMP = 24, ROLL_COLD = 150;
+const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 0, ROLL_RAMP = 0, ROLL_COLD = 150;
 let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
 const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
 // A random layout of the two hidden hands (botRollout, botEndgame): cards of a suit one hand has shown out of go to
@@ -243,7 +246,7 @@ function botRollout(t, seat, rc) {
   // The budget, in heuristic cards, covers all the work: the auction limits and the pool of layouts as well as the
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
-  const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, tr = botRollStats.tries++, warm = tr < nw;
+  const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
   const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
   const per = cands.length * (4 * left - 1), lay = ROLL_LAY;
@@ -284,7 +287,8 @@ function botRollout(t, seat, rc) {
 function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
   const play = t.play, c = t.contract, hands = t.hands, onDecl = sameSide(seat, c.declarer);
   const left = remainingHand(hands, play, seat).length;
-  botRollStats.calls++;
+  const wu = !!globalThis.ROLL_WARMUP; // (src/warm.js: not counted)
+  if (!wu) botRollStats.calls++;
   const tm0 = bpNow();
   const U = globalThis.ROLL_U || 'imp', ri = cands.indexOf(rc);
   const val = cands.map(() => 0);
@@ -295,7 +299,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
       const t2 = { hands: H, auction: t.auction, contract: c, vul: t.vul, play: p2 };
       applyPlay(p2, c, seat, x);
       for (let j = 4 * left - 1; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); }
-      botRollStats.cards += 4 * left - 1;
+      if (!wu) botRollStats.cards += 4 * left - 1;
       const d = tricksWon(p2, c).decl;
       return U === 'tricks' ? (onDecl ? d : 13 - d) : (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
     });
@@ -303,6 +307,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
   }
   let best = ri, bs = M * lays.length;
   for (let i = 0; i < cands.length; i++) if (val[i] > bs + 1e-9) { bs = val[i]; best = i; }
+  if (wu) return cands[best];
   if (best !== ri) botRollStats.changed++;
   { const dt = bpNow() - tm0; botRollStats.ms += dt; if (dt > botRollStats.max) botRollStats.max = dt; }
   return cands[best];

@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { getHeapStatistics } from 'node:v8';
 const [, , file = 'src/game.js', seed = 'p', N = '30', traceOut] = process.argv;
+// env ROLL_WARM / ROLL_RAMP set the rollout warm-up knobs (js/bots.js) of the same name (round 23: to compare decision hashes with and without WARM)
+for (const k of ['ROLL_WARM', 'ROLL_RAMP']) if (process.env[k] != null) globalThis[k] = +process.env[k];
 const G = await import(pathToFileURL(resolve(file)).href);
 const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
 // WARM=n: run src/warm.js's warm-up (n played boards) first, as the server does when its isolate starts (not timed in the steps)
