@@ -1075,6 +1075,19 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       const ledC = trick.cards[0].card;
       if (unseenAbove(ledC).length && !voidIn(partner, led) && of(my, trump).some(x => rankOf(x) >= 9)) skip = true;
     }
+    // (round 23) the opponents' cards of the led suit we can't see, and the later opponents who may overruff (shown out of
+    // the led suit, or none of it left unseen; not shown out of trumps)
+    let ledUnseen = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 4)) ledUnseen++;
+    const overruffer = w => !sameSide(w, seat) && !(w === dummy && dummyUp) && (voidIn(w, led) || !ledUnseen) && !voidIn(w, trump);
+    // the declaring side second: partner plays fourth and holds a master that beats the card led: discard and let it
+    // win, unless the third hand may ruff it. Fresh seed p23a2, 8,000 boards, server budget (tests/r19-stim.js SIDE=decl):
+    // declarer +0.059 +- 0.011 IMPs/board, +0.014 +- 0.002 tricks (215 boards changed). (Tried, flat: ruffing with a master
+    // trump when a later opponent may overruff, both sides; letting a void short-trump partner ruff in fourth seat; a defender
+    // third ruffing over dummy (void, fourth) or discarding.)
+    if (ruffs.length && !skip && pos === 1 && onDeclSide && !OFF('p2void')) {
+      const pf = of(pCards, led);
+      if (pf.length && isMaster(high(pf)) && rankOf(high(pf)) > rankOf(winCard) && !(oppTrumpsLeft() && overruffer(nextSeat(seat)))) skip = true;
+    }
     if (ruffs.length && !skip) return R('L206', low(ruffs));
   }
   // discard: as defender, signal with a high spot in a suit we like, else throw from the weakest suit

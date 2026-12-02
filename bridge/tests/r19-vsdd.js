@@ -4,7 +4,8 @@
 // the same path until the first decision where the rollout picks another card; from there the new one is played out
 // (the sampler's random numbers are seeded per card, so an unchanged path gives the same cards).
 // Usage: node tests/r19-vsdd.js boards side(decl|def) seed [K=12] [workers=4]   (NEWOFF=a,b: BOT_OFF of the new side, e.g.
-// NEWOFF=trlead,holdup for the defenders' rollouts, off by default; env ROLL_* knobs)
+// NEWOFF=trlead,holdup for the defenders' rollouts, off by default; env ROLL_* knobs; OLDOFF=a,b: BOT_OFF of the old side,
+// default trlead,holdup,roll, e.g. OLDOFF=trlead,holdup,p2void measures one knob with the rollouts on in both)
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const path = require('path'), fs = require('fs');
 if (isMainThread) {
@@ -30,7 +31,8 @@ if (isMainThread) {
   let solve = null;
   const CUR = { lead: 'conv', leadTol: 30, minK: 8, declarer: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1 }, defender: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
   const NEWOFF = process.env.NEWOFF != null ? process.env.NEWOFF.split(',').filter(Boolean) : undefined; // BOT_OFF for the new playout (NEWOFF=trlead,holdup: defenders' rollouts on)
-  const heur = (t, s, roll) => { globalThis.BOT_EXP = ['end']; globalThis.BOT_OFF = roll ? NEWOFF : ['trlead', 'holdup', 'roll']; const c = B.botPlay(t, s); globalThis.BOT_EXP = globalThis.BOT_OFF = undefined; return c; };
+  const OLDOFF = process.env.OLDOFF != null ? process.env.OLDOFF.split(',').filter(Boolean) : ['trlead', 'holdup', 'roll']; // (round 23) BOT_OFF for the old playout (default: no rollouts)
+  const heur = (t, s, roll) => { globalThis.BOT_EXP = ['end']; globalThis.BOT_OFF = roll ? NEWOFF : OLDOFF; const c = B.botPlay(t, s); globalThis.BOT_EXP = globalThis.BOT_OFF = undefined; return c; };
   const sampler = async (t, s, i, g) => {
     const prefer = heur(t, s, false);
     if (i === 0) return prefer; // the opening lead: the heuristic's

@@ -135,7 +135,12 @@ if (isMainThread) {
           const posName = i === 0 ? 'opening lead' : ['lead', '2nd', '3rd', '4th'][pos];
           const kind = pos === 0 ? '' : suitOf(card) === suitOf(tr.cards[0].card) ? ' follow' : ct.strain !== 'N' && suitOf(card) === ct.strain ? ' ruff' : ' discard';
           leaks.push(['side ' + side, loss], [`${side} ${st} ${posName}${kind}`, loss], [`${side} ${st} why=${why}`, loss]);
-          if (process.env.DUMP && loss >= 1 && new RegExp(process.env.DUMP).test(`${side} ${st} why=${why} | ${side} ${st} ${posName}${kind}`)) { // print the position
+          if (!pos && loss) { // (round 23) a lead: was the suit right (a card of the same suit is best) or the suit wrong?
+            const mx = Math.max(...Object.values(r)), sameBest = Object.entries(r).some(([k, v]) => v === mx && suitOf(k) === suitOf(card));
+            leaks.push([`${side} ${st} ${posName} wrong ${sameBest ? 'card in suit' : 'suit'}`, loss]);
+          }
+          const cardOnly = !pos && Object.entries(r).some(([k, v]) => v === r[card] + loss && suitOf(k) === suitOf(card)); // (DUMPCARD=1: only leads in the right suit with the wrong card)
+          if (process.env.DUMP && loss >= 1 && (!process.env.DUMPCARD || cardOnly) && new RegExp(process.env.DUMP).test(`${side} ${st} why=${why} | ${side} ${st} ${posName}${kind}`)) { // print the position
             const sh = h => SUITS.map(su => su + (h.filter(x => suitOf(x) === su).map(x => x[1]).join('') || '-')).join(' ');
             const tw = tricksWon(t.play, ct);
             console.log(`\n#${g} ${contractText(ct)} trick ${t.play.tricks.length + (pos ? 0 : 1)} (decl ${tw.decl}, def ${tw.def}) ${s} to play, why=${why}; auction ${auction.map(a => a.call).join(' ')}`);
