@@ -71,7 +71,7 @@ for (const f of pageScripts) {
 for (const f of readdirSync(minDir)) if (!pageScripts.includes(f)) { stale++; if (!process.argv.includes('--check')) unlinkSync(join(minDir, f)); }
 /* feature: perf11 */
 // style.min.css: style.css with comments and spacing removed (esbuild, whitespace only: every rule, selector and value is
-// kept as written and in order). index.html links it and sw.js precaches it; edit style.css, then run node build.mjs.
+// kept as written and in order). index.html carries it inline (perf24, below) and sw.js precaches it; edit style.css, then run node build.mjs.
 // 14.3 -> 10.3 kB gzip. Same folder as style.css, so relative paths inside stay valid. Verbatim without esbuild.
 {
   const css = readFileSync(join(root, 'style.css'), 'utf8');
@@ -79,6 +79,17 @@ for (const f of readdirSync(minDir)) if (!pageScripts.includes(f)) { stale++; if
     + (esbuild ? esbuild.transformSync(css, { loader: 'css', minifyWhitespace: true, legalComments: 'none', charset: 'utf8', sourcefile: 'style.css' }).code : css);
   const dest = join(root, 'style.min.css');
   if (!existsSync(dest) || readFileSync(dest, 'utf8') !== out) { stale++; if (!process.argv.includes('--check')) writeFileSync(dest, out); }
+  /* feature: perf24 */
+  // index.html carries the same CSS inline, in its <style id="css"> tag, instead of linking style.min.css: on a slow
+  // phone the first paint no longer waits for a second request (Slow 4G, HTTP/2: first paint 2.08 -> 1.22 s; the page's
+  // scripts and DOMContentLoaded are not slower). style.min.css stays generated and precached (the sw tests read it).
+  // On a merge conflict in that line, take either side and run node build.mjs.
+  const ip = join(root, 'index.html'), html = readFileSync(ip, 'utf8');
+  const body = out.slice(out.indexOf('\n') + 1).trim();
+  if (!/<style id="css">[\s\S]*?<\/style>/.test(html)) throw new Error('build: index.html has no <style id="css"></style> tag for the inline CSS (perf24)');
+  if (/<\/style/i.test(body)) throw new Error('build: style.css contains "</style", which would end the inline style tag');
+  const html2 = html.replace(/<style id="css">[\s\S]*?<\/style>/, () => '<style id="css">' + body + '</style>');
+  if (html2 !== html) { stale++; if (!process.argv.includes('--check')) writeFileSync(ip, html2); }
 }
 /* feature: perf20 */
 // sw.js's HASH line: the content hash (SHA-256, first 16 hex digits) of every file sw.js precaches (its CORE list),
@@ -93,6 +104,6 @@ for (const f of readdirSync(minDir)) if (!pageScripts.includes(f)) { stale++; if
   if (out !== sw) { stale++; if (!process.argv.includes('--check')) writeFileSync(swPath, out); }
 }
 if (process.argv.includes('--check')) {
-  if (stale) { console.error(`build: js/min/, style.min.css or the sw.js HASH line is out of date (${stale} files): run node build.mjs`); process.exitCode = 1; }
+  if (stale) { console.error(`build: js/min/, style.min.css, the inline CSS in index.html or the sw.js HASH line is out of date (${stale} files): run node build.mjs`); process.exitCode = 1; }
   else console.log('js/min/ and style.min.css up to date');
 } else console.log(`built js/min/ (${pageScripts.length} scripts, ${stale} changed)`);

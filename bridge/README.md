@@ -10,7 +10,7 @@ Play bridge with friends or robots in the browser. Up to four people play from t
 
 | File | What it does |
 |---|---|
-| `index.html`, `style.css`, `style.min.css` | The page's markup and styles. `style.min.css` is generated from `style.css` by `node build.mjs` (comments and spacing removed); the page links it. Edit `style.css`. |
+| `index.html`, `style.css`, `style.min.css` | The page's markup and styles. `style.min.css` is generated from `style.css` by `node build.mjs` (comments and spacing removed) and copied into `<style id="css">` in `index.html` (perf24; the first paint needs no stylesheet download). Edit `style.css`, then run `node build.mjs`. |
 | `js/engine.js` | Cards, the auction, legal plays, trick winners, scoring. |
 | `js/bidding.js` | Robot bidding: the 2/1 system below, and what every call in an auction means (robots read human partners with it). |
 | `js/leads.js` | Robot opening leads (see below). |

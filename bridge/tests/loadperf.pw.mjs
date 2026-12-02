@@ -14,7 +14,8 @@ const ROOT = A.root ? path.resolve(A.root) : path.resolve(path.dirname(fileURLTo
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split(/[?#]/)[0]);
-  if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("window.BRIDGE_API = '';"); }
+  // config.js is served as it is (sw.js's install checks its bytes against HASH: a stand-in made the install fail, so the
+  // test waited forever for the service worker); its game server address is answered with no tables below (ctx.route)
   if (p.startsWith('/api/')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"tables":[]}'); }
   if (p.endsWith('/')) p += 'index.html';
   const f = path.join(ROOT, p);
@@ -47,6 +48,7 @@ const runs = +(A.runs || 3), out = [];
 for (let r = 0; r < runs; r++) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
   await ctx.addInitScript(INIT);
+  await ctx.route(u => !u.href.startsWith(BASE), r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"tables":[]}' }));
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(String(e.stack || e).split('\n').slice(0, 3).join(' ')));
   const cdp = await ctx.newCDPSession(page);
