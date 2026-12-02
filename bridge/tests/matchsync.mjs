@@ -11,24 +11,11 @@ import { execFileSync } from 'child_process';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import assert from 'assert'; import v8 from 'v8';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { createRequire } from 'module';
+import { workerAt, currentWorker } from './lib/worker.mjs';
 const require = createRequire(import.meta.url);
-const esbuild = require('esbuild');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.argv[2] || 'b3326f2', BOARDS = +(process.argv[3] || 110);
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'matchsync-'));
-const stub = { name: 'cf', setup(b) {
-  b.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cf', namespace: 'cf' }));
-  b.onLoad({ filter: /.*/, namespace: 'cf' }, () => ({ contents: 'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }' }));
-} };
-async function bundle(name, contents) {
-  const out = path.join(tmp, name + '.mjs');
-  await esbuild.build({ stdin: { contents, resolveDir: path.join(root, 'src'), sourcefile: name + '.js' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, plugins: [stub], logLevel: 'error' });
-  return import(pathToFileURL(out).href);
-}
-globalThis.WebSocketRequestResponsePair = class { constructor(a, b) { this.a = a; this.b = b; } };
-const OLD = await bundle('old', execFileSync('git', ['show', base + ':bridge/src/worker.js'], { cwd: root }).toString());
-const NEW = await bundle('new', fs.readFileSync(path.join(root, 'src/worker.js'), 'utf8') + '\nexport { BoardStore };');
-fs.rmSync(tmp, { recursive: true, force: true });
+const OLD = await workerAt(base), NEW = await currentWorker('\nexport { BoardStore };');
 const G = await import(pathToFileURL(path.join(root, 'src/game.js')).href);
 
 let fakeNow = 0; const realNow = Date.now; Date.now = () => fakeNow || realNow();

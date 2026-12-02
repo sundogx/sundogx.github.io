@@ -1,0 +1,193 @@
+# bridge/tests: index
+
+Every script here runs from `bridge/` (`cd bridge`). Each file's header comment has its full usage and options; this page
+says what each one is for, how long it takes and which one to use.
+
+- **npm test** (`node tests/all.js`) runs the scripts marked **npm** in parallel (about 40 s wall with 4 jobs on this machine;
+  the slowest are `dealgentest` and `ddtest`), after checking `js/min/` is fresh (`node build.mjs --check`).
+- **Playwright** (`.pw.mjs`, `.pw.js`): real Chrome through playwright-core, `channel: 'chrome'`. Install playwright-core in a
+  scratch folder (`npm i playwright-core`) and run `NODE_PATH=<that folder>/node_modules node tests/x.pw.mjs`. They serve
+  `bridge/` themselves (no server needed) unless marked *needs wrangler*.
+- **Online** (`*.test.mjs`): need a running Worker: `node build.mjs && npx wrangler dev --port 8787 --var TEST_TIME_SCALE:0.0167`,
+  then `BRIDGE_URL=http://localhost:8787 node tests/online.test.mjs`. Run them after any `src/` change.
+- **Harnesses** measure robot strength. They are deterministic for a seed; use a fresh seed for a confirmation run, and
+  enough boards to beat the standard error they print. Most take `workers` (keep to 4 or fewer on the shared machine).
+- **Benches** measure speed. Most also print a hash or dump of every decision: compare it before/after to prove a speed
+  change did not change play.
+- Times below are wall time on this machine (Apple silicon, shared with other jobs) at the arguments shown; "~" = estimate
+  from the file's notes or a short run.
+
+## Which harness to use
+
+| Question | Canonical | Notes |
+|---|---|---|
+| Does a bidding change gain? (card play) | `bidsim.js` | Paired, BID_OFF key or `k:knob=value`; heuristic card play. Deals `seededRand('bidsim-'+seed)`. |
+| Does a bidding change gain? (double dummy) | `bidslam19.js` | Owner rule (2026-12-01): judge slam bidding by double dummy. Solves only deals whose auction changed, so 100,000s of deals are cheap. |
+| Where does the bidding lose? | `bidpar.js`, `bidloss.js` | Need the DD cache from `bidddsim.js` for the seed first. |
+| Robots partnering people | `bidhuman.js`, `bidoverbid.js` | Need the `bidddsim.js` DD cache. |
+| Heuristic card play (bots.js botPlay) | `heurstim.js` | Against the frozen previous heuristic (`fixtures/basebots5.js`) or `BASE=`; `END=1` for the server's endgame search + rollouts; `leak` mode. |
+| A defence feature (BOT_OFF key) | `defsim.js` | Paired, declarer = shipped robot. |
+| Rollouts (bots.js botRollout) | `r19-stim.js` (vs heuristic), `r19-vsdd.js` (vs double-dummy-sampling opponents) | Round 19-22 copies of heurstim with ROLL_* knobs. |
+| Page robot (double-dummy sampling, ddplay.js) | `ddacc.js` (per decision, cheap), `playsim.js` (whole boards) | `simcache.js` keeps solver results on disk. |
+| Opening leads | `leadsim.js` | gen once, then score/fit. |
+| Server CPU per robot step | `perfsim.mjs` (one bundle, decision hash), `perfsimab.mjs` (in-process A/B) | Cold-process rollout CPU: `r22-rollcpu.mjs`, compared across configs by `r23-warmcmp.mjs`. Bidding cold CPU: `r23-bidcpu.mjs`. |
+| Worker (src/worker.js) CPU and storage | `serverbench.mjs` | Old commit vs working tree in Node. |
+| Page load / memory / layout | `loadperf.pw.mjs` (slow phone start-up), `memsoak.pw.mjs` (heap growth), `layout.pw.mjs` (no forced layouts), `menucls.pw.mjs` (layout shift) | |
+| Robot bidding speed | `bidbench.js` | Prints every call too: `cmp` the out file between versions. |
+| Solver / endgame speed | `solverbench.mjs`, `endbench.mjs`, `perfend.mjs`, `perfab.mjs` | Node-count dumps for identical-decision checks. |
+
+## Shared helpers: tests/lib/
+
+New tests should use these instead of copying the code again.
+
+| File | Gives | Used by |
+|---|---|---|
+| `lib/vmload.js` | `loadPage('bidding.js')`: load a page script with its functions as globals (export line dropped); `pageContext(extra)` for a separate vm context | describe.js, flashcards.js |
+| `lib/deal.js` | `robotBoard(rand, n, {botCall, max})` -> `{n, dealer, vul, hands, auction, contract}`; `robotAuction(hands, dealer, vul, botCall, max)`; `handText(hand)`. Seeded dealing itself is `seededRand(str)` + `deal(rand)` in js/engine.js. Keep each harness's seed string when migrating it. | bidshow.js |
+| `lib/worker.mjs` | `workerAt(commit)`, `currentWorker(extraSource)`, `bundleWorker(src)`: src/worker.js bundled by esbuild with the `cloudflare:workers` stub and imported; `game()` imports src/game.js; `MockStorage` (Durable Object storage that counts rows read/written and alarms) | robotsplit.mjs, matchsync.mjs, dailypost.mjs, serverbench.mjs |
+| `lib/pw.mjs` | `chromium` (playwright-core from NODE_PATH, the current folder or bridge/node_modules), `serve({route, delay, api})` static server for bridge/ with `/config.js` stubbed, `args()` for `--k=v` flags, `checks()` ok/FAIL counter with `done()`, `sleep` | ownexpl, lazyload, lobbypoll (fully); serve() only: counting, scoring, dealgen, missed, declarer, defence, drills, drillbid, menucls, memsoak, stab (.pw.mjs) |
+
+Other shared code: `simcache.js` (disk cache for solver harnesses), `fixtures/ddcache.js` (the bidding harnesses' DD
+cache, bridge-dd-<seed>.json in the OS temp folder), `fixtures/guard.js` (loads a baseline bidding fixture with the test
+knobs cleared).
+
+## Unit tests (Node)
+
+| File | Checks | Run | Time | npm |
+|---|---|---|---|---|
+| `all.js` | Runner for npm test (parallel, output in list order; `sim.js` shows its last line) | `node tests/all.js [jobs]` | ~40 s | (is npm test) |
+| `test.js` | Scoring, IMP table, auction legality | `node tests/test.js` | 0.1 s | npm |
+| `rubbertest.js` | Rubber and Chicago scoring (js/rubber.js) | `node tests/rubbertest.js` | 0.1 s | npm |
+| `minitest.js` | MiniBridge rules and robot play with no auction | `node tests/minitest.js 200` | 0.2 s | npm |
+| `ddtest.js` | WebAssembly DD solver vs brute force; reused vs fresh instance; ddView/ddDeals/ddSample | `node tests/ddtest.js 200` | 6 s | npm |
+| `bidfuzz.js` | Robots facing random (human) calls: legal, no throw, auctions end | `node tests/bidfuzz.js 1000` | 0.3 s | npm |
+| `describe.js` | Every robot call has a sane explanation (describeCall) | `node tests/describe.js 500` | 0.4 s | npm |
+| `rulesfuzz.js` | Rules vs independent reference implementations (scoring, rotation, legality, par, PBN) | `node tests/rulesfuzz.js 600` | 2.5 s | npm |
+| `sharetest.js` | Deal links, PBN and LIN import (js/share.js) | `node tests/sharetest.js` | 0.1 s | npm |
+| `dealgentest.js` | Deal setup: parsing, constraints met, PBN | `node tests/dealgentest.js` | 9 s | npm |
+| `countingtest.js` | Counting practice answers recomputed from the hands | `node tests/countingtest.js` | 0.4 s | npm |
+| `scoringtest.js` | Scoring practice (hand-worked and recomputed scores, IMPs, MPs, LTC) | `node tests/scoringtest.js` | 0.2 s | npm |
+| `defencetest.js` | Defence practice problems checked independently | `node tests/defencetest.js 15` | 3.4 s | npm |
+| `declarertest.js` | Declarer practice problems checked independently | `node tests/declarertest.js 15` | 5.2 s | npm |
+| `missedtest.js` | Missed-problem saves, schedule and choice (defence, declarer) | `node tests/missedtest.js` | 1.7 s | npm |
+| `drilltest.js` | "Your mistakes" play problems, Leitner queue | `node tests/drilltest.js` | 0.2 s | npm |
+| `drillbidtest.js` | "Your mistakes" bidding problems (drBidExtract) | `node tests/drillbidtest.js` | 0.3 s | npm |
+| `workerbuild.js` | src/worker.js bundles (esbuild) | `node tests/workerbuild.js` | 2 s | npm |
+| `sim.js` | 3,000 robot boards: no illegal call/card, no endless auction; last line = stats (`"errors":0`, `"long":0`) | `node tests/sim.js` | 1.5 s | npm |
+| `flashcards.js` | Flashcards and explorer helpers | `node tests/flashcards.js [n]` | 0.2 s | npm (from round 24) |
+| `playfromtest.js` | Play from here / Just declare helpers (js/playfrom.js) | `node tests/playfromtest.js` | 0.2 s | npm (from round 24) |
+| `claimtest.js` | Claim solver vs minimax and DDS, claim CPU, claim flows (needs `node build.mjs`) | `node tests/claimtest.js` | 68 s | no |
+| `claimsim.js` | Robots claiming in whole games on the server bundle: claim = DD result | `node tests/claimsim.js [300]` | ~1-2 min | no |
+| `leadvul.js` | Round 20 one-off: vulnerability's effect on botLead / shown() | `node tests/leadvul.js` | ~10 s | no (obsolete: finding recorded in REVIEW-r20-playperf20) |
+
+## Server tests in Node (no wrangler)
+
+All need `node build.mjs` first and compare src/worker.js with a base commit (first argument).
+
+| File | Checks | Time |
+|---|---|---|
+| `serverbench.mjs` | Daily leaderboard, lobby list, robot table: identical answers vs base; CPU and rows read. Canonical Worker bench. | 2 s at `e823147 1000` |
+| `robotsplit.mjs` | Robot claim check split from its card (round 21): same play, CPU per alarm | 5 s |
+| `matchsync.mjs` | Board chunks and team-match sync (round 22) | 34 s |
+| `dailypost.mjs` | Daily results stored as chunks (rounds 21-22), across wakes and rollbacks | 1.5 s |
+
+## Online tests (need wrangler dev)
+
+| File | Checks | Run | Time |
+|---|---|---|---|
+| `online.test.mjs` | End-to-end table flows with WebSocket clients | `BRIDGE_URL=... node tests/online.test.mjs` (TEST_TIME_SCALE on for time limits) | 263 s |
+| `online-multi.test.mjs` | Races, two tabs, reconnects, stand-ins, rate limits | same | ~2 min |
+| `online-adv.test.mjs` | Hostile/careless clients | same | ~30 s |
+| `online-net.test.mjs` | Sleeping phones, dead connections, claim/undo races | wrangler with `TEST_STALE_MS:3000`, then `BRIDGE_URL=... STALE_MS=3000 node tests/online-net.test.mjs` | ~2 min |
+| `online-stab.test.mjs` | Sleep through a robot move, floods, table limit | wrangler with `TEST_STALE_MS:3000` | ~2 min |
+| `online-restart.test.mjs` | Durable Object evicted mid-board (starts its own wrangler on `PORT`, default 8961: pick a free one) | `PORT=<free> node tests/online-restart.test.mjs` | ~1 min |
+| `daily.test.mjs` | Daily results API: honest boards accepted, refusals | `BRIDGE_URL=... node tests/daily.test.mjs` | ~30 s |
+| `online-sleep.pw.mjs` | Playwright: page sleeps mid-board, reconnects, takes its seat back | wrangler with `TEST_STALE_MS:30000` | ~1 min |
+| `swonline.pw.js` | Playwright: online table + update reload keeps the seat | `node tests/swonline.pw.js http://localhost:8873/` | ~1 min |
+
+## Playwright page tests (serve bridge/ themselves)
+
+| File | Checks | Time |
+|---|---|---|
+| `stab.pw.mjs` | Targeted stability: reload mid-board, double taps, ... | 82 s |
+| `ui-stab.pw.mjs` | Round 16 checks: API timeout toast, offline, CLS | ~1 min |
+| `soak.pw.mjs` | Long random soak of practice screens (`--mode`, `--vp`) | as long as asked |
+| `counting.pw.mjs`, `dealgen.pw.mjs`, `declarer.pw.mjs`, `defence.pw.mjs`, `drills.pw.mjs`, `drillbid.pw.mjs`, `scoring.pw.mjs`, `missed.pw.mjs` | One practice screen each at 390 and 1280 px (some light and dark): flow, keys, focus, answers | 8-26 s each (dealgen 26, drills 20) |
+| `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
+| `ownexpl.pw.mjs` | Own calls show the partner robot's reading | 8 s |
+| `lazyload.pw.mjs` | Practice files loaded after the home page; early tap opens once | 13 s |
+| `lobbypoll.pw.mjs` | Lobby polling every 30 s only while visible (fake clock) | 4 s |
+| `practicesave.pw.mjs` | Practice save split in two keys; old format loads; save cost | ~30 s |
+| `layout.pw.mjs` | Page perf: no forced layouts, observed sizes = measured | ~1 min |
+| `loadperf.pw.mjs` | Page perf: start-up on slow phone (4x CPU, Slow 4G), repeat and offline visit | ~1 min |
+| `memsoak.pw.mjs` | Page perf: heap, DOM nodes, listeners, workers over a long session | 8 min (501 s, 3 in parallel) |
+| `menucls.pw.mjs` | Page perf: layout shift when a practice menu changes (flaky under load) | 25 s |
+| `swupdate.pw.js` | Service worker: versions A-D, safe-moment reload, practice survives (`node tests/swupdate.pw.js .`) | ~1-2 min |
+| `swhash.pw.js` | Service worker copies only changed files (by hash) | ~1 min |
+| `swprune.pw.js` | Old worker does not prune the installing copy | ~1 min |
+| `swrace.pw.js` | Three versions: pins kept across install | ~1 min |
+
+## Bidding harnesses
+
+| File | What | Time |
+|---|---|---|
+| `bidsim.js` | **Canonical** paired feature test, card play | <1 s for 400 boards (`400 k:ntq=32 orgt24 3`; only boards whose auction changes are played) |
+| `bidslam19.js` | **Canonical** paired test scored double dummy (rare/slam features) | 1.2 s for 2,000 deals (9 changed); DD solves dominate |
+| `bidddsim.js` | Current bidding vs the pre-2/1 bidding (`fixtures/oldbid.js`) or `--base=basebidN`, DD-scored; also builds the DD cache the next four read | minutes per 1,000 boards (DD solves) |
+| `bidpar.js` | Where self-play lands away from par, by kind | fast once the cache exists |
+| `bidloss.js` | Uncontested auctions vs best DD contract | fast once the cache exists |
+| `bidhuman.js` | Robots partnering a "human" who deviates once a board | fast once the cache exists |
+| `bidoverbid.js` | Robots vs a reckless overbidding human | fast once the cache exists |
+| `bidshow.js` | Print auctions with hands (`node tests/bidshow.js 10 1 "^1S P 1N"`) | <1 s |
+| `bidwhy.js` | Why one robot call (`node tests/bidwhy.js "K7.JT74.94.AQT87" N N "P P 1D 1S"`) | <1 s |
+| `bidsim18.js` | Superseded: wrapper reproducing round 18's numbers with bidsim.js | |
+
+## Card play and lead harnesses
+
+| File | What | Time |
+|---|---|---|
+| `heurstim.js` | **Canonical** heuristic card play vs previous heuristic (cmp / leak) | 2.3 s for `100 cmp heurstim 2` |
+| `defsim.js` | **Canonical** defence feature, paired | ~1 min a 600 boards (est.) |
+| `playsim.js` | DD-sampling robot vs heuristic, whole boards | slow: ~0.2-0.3 s a decision |
+| `ddacc.js` | DD-sampling decisions scored DD (current vs NEW options) | minutes a 200 boards |
+| `leadsim.js` | Opening leads: gen data set, then score/fit/tune | gen slow, score fast |
+| `heurfit.js` | Fit heuristic suit-choice weights to DD/rollout targets | minutes |
+| `r19-stim.js` | Rollouts on/off (ROLL_* knobs) against the heuristic; used by roll22 | as heurstim |
+| `r19-vsdd.js` | Rollouts against DD-sampling opponents | slow |
+| `r19-ddacc.js` | Rollouts' changed decisions scored DD on the real deal | minutes |
+| `ddacc-lim.js` | Round 13-14 copy of ddacc.js with LVF/LIMF filters (auction limit work) | superseded by ddacc.js except for LIMF |
+| `r18-stim.js` | Superseded by r19-stim.js (round 18 copy of heurstim, SIDE=) | |
+| `r18-clsacc.js` | Obsolete: round 18 ddClasses fix check (copy of ddacc) | |
+| `r18-hfdump.js`, `r18-fit.js`, `r18-refeat.js` | Round 18 offline refit of BOT_DLEAD_W / BOT_SWITCH_W (dump, fit, recompute features) | keep for the next refit |
+
+## Benches
+
+| File | What | Time |
+|---|---|---|
+| `perfsim.mjs` | **Canonical** server CPU per robot step + decision hash (`[game.mjs] [seed] [boards]`) | 0.2 s for `src/game.js p 5` (default 30 boards) |
+| `perfsimab.mjs` | perfsim as in-process A/B of two bundles | minutes |
+| `r22-rollcpu.mjs` | **Canonical** cold-process CPU per robot card (rollout budget) | ~30 s |
+| `r23-warmcmp.mjs` | Compares rollcpu configs, min over REP processes | minutes |
+| `r23-bidcpu.mjs` | Cold-process CPU per robot call | ~10 s |
+| `perfend.mjs`, `perfab.mjs` | Warm endgame / claim cost; A/B of two bundles | ~1 min |
+| `endbench.mjs` | botEndgame decisions + node counts (identical-decision check) | ~1 min |
+| `solverbench.mjs` | Claim solver node counts + hash (identical-result check) | 1.7 s (600 positions) |
+| `bidbench.js` | **Canonical** robot bidding speed + every call (identity) | ~20 s at 20,000 deals |
+| `drbidbench.js` | drBidExtract speed + identity | ~10 s |
+| `serverbench.mjs` | Worker bench (see server tests) | 2 s |
+
+## Other files
+
+- `simcache.js`: library (disk cache for playsim, ddacc, heurstim, heurfit; `NOCACHE=1` off).
+- `notes-ben-leads.md`: notes on BEN's opening-lead model (licence, why it is not used).
+- `fixtures/`: frozen baselines. `basebidN.js` = js/bidding.js at the start of round N (`basebid.js` before the
+  constructive changes), `basebotsN.js` = js/bots.js heuristic baselines (`basebots5.js` is heurstim's default),
+  `oldbid.js` = bidding before the 2/1 rewrite, `guard.js`, `ddcache.js` (see above). `fixtures/r16-*.js` are round 16
+  one-off analysis scripts (lead fit, limit violations; see HANDOFF-r16-play16.md), not fixtures; `r16-xh.js` is
+  referenced nowhere.
+
+## Layout
+
+Files stay flat in tests/ for now: dozens of comments in js/*.js, src/, sw.js and the HANDOFF/REVIEW notes name
+`tests/<file>`, and other agents edit these files in parallel. A move into unit/ pw/ online/ harness/ bench/ subfolders
+needs those references changed in the same commit.

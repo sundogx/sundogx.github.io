@@ -1,27 +1,12 @@
 // Own calls with a robot partner: each of South's calls shows (title / tap) what the robots' 2/1 system reads it as.
 //   node tests/ownexpl.pw.mjs
-import { createRequire } from 'node:module';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
+import { chromium, args, serve, checks, sleep } from './lib/pw.mjs';
+const A = args();
 const phone = false;
 const want = n => !A.only || A.only.split(',').includes(String(n));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split(/[?#]/)[0]);
-  if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("window.BRIDGE_API = '';"); }
-  if (p.endsWith('/')) p += 'index.html';
-  const f = path.join(ROOT, p);
-  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const BASE = `http://localhost:${server.address().port}/`;
+const srv = await serve(), BASE = srv.base;
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
-let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
+const C = checks(), { check } = C;
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
 const page = await ctx.newPage(); const errs = [];
 page.on('pageerror', e => errs.push(String(e)));
@@ -48,4 +33,4 @@ check(bid && bid.t && bid.t.startsWith('Your robot partner reads this as:'), `So
 const opp = await page.evaluate(() => [...document.querySelectorAll('.agrid [title]')].map(e => e.getAttribute('title')).filter(t => /Your robot partner/.test(t)).length);
 check(opp === cells.filter(c => c.t).length, 'only South\'s calls carry the partner reading');
 check(!errs.length, 'no page errors ' + errs.join(' / '));
-await browser.close(); server.close(); process.exit(fails ? 1 : 0);
+await browser.close(); await srv.close(); process.exit(C.done() ? 1 : 0);

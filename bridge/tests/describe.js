@@ -1,10 +1,9 @@
 // describeCall (js/bidding.js): every call in robot auctions gets a sensible explanation, and it never throws.
 //   node tests/describe.js [boards] [auctions to print]
-const path = require('path'), fs = require('fs'), vm = require('vm');
 Object.assign(globalThis, require('../js/engine.js'));
 const B = require('../js/bots.js');
 // load bidding.js as the page does (its functions as globals): describeCall is not exported for the server
-vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js/bidding.js'), 'utf8').replace(/^if \(typeof module[^\n]*$/m, ''));
+require('./lib/vmload.js').loadPage('bidding.js');
 const N = +process.argv[2] || 1000, SHOW = +process.argv[3] || 0;
 let calls = 0, problems = 0;
 const bad = (...a) => { problems++; if (problems <= 20) console.log('problem:', ...a); };

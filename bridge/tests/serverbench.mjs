@@ -10,27 +10,14 @@ import { execFileSync } from 'child_process';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import assert from 'assert';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { createRequire } from 'module';
+import { workerAt, currentWorker } from './lib/worker.mjs';
 const require = createRequire(import.meta.url);
-const esbuild = require('esbuild');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.argv[2] || 'e823147';
 const SIZES = (process.argv[3] || '1000,4000,20000').split(',').map(Number);
 
 // ---------- bundle both versions ----------
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'srvbench-'));
-const stub = { name: 'cf', setup(b) {
-  b.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cf', namespace: 'cf' }));
-  b.onLoad({ filter: /.*/, namespace: 'cf' }, () => ({ contents: 'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }' }));
-} };
-async function bundle(name, contents) {
-  const out = path.join(tmp, name + '.mjs');
-  await esbuild.build({ stdin: { contents, resolveDir: path.join(root, 'src'), sourcefile: name + '.js' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, plugins: [stub], logLevel: 'error' });
-  return import(pathToFileURL(out).href);
-}
-globalThis.WebSocketRequestResponsePair = class { constructor(a, b) { this.a = a; this.b = b; } };
-const oldSrc = execFileSync('git', ['show', base + ':bridge/src/worker.js'], { cwd: root }).toString();
-const OLD = await bundle('old', oldSrc), NEW = await bundle('new', fs.readFileSync(path.join(root, 'src/worker.js'), 'utf8'));
-fs.rmSync(tmp, { recursive: true, force: true });
+const OLD = await workerAt(base), NEW = await currentWorker();
 
 // ---------- mock Durable Object storage (counts rows read and written) ----------
 let fakeNow = 0; const realNow = Date.now; Date.now = () => fakeNow || realNow();

@@ -8,25 +8,13 @@ import { execFileSync } from 'child_process';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import assert from 'assert';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { createRequire } from 'module';
+import { workerAt, currentWorker } from './lib/worker.mjs';
 const require = createRequire(import.meta.url);
-const esbuild = require('esbuild');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.argv[2] || 'bebf03f', B1 = +(process.argv[3] || 60), B2 = +(process.argv[4] || 20);
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'robotsplit-'));
-const stub = { name: 'cf', setup(b) {
-  b.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cf', namespace: 'cf' }));
-  b.onLoad({ filter: /.*/, namespace: 'cf' }, () => ({ contents: 'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }' }));
-} };
-async function bundle(name, contents) { // (each bundle has its own copy of game.js: its own caches and rollout warm-up count, as a new isolate)
-  const out = path.join(tmp, name + '.mjs');
-  await esbuild.build({ stdin: { contents, resolveDir: path.join(root, 'src'), sourcefile: name + '.js' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, plugins: [stub], logLevel: 'error' });
-  return import(pathToFileURL(out).href);
-}
-globalThis.WebSocketRequestResponsePair = class { constructor(a, b) { this.a = a; this.b = b; } };
-const oldSrc = execFileSync('git', ['show', base + ':bridge/src/worker.js'], { cwd: root }).toString();
-const OLD = await bundle('old', oldSrc), NEW = await bundle('new', fs.readFileSync(path.join(root, 'src/worker.js'), 'utf8'));
-fs.rmSync(tmp, { recursive: true, force: true });
+// (each bundle has its own copy of game.js: its own caches and rollout warm-up count, as a new isolate)
+const OLD = await workerAt(base), NEW = await currentWorker();
 const G = await import(pathToFileURL(path.join(root, 'src/game.js')).href);
 
 let fakeNow = 0; const realNow = Date.now; Date.now = () => fakeNow || realNow();

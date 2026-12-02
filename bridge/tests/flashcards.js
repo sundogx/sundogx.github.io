@@ -1,9 +1,8 @@
 // Flashcards and explorer helpers (js/flashcards.js, js/explorer.js): every topic produces cards quickly, each card's
 // robot call is the robot's real call there, the topic classifier agrees, and the explorer's hand parser and
 // example hands work.   node tests/flashcards.js [cards per topic]
-const path = require('path'), fs = require('fs'), vm = require('vm');
 Object.assign(globalThis, require('../js/engine.js'));
-const load = f => vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8').replace(/^if \(typeof module[^\n]*$/m, ''));
+const { loadPage: load } = require('./lib/vmload.js');
 load('bidding.js'); load('explorer.js'); load('flashcards.js');
 const N = +process.argv[2] || 20;
 let bad = 0; const fail = (...a) => { bad++; if (bad <= 20) console.log('problem:', ...a); };

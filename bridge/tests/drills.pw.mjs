@@ -4,6 +4,7 @@
 // page, waits for the play review to find the costly cards, answers a problem wrongly and one rightly (checked against
 // the solver's numbers on the page), the saved progress, N for the next problem, Hand record, Play on from here (a
 // what-if practice table at that card), the More menu, Escape and Leave, no sideways scrolling, and no page errors.
+import { serve } from './lib/pw.mjs';
 import { createRequire } from 'node:module';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
@@ -11,17 +12,7 @@ const { chromium } = require('playwright-core');
 const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split(/[?#]/)[0]);
-  if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("window.BRIDGE_API = '';"); }
-  if (p.endsWith('/')) p += 'index.html';
-  const f = path.join(ROOT, p);
-  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const BASE = `http://localhost:${server.address().port}/`;
+const { server, base: BASE } = await serve(); // tests/lib/pw.mjs: static server for bridge/, /config.js = no server
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
 let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
 const shots = A.shots ? path.resolve(A.shots) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
