@@ -791,9 +791,14 @@ $('leaveBtn').addEventListener('click', leaveTable);
 $('settingsBtn').addEventListener('click', showSettings);
 $('roomBtn').addEventListener('click', () => {
   if (!T || !T.match) return;
-  const code = T.match.otherCode;
-  if (mySeat(T)) doAct('standUp');
-  setTimeout(() => openOnline(code), 150);
+  const code = T.match.otherCode, go = () => { if (mySeat(T)) doAct('standUp'); setTimeout(() => openOnline(code), 150); };
+  // going to the other room empties your seat here: mid-board that stops this room's game, so ask first (as leaveTable)
+  if (mySeat(T) && (T.phase === 'auction' || T.phase === 'play') && !T.masked) {
+    const m = modal(`<h3>Leave during the board?</h3><p>Your seat in this room will be empty, and its game stops until someone sits there or adds a robot.</p><div class="row"><button class="btn primary" id="leaveYes">Go to the ${T.match.room === 'Open' ? 'Closed' : 'Open'} room</button><button class="btn" data-close="1">Stay</button></div>`, true);
+    m.querySelector('#leaveYes').addEventListener('click', () => { closeModal(); go(); });
+    return;
+  }
+  go();
 });
 $('dailyLeave').addEventListener('click', () => $('leaveBtn').click());
 $('soundBtn').addEventListener('click', () => { soundOn = !soundOn; $('soundBtn').textContent = soundOn ? 'Sound: on' : 'Sound: off'; $('soundBtn').setAttribute('aria-pressed', soundOn); if (soundOn) beep(); });
@@ -903,6 +908,7 @@ async function loadLobby() {
   let tables;
   try { tables = (await api('/api/tables')).tables; }
   catch (e) { el.innerHTML = navigator.onLine === false ? '<div class="empty">You\'re offline. Practice with robots still works; the table list comes back when you reconnect.</div>' : '<div class="empty">Couldn\'t load the table list. Check your connection, then tap Refresh.</div>'; return; }
+  tables = tables.filter(t => !(Date.now() - (goneTables.get(t.code) || 0) < 60e3)); // (just closed: see goneTables in js/net.js)
   if (window.Notify && tables.length) { const all = tables.length; tables = Notify.filterTables(tables); if (!tables.length) { el.innerHTML = `<div class="empty">None of the ${all} open tables match the filter.</div>`; return; } } /* feature: notify */
   if (!tables.length) { el.innerHTML = '<div class="empty">No open tables right now. Open one and invite your friends.</div>'; return; }
   // tables with a free seat (empty or robot) first, then the busiest

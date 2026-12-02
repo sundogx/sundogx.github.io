@@ -33,25 +33,34 @@ const Daily = {
     if (t.board >= Daily.BOARDS) return `<p class="note" style="margin:4px 0 0">That's today's ${Daily.BOARDS} boards. New ones at midnight UTC.</p><div class="row">${lb}</div>`;
     return go.replace('</div>', lb + '</div>');
   },
-  // called on every render of a daily table: post finished boards once (retrying now and then while offline)
+  // Post finished boards that the server hasn't got yet, one after another (retrying now and then while offline).
+  // Called on every render of a daily table, on the home screen, and when the browser comes back online: a board
+  // finished offline used to wait until the daily table was drawn again with a board finished.
   lastTry: 0, busy: false,
-  onRender(t) {
-    if (t.phase !== 'done' || Daily.busy || Date.now() - Daily.lastTry < 20000) return;
+  onRender(t) { Daily.flush(t); },
+  flush(t) {
+    if (!t) t = T && T.daily ? T : Daily.saved();
+    if (!t || !t.daily || !Array.isArray(t.history) || Daily.busy || Date.now() - Daily.lastTry < 20000 || navigator.onLine === false) return;
     t.dailyPosted = t.dailyPosted || {};
     const h = t.history.find(x => x.board <= Daily.BOARDS && !x.replayOf && !t.dailyPosted[x.board]);
-    if (!h || navigator.onLine === false) return;
+    if (!h) return;
     Daily.busy = true; Daily.lastTry = Date.now();
     fetch(API_BASE + '/api/daily', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ date: t.daily, board: h.board, secret: me.secret, name: me.name || 'Player', ...Daily.record(h) }),
     }).then(async r => {
       // posted, already there, or refused for good (an old date, a result the server's replay doesn't accept): don't send it again
-      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) { t.dailyPosted[h.board] = true; Daily.lastTry = 0; if (typeof savePractice === 'function') savePractice(); }
+      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) { t.dailyPosted[h.board] = true; Daily.lastTry = 0; Daily.keep(t); }
       if (!r.ok && r.status !== 409 && r.status !== 429 && r.status < 500) {
         const e = await r.json().catch(() => ({}));
         toast(`Board ${h.board} was not added to the leaderboard${e.error ? ': ' + e.error : ''}`, 5000);
       }
-    }).catch(() => {}).finally(() => { Daily.busy = false; });
+    }).catch(() => {}).finally(() => { Daily.busy = false; if (!Daily.lastTry) Daily.flush(); }); // then the next unposted board
+  },
+  // remember what was posted in the saved daily table (savePractice skips a table whose version it has saved)
+  keep(t) {
+    const s = Local.get('bt:daily');
+    if (s && s.id === t.id) { s.dailyPosted = { ...(s.dailyPosted || {}), ...t.dailyPosted }; Local.set('bt:daily', s); }
   },
   // What the server replays (src/worker.js dailyCheck): the calls from the dealer, the cards in order, and for a
   // board that ended in a claim the tricks it gave declarer's side of those left. The server deals the board itself
@@ -100,6 +109,7 @@ const Daily = {
     { const p = m.querySelector('[data-daily-b][aria-pressed="true"]'); if (p) p.focus({ preventScroll: true }); } /* feature: a11y */
   },
   renderHome() {
+    Daily.flush();
     const s = Daily.saved(), btn = $('dailyBtn');
     if (!btn) return;
     const cur = s && s.daily === Daily.today() ? s : null;
@@ -115,6 +125,7 @@ if (typeof robotClaimCount === 'function') {
   const count = robotClaimCount;
   robotClaimCount = (t, seat, ...a) => { const n = count(t, seat, ...a); return n != null && t.daily && !Daily.serverTakes(t, seat, n) ? null : n; };
 }
+window.addEventListener('online', () => { Daily.lastTry = 0; Daily.flush(); });
 document.addEventListener('click', e => {
   if (e.target.closest('#dailyBtn')) Daily.start();
   else if (e.target.closest('[data-daily-lb]')) Daily.showLeaderboard();

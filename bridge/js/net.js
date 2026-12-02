@@ -3,7 +3,7 @@
 // so it can use app.js helpers ($, toast, render, T, ...).
 
 const Net = {
-  ws: null, code: null, retry: 0, gotState: false, pingTimer: null, lastMsg: 0, onFirst: null, hist: [], other: [], chat: [],
+  ws: null, code: null, retry: 0, gotState: false, pingTimer: null, lastMsg: 0, onFirst: null, hist: [], other: [], chat: [], chatSent: [],
   open(code, onFirst) {
     this.close();
     this.code = code; this.retry = 0; this.gotState = false; this.onFirst = onFirst;
@@ -21,6 +21,7 @@ const Net = {
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.check(ws), 25000);
     };
+    let fresh = true; // this connection's first table state not seen yet
     ws.onmessage = e => {
       if (this.ws === ws) this.lastMsg = Date.now();
       if (e.data === 'pong' || this.ws !== ws) return;
@@ -35,14 +36,27 @@ const Net = {
         if (typeof m.now === 'number') clockSkew = m.now - Date.now();
         if (first && this.onFirst) { const f = this.onFirst; this.onFirst = null; f(); }
         if (first) rememberTable(T);
-        if (this.chatQueue && this.chatQueue.length && ws.readyState === 1) { this.chatQueue.forEach(c => ws.send(JSON.stringify(c))); this.chatQueue = []; }
-        if (this.pending) { const p = this.pending; this.pending = null; if (p.mark === playMark(T) && ws.readyState === 1) ws.send(JSON.stringify(p.msg)); else toast('The table moved on while you were reconnecting, so your move wasn\'t sent.'); }
+        if (this.chatQueue && this.chatQueue.length && ws.readyState === 1) { this.chatQueue.forEach(c => { ws.send(JSON.stringify(c)); this.chatSent.push({ msg: c, ws, at: Date.now() }); }); this.chatQueue = []; }
+        // a move sent on a connection that turned out to be dead (no close seen yet: a network change, a phone
+        // waking up) never arrived if the table is where it was: send it again once, on the new connection
+        const sent = this.sent, back = fresh; fresh = false;
+        if (sent && (sent.ws !== ws || sent.mark !== playMark(T))) {
+          this.sent = null;
+          if (back && sent.ws !== ws && !this.pending && sent.mark === playMark(T) && Date.now() - sent.at < 120e3) this.pending = sent;
+        }
+        // chat lines likewise: one not in the chat after reconnecting is sent again (lines seen arrive are forgotten)
+        if (this.chatSent.length) {
+          const seen = c => { const v = String(c.msg.args[0] ?? '').trim().slice(0, 200); return this.chat.some(l => l.from === me.id && l.text === v && l.ts >= c.at + clockSkew - 10e3); };
+          this.chatSent = this.chatSent.filter(c => !seen(c) && Date.now() - c.at < 120e3);
+          if (back) for (const c of this.chatSent) if (c.ws !== ws && ws.readyState === 1) { ws.send(JSON.stringify(c.msg)); c.ws = ws; }
+        }
+        if (this.pending) { const p = this.pending; this.pending = null; if (p.mark === playMark(T) && ws.readyState === 1) { ws.send(JSON.stringify(p.msg)); if (RESEND.has(p.msg.name)) this.sent = { msg: p.msg, mark: p.mark, ws, at: Date.now() }; } else toast('The table moved on while you were reconnecting, so your move wasn\'t sent.'); }
         render();
       } else if (m.type === 'think') { // friends mode: work out a robot's card for the server
         robotDDSolve(m.view, m.prefer).then(card => { if (this.ws === ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'thought', key: m.key, card: card || null })); });
-      } else if (m.type === 'error') toast(m.msg);
+      } else if (m.type === 'error') { if (!/slow down/i.test(m.msg || '')) this.sent = null; this.chatSent = []; toast(m.msg); }
       else if (m.type === 'notfound') {
-        const wasOpen = this.gotState, gone = this.code; this.close(); forgetTable(gone); setJoinState(null);
+        const wasOpen = this.gotState, gone = this.code; this.close(); forgetTable(gone); setJoinState(null); goneTables.set(gone, Date.now());
         toast(wasOpen ? (m.closed && m.msg ? m.msg : 'This table has closed.') : 'No table has that code. Check the letters and try again.');
         if (wasOpen) goHome();
       }
@@ -55,13 +69,22 @@ const Net = {
       setTimeout(() => { if (this.ws === ws) this.connect(); }, wait);
     };
   },
-  // Ping; if nothing has come back for a while the connection is dead even though it says it is open, so start a new one.
+  // Ping; if nothing has come back for a while the connection may be dead even though it says it is open: start a new
+  // one unless this ping is answered. (A hidden tab's timers run about once a minute, so on a quiet table the last pong
+  // is often just over 60 s old: reconnecting at once then churned a good connection every minute or so.)
   check(ws = this.ws) {
     if (!ws || this.ws !== ws) return;
     if (ws.readyState === 1) {
-      if (Date.now() - this.lastMsg > 60000) { this.reconnect(); return; }
+      if (Date.now() - this.lastMsg > 60000) { this.probe(10000); return; }
       ws.send('ping');
     }
+  },
+  // Is the connection alive? A ping always gets a pong: if nothing at all has come back within ms, start a new one
+  // (a move made on a dead connection used to wait up to a minute for check() to notice).
+  probe(ms) {
+    const ws = this.ws; if (!ws || ws.readyState !== 1) return;
+    const at = Date.now(); ws.send('ping');
+    setTimeout(() => { if (this.ws === ws && ws.readyState === 1 && this.lastMsg < at) this.reconnect(); }, ms);
   },
   reconnect() {
     const old = this.ws; if (!old || !this.code) return;
@@ -69,21 +92,39 @@ const Net = {
     setConn('Reconnecting…'); this.retry = 0; this.connect();
   },
   send(msg) {
-    if (this.ws && this.ws.readyState === 1) { this.ws.send(JSON.stringify(msg)); return true; }
+    if (msg.type === 'act' && RESEND.has(msg.name) && T && !T.local && !T.masked && msg.pm === undefined) msg = { ...msg, pm: progMark(T) };
+    if (this.ws && this.ws.readyState === 1) {
+      this.ws.send(JSON.stringify(msg));
+      if (msg.type === 'act' && msg.name !== 'chat') this.sent = null; // only the latest move may be sent again (a card then an undo: never the card again)
+      if (msg.type === 'act' && RESEND.has(msg.name) && T && !T.local) { this.sent = { msg, mark: playMark(T), ws: this.ws, at: Date.now() }; this.probe(8000); }
+      else if (msg.type === 'act' && msg.name === 'chat') { this.chatSent = this.chatSent.concat({ msg, ws: this.ws, at: Date.now() }).slice(-10); this.probe(8000); }
+      return true;
+    }
     // Hold one move made while reconnecting; it's sent if the table hasn't changed in the meantime.
     if (msg.type === 'act' && msg.name === 'chat' && T && !T.local) { (this.chatQueue = this.chatQueue || []).push(msg); if (this.chatQueue.length > 10) this.chatQueue.shift(); toast('Reconnecting. Your message will be sent as soon as the connection is back.'); return false; }
-    if (msg.type === 'act' && T && !T.local) { this.pending = { msg, mark: playMark(T) }; toast('Reconnecting. Your move will be sent as soon as the connection is back.'); return false; }
+    if (msg.type === 'act' && T && !T.local) { this.sent = null; this.pending = { msg, mark: playMark(T) }; toast('Reconnecting. Your move will be sent as soon as the connection is back.'); return false; }
     toast('Not connected yet. Your move wasn\'t sent, so try again in a moment.');
     return false;
   },
   close() {
-    const ws = this.ws; this.ws = null; this.code = null; this.pending = null; this.chatQueue = []; clearInterval(this.pingTimer); setConn('');
+    const ws = this.ws; this.ws = null; this.code = null; this.pending = null; this.sent = null; this.chatQueue = []; this.chatSent = []; clearInterval(this.pingTimer); setConn('');
     if (ws) try { ws.close(1000); } catch (e) { }
   },
 };
 // After a phone sleeps or changes network, check the connection as soon as the page is back.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Net.ws && Net.ws.readyState === 1 && Date.now() - Net.lastMsg > 30000) Net.reconnect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Net.ws && Net.ws.readyState === 1) { if (Date.now() - Net.lastMsg > 30000) Net.reconnect(); else Net.probe(5000); } });
 window.addEventListener('online', () => { if (Net.ws && Net.code) Net.reconnect(); });
+// Gone offline: the connection is dead even if it still says open (moves made now are held, see send)
+window.addEventListener('offline', () => { if (Net.ws && Net.code) Net.reconnect(); });
+// moves that are sent again if they were lost with a dead connection (each is applied at most once: once it is, the table has moved on)
+// Only these: an open claim or undo request isn't in playMark, so an answer sent again could answer a newer one.
+// Each carries pm (the server's progressMark when it was made): the server ignores it at another position, so a
+// first copy that arrives late after the copy sent again is not applied twice.
+const RESEND = new Set(['card', 'call', 'next']);
+const progMark = t => t.board + ':' + t.auction.length + ':' + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
 let watchers = 0;
+// Tables found closed in the last minute: the lobby leaves them out (the server's list can lag a few seconds behind
+// a close, and the page goes home and asks for it at once, so the closed table stayed listed until the next ask, 30 s)
+const goneTables = new Map();
 function setConn(text) { const el = $('connState'); if (el) el.textContent = text; }
 

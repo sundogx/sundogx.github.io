@@ -6,6 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 import * as G from './game.js';
 import { BoardStore } from './board-store.js';
 import { cleanName, idFromSecret, tableStub, lobbyStub, hex } from './util.js';
+const MARKED = new Set(['card', 'call', 'next']); // moves checked against the mark the page sends (pm)
 import { IDLE_DELETE_MS, live, staleMs, setTestKnobs, idleLimit, deadline, ACTIONS, progressMark, announceBoth, tidyPresence, passHost, hostDue, awayBlocking } from './table-rules.js';
 
 const { SEATS, A } = G;
@@ -229,7 +230,11 @@ export class TableRoom extends DurableObject {
     const fn = typeof m.name === 'string' && Object.hasOwn(ACTIONS, m.name) ? ACTIONS[m.name] : null;
     if (!fn) return;
     const args = Array.isArray(m.args) ? m.args.slice(0, 3) : [];
-    await this.apply(u, t => fn(t, u, ...args), ws);
+    // pm: where the game stood when the player made this move (progressMark). A move sent again after a reconnect
+    // (js/net.js) whose first copy arrived late must not be applied twice: a card, call or next made for another
+    // position is ignored. Clients without pm (older pages) are not checked.
+    const pm = MARKED.has(m.name) && typeof m.pm === 'string' ? m.pm : null;
+    await this.apply(u, t => pm !== null && pm !== progressMark(t) ? false : fn(t, u, ...args), ws);
   }
 
   async webSocketClose(ws) {

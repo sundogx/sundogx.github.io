@@ -106,6 +106,8 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `daily.test.mjs` | Daily results API: honest boards accepted, refusals | `BRIDGE_URL=... node tests/daily.test.mjs` | ~30 s |
 | `chatreturn.pw.mjs` | Playwright: leave an online table with the chat scrolled up, come back: the chat shows its latest line (phone, desktop) | wrangler, then `node tests/chatreturn.pw.mjs http://localhost:<port>/` | 15 s |
 | `online-sleep.pw.mjs` | Playwright: page sleeps mid-board, reconnects, takes its seat back | wrangler with `TEST_STALE_MS:30000` | ~1 min |
+| `online-client.pw.mjs` | Playwright: the page on flaky networks: offline mid-auction, a silently dead connection mid-play, drops with a claim or undo pending, two tabs, daily results posted after being offline | wrangler with `TEST_STALE_MS:30000`, then `node tests/online-client.pw.mjs http://localhost:<port>/ [--only=offline,dead,pending,tabs,daily]` | ~2 min |
+| `online-dupmark.test.mjs` | A move with a stale progress mark (a late first copy after a resend) is ignored; moves without a mark still work | `BRIDGE_URL=... node tests/online-dupmark.test.mjs` | ~10 s |
 | `swonline.pw.js` | Playwright: online table + update reload keeps the seat | `node tests/swonline.pw.js http://localhost:8873/` | ~1 min |
 
 ## Playwright page tests (serve bridge/ themselves)
