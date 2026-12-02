@@ -15,7 +15,7 @@ import { workerAt, currentWorker } from './lib/worker.mjs';
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.argv[2] || 'b3326f2', BOARDS = +(process.argv[3] || 110);
-const OLD = await workerAt(base), NEW = await currentWorker('\nexport { BoardStore };');
+const OLD = await workerAt(base), NEW = await currentWorker("\nexport { BoardStore } from './board-store.js';");
 const G = await import(pathToFileURL(path.join(root, 'src/game.js')).href);
 
 let fakeNow = 0; const realNow = Date.now; Date.now = () => fakeNow || realNow();
