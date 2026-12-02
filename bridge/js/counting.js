@@ -178,7 +178,7 @@ function ctWorker() {
   } catch (e) { CT.noW = true; }
   return CT.w;
 }
-function ctDrop() { clearTimeout(CT.idle); const w = CT.w; CT.w = null; if (w) { w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } } }
+function ctDrop() { clearTimeout(CT.idle); const w = CT.w; CT.w = null; if (w) { w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } } }
 function ctShow(d) {
   Object.assign(CT, { d, shown: 1, phase: 'watch', qs: d.qs.map(q => ({ ...q, got: null })) });
   clearTimeout(CT.idle); CT.idle = setTimeout(ctDrop, CT_IDLE_MS);
@@ -252,7 +252,7 @@ function ctRender() {
   ctRenderScore();
   const info = ctEl('ctInfo'), tab = ctEl('ctTable'), ask = ctEl('ctAsk'), auc = ctEl('ctAuction');
   if (CT.phase === 'dealing' || !CT.d) { info.textContent = 'Dealing…'; tab.innerHTML = ask.innerHTML = '';
-    auc.style.minHeight = auc.offsetHeight ? auc.offsetHeight + 'px' : ''; setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
+    auc.style.minHeight = auc.offsetHeight ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
     return; }
   const d = CT.d, n = d.tricks.length, done = CT.phase === 'done';
   info.innerHTML = `Dealer ${SEAT_NAME[d.dealer]}, ${vulText(d.vul)}. You are South, declaring ${contractHTML(d.contract)}. ${CT.phase === 'watch' ? `Count the cards: questions after trick ${n}.` : ''}`;

@@ -2,16 +2,21 @@
 // move pending: it must come back with the same board, chat and record, and the robots must go on by themselves.
 // wrangler dev can't hibernate an object on demand, so this kills and restarts its own server on the same
 // storage (the closest thing: memory is lost, storage and alarms stay; connections drop, so pages reconnect).
-//   node tests/online-restart.test.mjs            (starts `npx wrangler dev` on PORT, default 8961)
+//   node tests/online-restart.test.mjs            (starts `npx wrangler dev` on PORT, default a free port)
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 const { auctionTurn, playTurn } = createRequire(import.meta.url)('../js/engine.js');
 
-const PORT = Number(process.env.PORT) || 8961, BASE = `http://localhost:${PORT}`, WS = `ws://localhost:${PORT}`;
+// a fixed default port clashed with other servers on the shared machine: start() then saw the OTHER server answer and
+// the test ran against it. Ask the OS for a free port, and refuse a given PORT that something already listens on.
+const portFree = p => new Promise(r => { const s = net.createServer().once('error', () => r(false)).listen(p, '127.0.0.1', () => s.close(() => r(true))); });
+const freePort = () => new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const PORT = Number(process.env.PORT) || await freePort(), BASE = `http://localhost:${PORT}`, WS = `ws://localhost:${PORT}`;
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..'), STATE = mkdtempSync(join(tmpdir(), 'bridge-restart-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sec = s => s.padEnd(20, 'x');
@@ -21,6 +26,8 @@ const until = async (cond, ms, step = 50) => { for (let i = 0; i < ms / step; i+
 
 let srv = null;
 async function start() {
+  const taken = !(await portFree(PORT)) || await fetch(BASE + '/', { signal: AbortSignal.timeout(1000) }).then(() => true, () => false);
+  if (taken) throw new Error(`port ${PORT} is already in use`);
   srv = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', STATE, '--var', 'TEST_STALE_MS:3000'], { cwd: DIR, stdio: 'ignore', detached: true });
   const up = await until(async () => { try { return (await fetch(BASE + '/api/tables')).ok; } catch (e) { return false; } }, 60000, 300);
   if (!up) throw new Error('server did not start');

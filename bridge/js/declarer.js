@@ -512,7 +512,7 @@ function dcWorker() {
   } catch (e) { DC.noW = true; DC.err = 'Declarer play practice needs Web Workers, which this browser doesn\'t allow.'; }
   return DC.w;
 }
-function dcDrop() { clearTimeout(DC.idle); const w = DC.w; DC.w = null; if (w) { w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } } }
+function dcDrop() { clearTimeout(DC.idle); const w = DC.w; DC.w = null; if (w) { w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } } }
 function dcAsk() { // (none while reviewing missed problems)
   if (DC.want || DC.group === 'missed') return;
   const w = dcWorker();
@@ -608,7 +608,7 @@ function dcRender() {
   }
   if (DC.phase === 'finding' || !DC.p) {
     info.innerHTML = DC.err ? `<p>${esc(DC.err)}</p><div class="row"><button class="btn" data-dcretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until one of declarer\'s cards matters…</p>';
-    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.offsetHeight + 'px' : ''; setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
+    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ setHTML(auc, auc.offsetHeight || !matchMedia('(max-width: 640px)').matches ? '' : `<div class="dc-auc" style="visibility:hidden" aria-hidden="true">${auctionGridHTML({ seats: {}, auction: [], phase: 'done' }, [], 'N', 'None', 'S')}</div>`); /* round 25: nothing shown before (first problem, or after "Review missed" had none): an empty auction holds its place on phones */ // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
     return;
   }
   const p = DC.p, c = p.contract, mover = p.seat, done = DC.phase === 'done';

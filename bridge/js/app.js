@@ -490,11 +490,51 @@ let practiceSaved = -1, practiceSaveTimer = null;
 let practiceHistSig = '';
 const practiceHistKey = t => { const h = t.history[t.history.length - 1]; return h ? [t.id, t.history.length, h.board, !!h.aided, !!h.other, !!h.mini].join('|') : t.id + '|0'; };
 function writePractice(full) {
-  if (T.daily) { Local.set('bt:daily', /* feature: daily */ { ...T, history: T.history.slice(-60), chat: T.chat.slice(-60), claim: null, savedAt: Date.now() }); return; }
-  const hist = T.history.slice(-60), sig = practiceHistKey(T);
-  if (full || sig !== practiceHistSig) { practiceHistSig = sig; Local.set('bt:practice-hist', { id: T.id, history: hist }); }
-  Local.set('bt:practice', { ...T, history: [], histN: hist.length, chat: T.chat.slice(-60), claim: null, savedAt: Date.now() });
+  if (T.daily) { storageOk(Local.set('bt:daily', /* feature: daily */ { ...T, history: T.history.slice(-60), chat: T.chat.slice(-60), claim: null, savedAt: Date.now() })); return; }
+  if (practiceStale) return; // another tab saved a newer practice: don't write this older one over it
+  let hist = T.history.slice(-60), ok = true;
+  const sig = practiceHistKey(T);
+  if (full || sig !== practiceHistSig) {
+    practiceHistSig = sig;
+    // storage nearly full: keep the last 10 boards rather than none
+    if (!Local.set('bt:practice-hist', { id: T.id, history: hist })) { hist = hist.slice(-10); ok = Local.set('bt:practice-hist', { id: T.id, history: hist }); if (!ok) practiceHistSig = ''; }
+  }
+  storageOk(Local.set('bt:practice', { ...T, history: [], histN: hist.length, chat: T.chat.slice(-60), claim: null, savedAt: Date.now(), tab: TAB_ID, bg: document.hidden || !document.hasFocus() }) && ok);
 }
+// Storage full or blocked (private mode, a full disk): play goes on unsaved; say so once, not after every card. (round 25)
+let storageWarned = false;
+function storageOk(ok) { if (!ok && !storageWarned) { storageWarned = true; toast('This device\'s storage is full or blocked, so this table isn\'t being saved. It is lost if you leave or reload the page.', 6000); } }
+// Practice open in two tabs (round 25): each tab marks its saves. A tab that sees another tab save practice (the
+// storage event) stops saving and stops its robots, so the board it was left on can't overwrite the newer one, and
+// takes the newer table when it is used again: a move, the tab coming back to the screen or getting focus, or at once
+// if it has the focus and the save came from a tab in the background (its robots played on). Never at once otherwise:
+// two tabs that both looked in use would take each other's saves back and forth, both running the robots.
+const TAB_ID = rid(10);
+let practiceStale = false;
+const isPractice = t => !!(t && t.local && !t.daily && !t.whatIf && !t.oneOff); // the table 'bt:practice' holds
+window.addEventListener('storage', e => {
+  if (e.key !== 'bt:practice' || !e.newValue) return;
+  let v = null; try { v = JSON.parse(e.newValue); } catch (er) { }
+  if (!v || v.tab === TAB_ID) return;
+  if (isPractice(T) && v.id === T.id && (v.board < T.board || (v.board === T.board && v.version <= T.version))) { // an older or the same table (a tab left behind saving as it hides)
+    if (!practiceStale && (v.board < T.board || v.version < T.version)) { practiceSaved = -1; practiceHistSig = ''; savePractice(); } // write ours back over it
+    return;
+  }
+  if (isPractice(T)) { practiceStale = true; clearTimeout(practiceSaveTimer); if (v.bg && !document.hidden && document.hasFocus()) practiceCatchUp(); }
+  else if (!T) renderPracticeBtn();
+});
+function practiceCatchUp() {
+  if (!practiceStale) return false;
+  if (!isPractice(T)) return false; // back on the practice table, or Continue practice, loads it
+  const s = savedPracticeLive();
+  if (!s) { practiceStale = false; return false; }
+  if (s.id === T.id && s.board === T.board && s.version === T.version) { practiceStale = false; scheduleRobot(); return false; } // the same table
+  startPractice(false); // (openTable clears practiceStale)
+  toast('This practice went on in another tab: here is the latest board.');
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) practiceCatchUp(); });
+window.addEventListener('focus', () => practiceCatchUp());
 function savePractice() {
   if (!T || !T.local || T.whatIf || T.oneOff || T.version === practiceSaved) return; /* feature: playfrom: whatIf; share, leadtrainer: oneOff */
   clearTimeout(practiceSaveTimer);
@@ -514,6 +554,8 @@ function savedPractice() {
   if (typeof t.histN === 'number') { // the new format: the finished boards are in their own key
     const h = Local.get('bt:practice-hist');
     t.history = h && h.id === t.id && Array.isArray(h.history) ? h.history : [];
+    // the finished boards were saved but the live board wasn't (storage full in between): drop the ones it doesn't know
+    if (t.histN < 60 && t.history.length > t.histN) t.history = t.history.slice(0, t.histN);
     delete t.histN;
     if (t.history.length) practiceHistSig = practiceHistKey(t); // already saved: not written again until it changes
   }
@@ -886,11 +928,15 @@ function closeTableMenus() {
   $('side').classList.remove('open'); $('sideBtn').setAttribute('aria-expanded', 'false'); syncSideInert();
   $('tableView').querySelector('.topbar').classList.remove('open'); $('moreBtn').setAttribute('aria-expanded', 'false');
 }
-function showTableView() {
+// close every practice screen (they hide themselves and stop their workers) without going back anywhere
+function hideOtherScreens() {
   if (typeof BP !== 'undefined' && BP.on) leaveBidPractice(); /* feature: bidpractice */
   if (typeof LT !== 'undefined' && LT.on) leaveLeadTrainer(false); /* feature: leadtrainer */
   if (typeof DR !== 'undefined' && DR.on) leaveDrills(false); /* feature: drills */
   if (typeof bxHideScreens === 'function') bxHideScreens(); /* feature: explorer */
+}
+function showTableView() {
+  hideOtherScreens();
   $('home').classList.add('hidden'); $('tableView').classList.remove('hidden');
   clearInterval(lobbyTimer);
 }
@@ -898,6 +944,7 @@ function openTable(t) { // practice
   if (T && T.local && T !== t) flushPractice(); /* feature: share */ // e.g. "Play this deal" from a practice or daily table
   leaveModals(); Net.close(); clearTimeout(robotTimer); robotTimer = null; // a robot move pending on the old table must not land on this one
   T = t; otherRoom = null; watchers = 0; wasMyTurn = false; clockSkew = 0;
+  if (isPractice(t)) practiceStale = false; // (after the flush above, which a stale tab skips)
   showTableView(); render();
   history.replaceState(null, '', location.pathname);
 }
@@ -926,9 +973,10 @@ function setJoinState(code) {
 }
 function goHome() {
   releaseWakeLock(); leaveModals();
-  if (typeof bxHideScreens === 'function') bxHideScreens(); /* feature: explorer */
+  hideOtherScreens(); // (round 25: drills, lead and bidding practice stayed up under the home screen)
   Net.close(); clearTimeout(robotTimer); robotTimer = null;
   T = null; DD.queue.length = 0; // stop analysing the table you left
+  chatTable = null; sideSig.c = ''; // coming back to this same table redraws its chat and opens it at the latest line
   for (const [k, en] of DD.cache) if (!en.done) DD.cache.delete(k); // ...and let it start again if you come back
   wasMyTurn = false; clockSkew = 0;
   $('tableView').classList.add('hidden'); $('home').classList.remove('hidden');

@@ -102,8 +102,9 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `online-adv.test.mjs` | Hostile/careless clients | same | ~30 s |
 | `online-net.test.mjs` | Sleeping phones, dead connections, claim/undo races | wrangler with `TEST_STALE_MS:3000`, then `BRIDGE_URL=... STALE_MS=3000 node tests/online-net.test.mjs` | ~2 min |
 | `online-stab.test.mjs` | Sleep through a robot move, floods, table limit | wrangler with `TEST_STALE_MS:3000` | ~2 min |
-| `online-restart.test.mjs` | Durable Object evicted mid-board (starts its own wrangler on `PORT`, default 8961: pick a free one) | `PORT=<free> node tests/online-restart.test.mjs` | ~1 min |
+| `online-restart.test.mjs` | Durable Object evicted mid-board (starts its own wrangler on a free port, or `PORT` if given and free) | `node tests/online-restart.test.mjs` | ~1 min |
 | `daily.test.mjs` | Daily results API: honest boards accepted, refusals | `BRIDGE_URL=... node tests/daily.test.mjs` | ~30 s |
+| `chatreturn.pw.mjs` | Playwright: leave an online table with the chat scrolled up, come back: the chat shows its latest line (phone, desktop) | wrangler, then `node tests/chatreturn.pw.mjs http://localhost:<port>/` | 15 s |
 | `online-sleep.pw.mjs` | Playwright: page sleeps mid-board, reconnects, takes its seat back | wrangler with `TEST_STALE_MS:30000` | ~1 min |
 | `swonline.pw.js` | Playwright: online table + update reload keeps the seat | `node tests/swonline.pw.js http://localhost:8873/` | ~1 min |
 
@@ -123,7 +124,9 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `layout.pw.mjs` | Page perf: no forced layouts, observed sizes = measured | ~1 min |
 | `loadperf.pw.mjs` | Page perf: start-up on slow phone (4x CPU, Slow 4G), repeat and offline visit | ~1 min |
 | `memsoak.pw.mjs` | Page perf: heap, DOM nodes, listeners, workers over a long session | 8 min (501 s, 3 in parallel) |
-| `menucls.pw.mjs` | Page perf: layout shift when a practice menu changes (flaky under load) | 25 s |
+| `practicetabs.pw.mjs` | Practice open in two tabs (the tab left behind doesn't save over the newer table, and takes it when used again); storage full mid-board | 60 s |
+| `screens.pw.mjs` | Going home closes every practice screen; leaving lead practice as its worker loads is not a page error (`--root=` for a baseline) | 10 s |
+| `menucls.pw.mjs` | Page perf: layout shift when a practice menu changes | 25 s |
 | `swupdate.pw.js` | Service worker: versions A-D, safe-moment reload, practice survives (`node tests/swupdate.pw.js .`) | ~1-2 min |
 | `swhash.pw.js` | Service worker copies only changed files (by hash) | ~1 min |
 | `swprune.pw.js` | Old worker does not prune the installing copy | ~1 min |

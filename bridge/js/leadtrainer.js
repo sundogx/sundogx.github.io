@@ -152,7 +152,7 @@ function ltFocusSoon() {
 // the worker goes when the screen closes (or fails: what it still owed is dealt here)
 function ltDealDrop(failed) {
   const fs = [...LT.dwait.values()]; LT.dwait.clear(); LT.pre = LT.want = null;
-  if (LT.dw) { const w = LT.dw; LT.dw = null; w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } }
+  if (LT.dw) { const w = LT.dw; LT.dw = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } }
   if (failed) for (const f of fs) f(null);
 }
 function ltNext() {
@@ -292,7 +292,9 @@ function ltRenderScore() {
 function ltRender() {
   ltRenderScore();
   const info = ltEl('ltInfo'), hand = ltEl('ltHand'), box = ltEl('ltResult'), auc = ltEl('ltAuction');
-  if (LT.phase === 'dealing' || !LT.hands) { info.textContent = 'Dealing…'; hand.innerHTML = ''; box.innerHTML = ''; auc.innerHTML = ''; return; }
+  // while dealing, keep the old auction's space: phones show it above the hand, which jumped up and back down (round 25, as defence ux6)
+  if (LT.phase === 'dealing' || !LT.hands) { info.textContent = 'Dealing…'; hand.innerHTML = ''; box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ auc.innerHTML = ''; return; }
+  auc.style.minHeight = '';
   info.innerHTML = `Board ${LT.board}. Dealer ${SEAT_NAME[LT.dealer]}, ${vulText(LT.vul)}. You are South, on lead against ${contractHTML(LT.contract)}.`;
   const can = LT.phase === 'lead';
   hand.innerHTML = rowsHTML(LT.hands.S, can ? LT.hands.S : [], 'S') + `<div class="note">${hcp(LT.hands.S)} HCP${can ? ' · choose your lead' : ''}</div>`;
@@ -364,7 +366,8 @@ function ltClick(e) {
   e.stopPropagation();
 }
 if (typeof document !== 'undefined') { // not in js/ltdeal-worker.js
-document.addEventListener('keydown', e => { // N for the next deal once the analysis is shown
+document.addEventListener('keydown', e => { // N for the next deal once the analysis is shown; Escape leaves (as the other practice screens, round 25)
+  if (LT.on && e.key === 'Escape' && !(ltEl('modalRoot') && ltEl('modalRoot').firstChild)) { if (ltEl('explainPop')) hideExplain(); else leaveLeadTrainer(); return; }
   if (!LT.on || LT.phase !== 'done' || e.ctrlKey || e.metaKey || e.altKey || /input|textarea|select/i.test(e.target.tagName || '')) return;
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); ltNext(); }
 });

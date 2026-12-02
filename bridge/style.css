@@ -572,6 +572,10 @@ table.daily-lb tr.you td { font-weight: 600; }
 .bp-cmp td:nth-child(-n+2) { font-weight: 700; white-space: nowrap; }
 .bp-cmp tr.bp-diff td:nth-child(2) { box-shadow: inset 0 0 0 1px var(--brass); }
 @media (max-width: 640px) { .bp-side { flex: 1 1 100%; order: -1; } } /* phones: the auction above your hand */
+/* phones: the auction above the problem keeps room for 4 rounds, so a new problem with a shorter or longer auction (up to
+   4 rounds) doesn't move the hand and table below it (round 25: 0.07-0.10 layout shift per new problem). Not in bidding practice,
+   where the auction grows as you bid and an empty reserve would only push the bidding box down. */
+@media (max-width: 640px) { .bp-side:not(#bpAuction) .agrid { grid-template-rows: auto repeat(4, minmax(calc(1.45em + 4px), auto)); } }
 /* feature: conventions (js/conventions.js): the Deals menu in Bidding practice and the convention part of the result */
 .bp-conv { gap: 6px; }
 .bp-conv select { max-width: 13em; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; } /* like the other screens' menus */

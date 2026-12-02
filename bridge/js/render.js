@@ -33,7 +33,7 @@ const rid = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math
 // ---------- identity (this browser) ----------
 const Local = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }, // false: storage full or blocked
 };
 async function idFromSecret(secret) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
@@ -52,6 +52,7 @@ const LOCAL_ACTS = {
 };
 function doAct(name, ...args) {
   if (!T) return;
+  if (T.local && practiceStale && practiceCatchUp()) return; // the practice went on in another tab: show that first
   if (name === 'next' && swNext()) return; /* feature: swreload */
   if (T.local) return act(s => (LOCAL_ACTS[name] || A[name])(s, ...args));
   Net.send({ type: 'act', name, args });
@@ -97,7 +98,7 @@ function amDriver(t) {
 function scheduleRobot() {
   // practice: start the solver workers during the auction so the opening lead and first cards aren't cold
   if (T && T.local && T.phase === 'auction' && typeof robotDDWarm === 'function') robotDDWarm();
-  if (robotTimer || !T) return;
+  if (robotTimer || !T || (practiceStale && isPractice(T))) return; // (a practice that went on in another tab: app.js)
   const ts = turnSeat(T); if (!ts || T.claim) return;
   const o = occupant(T, controllerOf(T, ts));
   if (!o || o.kind !== 'robot' || !amDriver(T)) return;

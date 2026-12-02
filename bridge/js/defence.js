@@ -480,7 +480,7 @@ function dfWorker() {
   } catch (e) { DF.noW = true; DF.err = 'Defence practice needs Web Workers, which this browser doesn\'t allow.'; }
   return DF.w;
 }
-function dfDrop() { clearTimeout(DF.idle); const w = DF.w; DF.w = null; if (w) { w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } } }
+function dfDrop() { clearTimeout(DF.idle); const w = DF.w; DF.w = null; if (w) { w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } } }
 function dfAsk() { // ask the worker for one problem (unless one is on the way; none while reviewing missed problems)
   if (DF.want || DF.group === 'missed') return;
   const w = dfWorker();
@@ -576,7 +576,7 @@ function dfRender() {
   }
   if (DF.phase === 'finding' || !DF.p) {
     info.innerHTML = DF.err ? `<p>${esc(DF.err)}</p><div class="row"><button class="btn" data-dfretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until a defender\'s card matters…</p>';
-    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.offsetHeight + 'px' : ''; setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
+    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ setHTML(auc, auc.offsetHeight || !matchMedia('(max-width: 640px)').matches ? '' : `<div class="df-auc" style="visibility:hidden" aria-hidden="true">${auctionGridHTML({ seats: {}, auction: [], phase: 'done' }, [], 'N', 'None', 'S')}</div>`); /* round 25: nothing shown before (first problem, or after "Review missed" had none): an empty auction holds its place on phones */ // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
     return;
   }
   const p = DF.p, c = p.contract, you = p.seat, partner = partnerOf(you), done = DF.phase === 'done';

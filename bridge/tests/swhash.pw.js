@@ -147,8 +147,18 @@ async function playSome(page, cards) {
   check(got2.includes('config.js') && !got2.includes('js/min/app.js') && !got2.includes('js/wasm/compiled.wasm'), 'N2: the changed file is downloaded; unchanged app.js and wasm copied');
 
   // ---- N3, but the server still hands out N2's app.js: the install fails, N2 stays
-  const current = () => p2.evaluate(async () => { const r = await (await caches.open('bridge-meta')).match('meta'); return r ? (await r.json()).current : null; });
-  const settled = () => p2.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !r.installing && !r.waiting));
+  // The page may reload itself while these run (the update takes over an idle home page: feature swreload), which kills
+  // the evaluate ("Execution context was destroyed"); wait for the new page and ask again.
+  const ev = async (page, fn) => {
+    for (let i = 0; ; i++) {
+      try { return await page.evaluate(fn); } catch (e) {
+        if (i >= 20 || !/context was destroyed|navigat/i.test(e.message)) throw e;
+        await page.waitForLoadState('load').catch(() => { }); await sleep(100);
+      }
+    }
+  };
+  const current = () => ev(p2, async () => { const r = await (await caches.open('bridge-meta')).match('meta'); return r ? (await r.json()).current : null; });
+  const settled = () => ev(p2, () => navigator.serviceWorker.getRegistration().then(r => !!r && !r.installing && !r.waiting));
   log = []; ver = 'N3'; stale = true;
   await p2.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => { }));
   for (let i = 0; i < 200 && !(log.filter(x => x.p === 'js/min/app.js').length >= 2 && await settled()); i++) await sleep(100);
@@ -166,7 +176,7 @@ async function playSome(page, cards) {
 
   // ---- the right app.js is served now: N3 installs (the browser would try again on a later visit)
   log = []; stale = false;
-  await p2.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => { }));
+  await ev(p2, () => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => { }));
   for (let i = 0; i < 200 && await current() !== 'bridge-vN3'; i++) await sleep(100);
   check(await current() === 'bridge-vN3', 'N3: installs once the right file is served');
   const got3 = log.map(x => x.p);

@@ -162,7 +162,7 @@ self.onmessage = async e => {
 // the worker and its blob URL go when the screen closes, or after a while with nothing to solve (frees the solver's memory)
 function drDropWorker() {
   clearTimeout(DR.idle); DR.idle = 0;
-  if (DR.w) { const w = DR.w; DR.w = null; w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } }
+  if (DR.w) { const w = DR.w; DR.w = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } }
   if (DR.url) { try { URL.revokeObjectURL(DR.url); } catch (e) { } DR.url = null; }
 }
 function drIdle() {
@@ -536,7 +536,7 @@ function drBidPost(w, r, dd) {
 }
 function drBidDrop() {
   clearTimeout(DR.bidle); DR.bpend.clear(); DR.bids.clear();
-  if (DR.bw) { const w = DR.bw; DR.bw = null; w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } }
+  if (DR.bw) { const w = DR.bw; DR.bw = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } }
 }
 
 // the problem: your hand, the auction so far (every call explained by the system), the bidding box
