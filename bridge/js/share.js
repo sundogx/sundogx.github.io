@@ -75,7 +75,8 @@ function buildDeal({ board, dealer, vul, hands, calls = [], plays = [], claim = 
     }
     const won = tricks.filter(tr => tr.cards.length === 4 && sameSide(trickWinner(tr, contract.strain), contract.declarer)).length;
     const full = tricks.filter(tr => tr.cards.length === 4).length;
-    declTricks = Number.isInteger(claim) && claim >= 0 && claim <= 13 ? claim : full === 13 ? won : null;
+    // a claim (or a PBN Result) counts all declarer's tricks: never fewer than already won, nor more than won + left
+    declTricks = Number.isInteger(claim) && claim >= 0 && claim <= 13 ? Math.min(won + 13 - full, Math.max(won, claim)) : full === 13 ? won : null;
   }
   const h = { board: board || 1, dealer, vul, hands, auction, contract, tricks, declTricks, scoreNS: contract && declTricks != null ? scoreNS(contract, declTricks, vul) : 0 };
   if (!over) h.unfinished = true;
@@ -303,7 +304,8 @@ if (typeof document !== 'undefined') {
   const fromHash = () => {
     const m = /^#deal=([A-Za-z0-9_.\-]+)$/.exec(location.hash);
     if (!m) return;
-    try { showSharedDeal(shareDecode(m[1])); } catch (e) { console.error(e); toast('That deal link is damaged'); }
+    let h; try { h = shareDecode(m[1]); } catch (e) { toast('That deal link is damaged'); return; } // a bad link is the sender's typo, not a page error
+    showSharedDeal(h);
   };
   window.addEventListener('hashchange', fromHash);
   window.addEventListener('load', () => setTimeout(fromHash, 0));

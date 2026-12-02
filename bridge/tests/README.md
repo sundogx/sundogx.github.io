@@ -117,6 +117,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `stab.pw.mjs` | Targeted stability: reload mid-board, double taps, ... | 82 s |
 | `ui-stab.pw.mjs` | Round 16 checks: API timeout toast, offline, CLS | ~1 min |
 | `soak.pw.mjs` | Long random soak of practice screens (`--mode`, `--vp`) | as long as asked |
+| `monkey.pw.mjs` | Seeded random UI fuzzer over every screen (`--seeds`, `--vp=both`, `--replay`/`--shrink` an action log, `--regress` for the bug repros); table invariants, stuck screens, errors | ~25 s per 150-step run |
 | `bidreview.pw.mjs`, `conventions.pw.mjs`, `counting.pw.mjs`, `dealgen.pw.mjs`, `declarer.pw.mjs`, `defence.pw.mjs`, `drills.pw.mjs`, `drillbid.pw.mjs`, `scoring.pw.mjs`, `missed.pw.mjs` | One practice screen each at 390 and 1280 px (some light and dark): flow, keys, focus, answers | 8-26 s each (dealgen 26, drills 20) |
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
 | `ownexpl.pw.mjs` | Own calls show the partner robot's reading | 8 s |

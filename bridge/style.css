@@ -108,7 +108,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 .topbar .code { font-size: 13px; color: var(--ink-soft); }
 .topbar .code:empty { display: none; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
-@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } } /* not 1fr: its min-content floor (a hand fanned for the old width) kept the column wide, so narrowing the window shrank the table a few px a frame (monkey test) */
 /* side by side: the sidebar is as tall as the table (.felt height), and the chat log fills it */
 /* the table's height: as tall as the window allows while the hand and bidding box still fit below it */
 :root { --vh: 100vh; }

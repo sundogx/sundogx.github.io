@@ -19,6 +19,10 @@ ok(S.parseAnyDeal('see https://x/bridge/#deal=' + enc).declTricks === 7, 'our li
 // a claim part-way: 4 tricks played, declarer claims 9 in all
 const c = S.parseLIN(LIN.replace(/pg\|\|pc\|S2.*$/, 'mc|9|'));
 ok(c.tricks.length === 4 && c.declTricks === 9 && S.shareDecode(S.shareEncode(c)).declTricks === 9, 'claim');
+// a claim that doesn't fit the tricks played (a damaged or hand-made link): kept between the tricks won and won + left
+{ const parts = S.shareEncode(c).split('.').slice(0, 5), hi = S.shareDecode(parts.concat('13').join('.')), lo = S.shareDecode(parts.concat('0').join('.'));
+  const w = hi.tricks.filter(t => sameSide(trickWinner(t, hi.contract.strain), hi.contract.declarer)).length;
+  ok(hi.declTricks === w + 9 && lo.declTricks === w, `claim clamped: 13 -> ${hi.declTricks}, 0 -> ${lo.declTricks} (won ${w} of 4)`); }
 // PBN with notes, play in seat columns (board 1 of BEN's Camrose 2024 file)
 const PBN = `[Board "1"]\n[Dealer "N"]\n[Vulnerable "None"]\n[Deal "N:T5.982.874.AQ632 K43.73.KQ5.KJT54 AJ9.AQT6.JT62.98 Q8762.KJ54.A93.7"]\n[Declarer "W"]\n[Contract "3S"]\n[Result "9"]\n[Auction "N"]\nPass 1C =1= X =2= XX =3=\nPass 1NT =4= Pass 2S\nPass 3S Pass Pass\nPass\n[Note "1:Clubs"]\n[Play "N"]\nD4 DK D2 D3\n`;
 const p = S.parsePBN(PBN);

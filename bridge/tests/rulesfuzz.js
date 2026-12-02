@@ -251,7 +251,7 @@ console.log(`par: ${nPar} tables (${orderDep} where it depends on who bids first
     const contract = finalContract(auction), play = { tricks: [] };
     const nCards = contract ? (i % 3 === 0 ? 4 * ri(13) : 52) : 0;
     for (let k = 0; k < nCards; k++) { const s = playTurn(play, contract), lp = legalPlays(hands, play, contract, s); applyPlay(play, contract, s, lp[ri(lp.length)]); }
-    const declTricks = contract && nCards === 52 ? tricksWon(play, contract).decl : contract ? ri(14) : null;
+    const declTricks = contract && nCards === 52 ? tricksWon(play, contract).decl : contract ? tricksWon(play, contract).decl + ri(14 - nCards / 4) : null; // a claim: the tricks won so far plus some of the rest
     const h = { board, dealer, vul, hands, auction, contract, tricks: play.tricks, declTricks, scoreNS: contract ? scoreNS(contract, declTricks, vul) : 0 };
     const text = ctx.pbnBoard(h, { name: 'T "q"', seats: { N: { kind: 'robot' }, S: { name: 'Ann' } } });
     const r = SH.parsePBN(text);

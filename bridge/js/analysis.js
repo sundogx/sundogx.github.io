@@ -135,12 +135,12 @@ function ddHTML(h) {
   let played = '';
   if (en.done && h.contract) {
     const dt = en.table[h.contract.declarer][h.contract.strain];
-    played = `<p class="note">Double dummy, ${typeof contractHTML === "function" ? contractHTML(h.contract) : contractText(h.contract)} takes ${dt} tricks (${resultText(h.contract, dt)}). At the table: ${h.declTricks}.</p>`;
+    played = `<p class="note">Double dummy, ${typeof contractHTML === "function" ? contractHTML(h.contract) : contractText(h.contract)} takes ${dt} tricks (${resultText(h.contract, dt)}).${h.declTricks == null ? '' : ` At the table: ${h.declTricks}.`}</p>`;
   }
   let parLine = '';
   if (par) {
     const sg = v => (v > 0 ? '+' : '') + v, im = toImps(h.scoreNS - par.scoreNS);
-    parLine = `<p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sg(par.scoreNS)}. At the table N-S ${sg(h.scoreNS)}${im ? `, ${sg(im)} IMP${Math.abs(im) === 1 ? '' : 's'} against par` : ', the par score'}.</p>`;
+    parLine = `<p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sg(par.scoreNS)}.${h.declTricks == null ? '' : ` At the table N-S ${sg(h.scoreNS)}${im ? `, ${sg(im)} IMP${Math.abs(im) === 1 ? '' : 's'} against par` : ', the par score'}.`}</p>`;
   }
   return `<table class="ddt"><tr><th></th>${cols.map(c => `<th class="${isRed(c) ? 'red' : ''}">${SYM[c]}</th>`).join('')}</tr>${rows}</table>
     <p class="note">Numbers are the level each declarer makes with perfect play by everyone; a dash means not even one level.${en.done ? '' : ' Still analysing…'}</p>
