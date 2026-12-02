@@ -29,7 +29,7 @@ Play bridge with friends or robots in the browser. Up to four people play from t
 | `js/scoring.js` | Scoring: practice (contract scores, IMPs, matchpoints, points and losing tricks, each answer worked out step by step) and a score pad for rubber or Chicago at a real table (see below). |
 | `js/defence.js` | Defence practice: find the defender's card at the critical moment, on robot-played deals checked double dummy (see below). |
 | `js/declarer.js` | Declarer play practice: find declarer's card (your hand or dummy) at the critical moment, on robot-played deals checked double dummy (see below). |
-| `js/app.js` | Everything on screen: drawing the table, bidding box, options, keyboard, lobby. |
+| `js/render.js`, `js/app.js` | Everything on screen. `render.js` (loaded first): shared core (`$`, `T`, `act`, prefs) and drawing the table, bidding box, explanations and panes (`render()`). `app.js`: dialogs, hand records, options, keyboard, saves, lobby, start-up. |
 | `js/dds-worker.js`, `js/wasm/` | The WebAssembly solver (see below); it also picks the practice robots' cards. |
 | `src/worker.js` | The Cloudflare Worker: one Durable Object per table, plus the lobby. |
 | `src/game.js` | **Generated** by `build.mjs` from `js/engine.js`, `js/bidding.js`, `js/leads.js`, `js/bots.js`, `js/ddplay.js` and `js/table.js`, so the server runs exactly the same rules and robots as the page. Don't edit it; `npm run dev` and `npm run deploy` rebuild it. |
