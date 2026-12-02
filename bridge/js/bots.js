@@ -328,6 +328,63 @@ function endLimits0(auction, seat, vul) { // js/ddplay.js is loaded with this fi
   // (round 17) a defender's penalty double of the final contract: no trump or HCP minimum from the double (DD_XPEN, DD_XPENH)
   return OFF('endXpen') ? k : D.ddEndXpen(auction, seat, vul, k);
 }
+// botEndgame's pool of P layouts (round 22, out of botEndgame so this loop is compiled on its own: speed), dealt as
+// bpDealer's deal1 would (the same rand() calls and the same split of the shuffled cards), each kept only as the first
+// hidden hand's suit masks (LM[4k ...]; the second hand holds the rest of the pool), with its penalty from card indices.
+// base: each hidden hand's points and suit lengths before the layout's cards; lims: their auction limits. Returns
+// { lays: layout indices, best fit first, LM } or null if the shown-out suits can't be dealt.
+function endPool(pool, out, hidden, n0, n1, rand, P, base, lims) {
+  const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT;
+  // (a hand's penalty: js/ddplay.js ddSeatPen's terms in the same order; the limits copied into arrays first, for speed)
+  const pens1 = lims.map(lim => {
+    const hMin = lim.hcpMin, hMax = lim.hcpMax, bal = lim.bal, lMin = SUITS.map(su => lim.lenMin[su]), lMax = SUITS.map(su => lim.lenMax[su]);
+    return (pts, l) => {
+      let p = 0;
+      if (pts < hMin) p += hMin - pts;
+      if (pts > hMax) p += pts - hMax;
+      let short = false;
+      for (let i = 0; i < 4; i++) { const n = l[i]; if (n < lMin[i]) p += 2 * (lMin[i] - n); if (n > lMax[i]) p += 2 * (n - lMax[i]); if (n < 2) short = true; }
+      return bal && short ? p + 2 : p;
+    };
+  });
+  const pen0 = pens1[0], pen1 = pens1[1];
+  // bpDealer's split: F0 (to the first hand), F1 (to the second), FR (shuffled, the first hand's share first)
+  const o0 = out[hidden[0]], o1 = out[hidden[1]], FR = [], f0 = [0, 0, 0, 0, 0], fm = [0, 0, 0, 0];
+  let nF0 = 0, nF1 = 0;
+  for (let i = 0; i < pool.length; i++) {
+    const x = pool[i];
+    if (o0.has(x[0])) nF1++;
+    else if (o1.has(x[0])) { nF0++; f0[4] += HV[x[1]] || 0; f0[SI[x[0]]]++; fm[SI[x[0]]] |= 1 << rankOf(x); }
+    else FR.push(x);
+  }
+  if (nF0 > n0 || nF1 > n1) return null;
+  const nR = FR.length, nR0 = Math.max(0, Math.min(nR, n0 - nF0)), frV = new Int8Array(nR), frS = new Int8Array(nR), frB = new Int32Array(nR), perm = new Int8Array(nR);
+  for (let i = 0; i < nR; i++) { const x = FR[i]; frV[i] = HV[x[1]] || 0; frS[i] = SI[x[0]]; frB[i] = 1 << rankOf(x); }
+  const a0 = [0, 0, 0, 0, 0], a1 = [0, 0, 0, 0, 0];
+  const LM = new Int32Array(4 * Math.max(0, Math.ceil(P))), pens = [];
+  for (let k = 0; k < P; k++) {
+    for (let i = 0; i < nR; i++) perm[i] = i;
+    for (let i = nR - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const z = perm[i]; perm[i] = perm[j]; perm[j] = z; }
+    // (a0, a1: the first hand's points and lengths, the second's: whole numbers, in any order the same sums)
+    for (let i = 0; i < 5; i++) { a0[i] = base[0][i]; a1[i] = base[1][i]; }
+    LM[4 * k] = fm[0]; LM[4 * k + 1] = fm[1]; LM[4 * k + 2] = fm[2]; LM[4 * k + 3] = fm[3];
+    if (nF0) for (let i = 0; i < 4; i++) { const v = f0[i]; a0[i] += v; a1[i] -= v; }
+    if (nF0) { a0[4] += f0[4]; a1[4] -= f0[4]; }
+    for (let q = 0; q < nR0; q++) {
+      const c = perm[q], v = frV[c], i = frS[c]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--;
+      LM[4 * k + i] |= frB[c];
+    }
+    pens[k] = pen0(a0[4], a0) + pen1(a1[4], a1);
+  }
+  // the layouts by penalty, equal ones in the dealt order (as a stable sort): one number each, penalty * 1024 + index,
+  // sorted as numbers when the penalties are small whole numbers (speed), else by a stable sort
+  let whole = true;
+  for (let k = 0; k < P; k++) { const x = pens[k]; if (!(Number.isInteger(x) && x >= 0 && x < 1e6)) whole = false; }
+  let lays;
+  if (whole && Number.isInteger(P) && P <= 1024) { const o = new Float64Array(P); for (let k = 0; k < P; k++) o[k] = pens[k] * 1024 + k; o.sort(); lays = new Int32Array(P); for (let k = 0; k < P; k++) lays[k] = o[k] % 1024; }
+  else lays = pens.map((x, i) => i).sort((a, b) => pens[a] - pens[b]); // stable: equal fits keep the dealt order
+  return { lays, LM };
+}
 function botEndgame(t, seat, rc) {
   const play = t.play, c = t.contract, hands = t.hands;
   const my = remainingHand(hands, play, seat);
@@ -377,35 +434,23 @@ function botEndgame(t, seat, rc) {
   const hv = new Array(16).fill(0), hid = hidden.map(s => SEATS.indexOf(s) * 4);
   for (let i = 0; i < 4; i++) if (visible.has(SEATS[i])) for (const x of rem[SEATS[i]]) hv[i * 4 + CL_SUIT[x[0]]] |= 1 << rankOf(x);
   // a random layout: cards of a suit one hand has shown out of go to the other, the rest at random
-  const deal1 = bpDealer(pool, out, hidden, n0, n1, rand);
+  let deal1 = null;
   // (round 11) deal a pool of END_POOL layouts and solve the ones that fit the auction best first (what each hidden
   // hand's calls showed, its whole 13 cards: held in the layout plus played; js/ddplay.js ddSeatPen); BOT_OFF eauc: off
-  let lays = null;
+  // (round 22) the pool as suit masks (endPool: the same rand() calls and layouts as deal1, speed); poolM: the pool's cards
+  let lays = null, LM = null;
+  const poolM = [0, 0, 0, 0];
+  for (const x of pool) poolM[CL_SUIT[x[0]]] |= 1 << rankOf(x);
   if (!OFF('eauc')) {
-    const P = +globalThis.END_POOL || END_POOL, pens = [], lims = hidden.map(w => endLimits(t.auction || [], w, t.vul));
+    const P = +globalThis.END_POOL || END_POOL, lims = hidden.map(w => endLimits(t.auction || [], w, t.vul));
     // each hidden hand's points and suit lengths: the cards it played, plus (per layout) the cards it holds; the second
     // hand holds the rest of the pool
     const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT, base = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
     for (const tr of play.tricks) for (const pc of tr.cards) { const j = hidden.indexOf(pc.seat); if (j >= 0) { base[j][4] += HV[pc.card[1]] || 0; base[j][SI[pc.card[0]]]++; } }
     for (const x of pool) { base[1][4] += HV[x[1]] || 0; base[1][SI[x[0]]]++; }
-    const pen1 = (lim, pts, l) => {
-      let p = 0;
-      if (pts < lim.hcpMin) p += lim.hcpMin - pts;
-      if (pts > lim.hcpMax) p += pts - lim.hcpMax;
-      let short = false;
-      for (let i = 0; i < 4; i++) { const su = SUITS[i], n = l[i]; if (n < lim.lenMin[su]) p += 2 * (lim.lenMin[su] - n); if (n > lim.lenMax[su]) p += 2 * (n - lim.lenMax[su]); if (n < 2) short = true; }
-      return lim.bal && short ? p + 2 : p;
-    };
-    const a0 = [0, 0, 0, 0, 0], a1 = [0, 0, 0, 0, 0];
-    lays = [];
-    for (let k = 0; k < P; k++) {
-      const h = deal1(); if (!h) return null;
-      for (let i = 0; i < 5; i++) { a0[i] = base[0][i]; a1[i] = base[1][i]; }
-      { const hh = h[hidden[0]]; for (let q = 0; q < hh.length; q++) { const x = hh[q], v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; } }
-      lays.push(h); pens.push(pen1(lims[0], a0[4], a0) + pen1(lims[1], a1[4], a1));
-    }
-    const o = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]); // stable: equal fits keep the dealt order
-    lays = o.map(i => lays[i]);
+    const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims);
+    if (!r) return null;
+    lays = r.lays; LM = r.LM;
   }
   // (round 11) the solves of this decision share one transposition table (the same side and trumps: a position's
   // bounds hold whatever layout it came from), so more layouts fit in the budget; BOT_OFF ett: off
@@ -421,10 +466,14 @@ function botEndgame(t, seat, rc) {
     return r === null ? null : v;
   };
   for (let k = 0; k < L && nodes < budget; k++) {
-    const h = lays ? lays[k] : deal1();
-    if (!h) return null;
     const hl = hv.slice();
-    for (let j = 0; j < 2; j++) { const hh = h[hidden[j]]; for (let q = 0; q < hh.length; q++) { const x = hh[q]; hl[hid[j] + CL_SUIT[x[0]]] |= 1 << rankOf(x); } }
+    if (lays) { if (k >= lays.length) return null; const q = 4 * lays[k]; for (let su = 0; su < 4; su++) { const m = LM[q + su]; hl[hid[0] + su] |= m; hl[hid[1] + su] |= poolM[su] ^ m; } }
+    else {
+      if (!deal1) deal1 = bpDealer(pool, out, hidden, n0, n1, rand);
+      const h = deal1();
+      if (!h) return null;
+      for (let j = 0; j < 2; j++) { const hh = h[hidden[j]]; for (let q = 0; q < hh.length; q++) { const x = hh[q]; hl[hid[j] + CL_SUIT[x[0]]] |= 1 << rankOf(x); } }
+    }
     // this side's tricks after each candidate: the heuristic's card exactly, the others compared with it
     const val = cands.map(() => 0), order = [ri, ...cands.keys()].filter((i, j) => j === 0 || i !== ri);
     let ok = true, base = 0;
@@ -1099,11 +1148,11 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   // the cards of every trick on the search path (index: 4 * trick + place in the trick), the moves tried there and
   // the keys kept for the search after the card that ends a trick: scratch tables shared by all solvers (a search
   // runs to its end before another starts; win() puts back the cards of the trick in progress)
-  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), kBuf: new Int32Array(56 * 14 * 4), kOk: new Uint8Array(56 * 14), kW: new Int8Array(56 * 14), kH: new Int32Array(56 * 14), tWin: new Int8Array(56), tM: new Int32Array(56), tK: new Int32Array(56) };
+  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), kBuf: new Int32Array(56 * 14 * 4), kOk: new Uint8Array(56 * 14), kW: new Int8Array(56 * 14), kH: new Int32Array(56 * 14), tWin: new Int8Array(56), tM: new Int32Array(56), tK: new Int32Array(56), tKA: new Int32Array(56 * 4) };
   // tWin[b + k]: the place (index) of the card winning the trick so far after card k; tM[b + su]: the trick's cards
   // in suit su so far (b, the trick's first index, is a multiple of 4); tK[b + su]: suit su's key (suitKey) at the
   // start of the trick (speed)
-  const { tSeat, tSuit, tRank, mvBuf, kBuf, kOk, kW, kH, tWin, tM, tK } = clBufs;
+  const { tSeat, tSuit, tRank, mvBuf, kBuf, kOk, kW, kH, tWin, tM, tK, tKA } = clBufs;
   const setCur = () => {
     tM.fill(0);
     for (let k = 0; k < k0; k++) { const q = pos.cur[k], w = tWin[k - 1]; tSeat[k] = q[0]; tSuit[k] = q[1]; tRank[k] = q[2]; tM[q[1]] |= 1 << q[2]; tWin[k] = !k ? 0 : (q[1] === tSuit[w] ? q[2] > tRank[w] : q[1] === trump) ? k : w; }
@@ -1176,21 +1225,12 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     return v;
   }
   function keyOf() { key0 = suitKey(0) | (leader << 28); key1 = suitKey(1); key2 = suitKey(2); key3 = suitKey(3); }
-  // A suit's key with the cards of rank mask D taken out (M: the suit's cards left before, D included): each card's
-  // 2 bits go, the bits of the cards below it stay and the rest moves down 2 (speed: suitKey from the key before)
-  function keyDel(v, D, M) {
-    for (let m = D; m;) { const r = 31 - Math.clz32(m); m ^= 1 << r; const i2 = 2 * clPC[M & ((1 << r) - 1)]; v = ((v >>> (i2 + 2)) << i2) | (v & ((1 << i2) - 1)); }
-    return v;
-  }
+  // A suit's key with the card of rank r taken out (M: the suit's cards below r, others may be set): its 2 bits go, the
+  // bits of the cards below it stay and the rest moves down 2 (speed: suitKey from the key before)
+  function keyDel(v, r, M) { const i2 = 2 * clPC[M & ((1 << r) - 1)]; return ((v >>> (i2 + 2)) << i2) | (v & ((1 << i2) - 1)); }
   // At the 4th card of a trick each candidate card changes only its own suit's key: the suits' keys after the first
-  // three cards (sk0-sk3) are worked out once per trick() call, at its first look in the table, from the keys at the
-  // start of the trick (speed). (su, x: the 4th card's suit and bit; it is out of its hand meanwhile)
-  let sk0 = 0, sk1 = 0, sk2 = 0, sk3 = 0;
-  const skOne = (s2, b, M) => { const D = tM[b + s2]; return D ? keyDel(tK[b + s2], D, M | D) : tK[b + s2]; };
-  function skAll(b, su, x) {
-    sk0 = skOne(0, b, h[0] | h[4] | h[8] | h[12] | (su === 0 ? x : 0)); sk1 = skOne(1, b, h[1] | h[5] | h[9] | h[13] | (su === 1 ? x : 0));
-    sk2 = skOne(2, b, h[2] | h[6] | h[10] | h[14] | (su === 2 ? x : 0)); sk3 = skOne(3, b, h[3] | h[7] | h[11] | h[15] | (su === 3 ? x : 0));
-  }
+  // three cards, tKA[4 * (b + 2) ...], kept as each card is played (round 22: the card's suit's key with its 2 bits
+  // deleted, keyDel, from the keys before it, tKA[4 * (b + k - 1) ...] or tK[b ...] at the trick's first card) (speed)
 
   function keyHash() { // the current key's table index
     let x = Math.imul(key0 ^ Math.imul(key1, 0x9E3779B1) ^ Math.imul(key2, 0x85EBCA77) ^ Math.imul(key3, 0xC2B2AE3D), 0x27D4EB2F);
@@ -1233,7 +1273,25 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       }
       return n;
     }
-    for (let su = follow ? led : 0; su < (follow ? led + 1 : 4); su++) {
+    if (follow) { // (round 22) one suit: the cards that beat the trick so far (when partner isn't winning it), lowest
+      // first, then the others, lowest first, as the sort below puts them (all scores differ), without the sort (speed)
+      const m = h[seat * 4 + led];
+      const others = h[((seat + 1) & 3) * 4 + led] | h[((seat + 2) & 3) * 4 + led] | h[((seat + 3) & 3) * 4 + led] | tM[b + led];
+      const thr = partnerWins ? 13 : led === tSuit[w] ? tRank[w] : led === trump ? -1 : 13; // (a card above thr wins the trick so far)
+      const lowM = thr < 0 ? 0 : m & ((1 << (thr + 1)) - 1); // (a run of equals never spans thr: the card at thr is in the trick)
+      for (let x = m ^ lowM; x;) {
+        const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
+        if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue; // equal to my next card up, which stands for both
+        mvBuf[o0 + n++] = (led << 4) | r;
+      }
+      for (let x = lowM; x;) {
+        const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
+        if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue;
+        mvBuf[o0 + n++] = (led << 4) | r;
+      }
+      return n;
+    }
+    for (let su = 0; su < 4; su++) {
       const m = h[seat * 4 + su]; if (!m) continue;
       const others = h[((seat + 1) & 3) * 4 + su] | h[((seat + 2) & 3) * 4 + su] | h[((seat + 3) & 3) * 4 + su] | tM[b + su];
       for (let x = m; x;) {
@@ -1256,7 +1314,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     const b = (L0 - left) * 4, seat = (leader + k) & 3, isMax = (seat & 1) === side, o0 = (b + k) * 14;
     const n = moves(seat, k, b, k ? -1 : best);
     if (k === 3) { // a card that ends the trick in a position whose bounds settle it
-      let skOk = false;
+      const q3 = 4 * (b + 2), sk0 = tKA[q3], sk1 = tKA[q3 + 1], sk2 = tKA[q3 + 2], sk3 = tKA[q3 + 3];
       for (let i = 0; i < n; i++) {
         const mv = mvBuf[o0 + i] & 255, su = mv >> 4, bit = 1 << (mv & 15);
         h[seat * 4 + su] ^= bit;
@@ -1267,12 +1325,11 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
         kOk[o0 + i] = 0;
         if (nd <= 0) res = 1; else if (nd > left) res = 0;
         else if (left > 1) {
-          if (!skOk) { skAll(b, su, bit); skOk = true; }
           const M = h[su] | h[4 + su] | h[8 + su] | h[12 + su];
-          if (su === 0) { key0 = keyDel(sk0, bit, M); key1 = sk1; key2 = sk2; key3 = sk3; }
-          else if (su === 1) { key0 = sk0; key1 = keyDel(sk1, bit, M); key2 = sk2; key3 = sk3; }
-          else if (su === 2) { key0 = sk0; key1 = sk1; key2 = keyDel(sk2, bit, M); key3 = sk3; }
-          else { key0 = sk0; key1 = sk1; key2 = sk2; key3 = keyDel(sk3, bit, M); }
+          if (su === 0) { key0 = keyDel(sk0, mv & 15, M); key1 = sk1; key2 = sk2; key3 = sk3; }
+          else if (su === 1) { key0 = sk0; key1 = keyDel(sk1, mv & 15, M); key2 = sk2; key3 = sk3; }
+          else if (su === 2) { key0 = sk0; key1 = sk1; key2 = keyDel(sk2, mv & 15, M); key3 = sk3; }
+          else { key0 = sk0; key1 = sk1; key2 = sk2; key3 = keyDel(sk3, mv & 15, M); }
           key0 |= leader << 28;
           const q = (o0 + i) * 4, hx = keyHash(); kBuf[q] = key0; kBuf[q + 1] = key1; kBuf[q + 2] = key2; kBuf[q + 3] = key3; kOk[o0 + i] = 1; kH[o0 + i] = hx;
           const j = slot(hx); if (j >= 0) res = ES[(j << 3) + 5] >= nd ? 1 : ES[(j << 3) + 6] < nd ? 0 : -1;
@@ -1285,6 +1342,12 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     for (let i = 0; i < n; i++) {
       const mv = mvBuf[o0 + i] & 255, su = mv >> 4, r = mv & 15, bit = 1 << r;
       h[seat * 4 + su] ^= bit; tSeat[b + k] = seat; tSuit[b + k] = su; tRank[b + k] = r;
+      if (k < 3 && left > 2) { // the suits' keys after this card (only its own suit's changes; the 4th card's table look needs them with 2+ tricks left after it)
+        const q = 4 * (b + k), p = k ? q - 4 : -1;
+        if (k) { tKA[q] = tKA[p]; tKA[q + 1] = tKA[p + 1]; tKA[q + 2] = tKA[p + 2]; tKA[q + 3] = tKA[p + 3]; }
+        else { tKA[q] = tK[b]; tKA[q + 1] = tK[b + 1]; tKA[q + 2] = tK[b + 2]; tKA[q + 3] = tK[b + 3]; }
+        tKA[q + su] = keyDel(tKA[q + su], r, h[su] | h[4 + su] | h[8 + su] | h[12 + su]);
+      }
       let res;
       if (k) { const w = tWin[b + k - 1]; tWin[b + k] = (su === tSuit[w] ? r > tRank[w] : su === trump) ? b + k : w; } else tWin[b] = b;
       tM[b + su] ^= bit;
@@ -1341,11 +1404,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   }
   function win(n) {
     setCur();
-    if (k0) { // the keys at the start of the trick in progress: its cards back in their hands meanwhile
-      for (let k = 0; k < k0; k++) h[tSeat[k] * 4 + tSuit[k]] ^= 1 << tRank[k];
-      for (let su = 0; su < 4; su++) tK[su] = suitKey(su);
-      for (let k = 0; k < k0; k++) h[tSeat[k] * 4 + tSuit[k]] ^= 1 << tRank[k];
-    }
+    if (k0) for (let su = 0; su < 4; su++) tKA[4 * (k0 - 1) + su] = suitKey(su); // the keys after the trick in progress's cards so far
     try { return n <= 0 ? true : n > L0 ? false : k0 ? trick(k0, n) : search(n); } catch (e) { if (e === CL_BUDGET) return null; throw e; }
   }
   return {
@@ -1421,6 +1480,23 @@ function robotClaimCount(t, seat, maxNodes = CLAIM_NODES, maxLayouts = 120, know
       a.push(k); pick(gi + 1, a, got + k); a.pop();
     }
   };
+  // (round 22) count the layouts first (the same choices as pick, by groups from the last, cnt[got]: the ways to finish
+  // with `got` cards dealt to hidden[0]), so a position with too many returns null without listing them (speed)
+  let cnt = new Float64Array(nA + 1); cnt[nA] = 1;
+  for (let gi = groups.length - 1; gi >= 0; gi--) {
+    const g = groups[gi], s = g[0][0], nx = new Float64Array(nA + 1);
+    for (let got = 0; got <= nA; got++) {
+      let w = 0;
+      for (let k = 0; k <= g.length; k++) {
+        if (got + k > nA || got + k + after[gi] < nA) continue;
+        if ((k > 0 && out[hidden[0]].has(s)) || (k < g.length && out[hidden[1]].has(s))) continue;
+        w += cnt[got + k];
+      }
+      nx[got] = w;
+    }
+    cnt = nx;
+  }
+  if (cnt[0] > maxLayouts) return null;
   pick(0, [], 0);
   if (layouts.length > maxLayouts) return null;
   // the exact solve after counting the layouts: a position with too many layouts returns null without it (round 19 audit, -22% solver nodes)
