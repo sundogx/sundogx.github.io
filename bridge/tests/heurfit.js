@@ -29,7 +29,7 @@ if (isMainThread) {
   }
   function fit() {
     const NEWB = require('../js/bots.js');
-    const names = NEWB.botFeatureNames(kind);
+    const names = NEWB.botFeatureNames(kind).slice(); const fl = recs.length ? recs[0].opts[0].f.length : 0; while (names.length < fl) names.push('x' + names.length); // (EXP features beyond the named ones)
     for (const st of [...new Set(recs.map(r => r.st))].sort()) {
       const rs = recs.filter(r => r.st === st);
       const d = names.length, XtX = Array.from({ length: d }, () => new Array(d).fill(0)), Xty = new Array(d).fill(0);

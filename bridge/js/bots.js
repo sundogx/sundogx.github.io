@@ -986,6 +986,16 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       ];
     };
     const followRule = () => {
+      // (round 26) ovt: the declaring side, partner's card wins the trick and partner has no more of the suit; this hand
+      // holds two or more masters of it and no master in another suit (no entry): overtake with the lowest master, to run
+      // the suit. Notrump, and suit contracts once the opponents have no trumps (BOT_OFF 'ovtS': notrump only).
+      // tests/r19-stim.js SIDE=decl, server budget: seed def26g 6,447 boards +0.030 +- 0.009 IMPs/board (+0.009 tricks),
+      // fresh def26k 9,944 boards +0.016 +- 0.009 (+0.005). Notrump only: +0.018 +- 0.008 (def26g). With opponents' trumps
+      // left as well: def26g +0.034, def26k +0.010 (more boards changed, no better). BOT_OFF 'ovt': off.
+      if (onDeclSide && (!trump || (!OFF('ovtS') && !oppTrumpsLeft())) && pos >= 2 && !OFF('ovt') && partnerWinning && !ofN(pCards, led)) {
+        const mm = follow.filter(x => isMaster(x) && beats(x));
+        if (mm.length && follow.filter(isMaster).length >= 2 && !my.some(x => x[0] !== led && isMaster(x))) return R('ovt', low(mm));
+      }
       if (partnerWinning && safe()) return R('L162', signal());
       if (!winners.length) return R('L163', signal());
       if ((pos === 3 || pos === 1) && holdUp()) return R('holdUp', low(follow));
