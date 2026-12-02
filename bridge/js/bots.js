@@ -322,7 +322,14 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
 // CPU for a request), more in the page; with fewer than 4 layouts solved, the heuristic's card. (round 12: in the page
 // 9 cards / 16 layouts / 150000 nodes gained +0.3 IMPs a board with botPlay's own card, but nothing in the page's real
 // pipeline, where the DD sampler plays and botPlay only breaks ties; not worth 25-40 ms of main thread a card.)
-const END_TRICKS = 7, END_LAYOUTS = 24, END_NODES = 5000, END_NODES_PAGE = 30000, END_POOL = 96;
+// (round 24) Server END_NODES 5000 -> 15000, END_LAYOUTS 24 -> 48 (the nodes bind: 48 or 64 layouts cost the same), with
+// the CPU freed in rounds 20-23. tests/heurstim.js END=1, 5,000 boards against 5000/24 (declarer / defenders, IMPs a board):
+// 10000 nodes +0.16 / +0.06, 15000 +0.16 / +0.12 and +0.18 / +0.14 (two seeds; against DD-sampling opponents,
+// tests/r19-vsdd.js 800 boards: +0.14 +- 0.05 / +0.08 +- 0.04), 20000 +0.25 / +0.12 (+0.26 / +0.14 on a second seed),
+// 25000 a further +0.03 / +0.04. CPU per robot card, fresh processes with src/warm.js (tests/r23-warmcmp.mjs ORD=all,
+// 6 x 30 boards, min of 3, all threads): 15000 p95 2.6 ms, max 9.7, 0 over 10 ms; 20000 p95 3.4 but 8-12 over 10 ms
+// (mostly the first endgame decisions in a new isolate). END_TRICKS 8 (20000 nodes) lost to 7 (declarer -0.03 +- 0.02).
+const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 15000, END_NODES_PAGE = 30000, END_POOL = 96;
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24; // (round 12) the page's limits (globals END_PT, END_PN, END_PL: harness knobs)
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
 // What a hidden hand's calls showed, as limits for the endgame's layouts: js/ddplay.js ddAuctionLimits (shown() from

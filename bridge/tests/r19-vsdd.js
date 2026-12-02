@@ -32,7 +32,11 @@ if (isMainThread) {
   const CUR = { lead: 'conv', leadTol: 30, minK: 8, declarer: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1 }, defender: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
   const NEWOFF = process.env.NEWOFF != null ? process.env.NEWOFF.split(',').filter(Boolean) : undefined; // BOT_OFF for the new playout (NEWOFF=trlead,holdup: defenders' rollouts on)
   const OLDOFF = process.env.OLDOFF != null ? process.env.OLDOFF.split(',').filter(Boolean) : ['trlead', 'holdup', 'roll']; // (round 23) BOT_OFF for the old playout (default: no rollouts)
-  const heur = (t, s, roll) => { globalThis.BOT_EXP = ['end']; globalThis.BOT_OFF = roll ? NEWOFF : OLDOFF; const c = B.botPlay(t, s); globalThis.BOT_EXP = globalThis.BOT_OFF = undefined; return c; };
+  // (round 24) NEW=path [BASE=path]: compare two copies of bots.js instead (both at their defaults, rollouts as at a server
+  // table; NEWOFF still applies to the new one): budget changes measured against DD-sampling opponents
+  const NB = process.env.NEW ? require(path.resolve(process.env.NEW)) : null, BB = process.env.BASE ? require(path.resolve(process.env.BASE)) : B;
+  const heur = NB ? (t, s, nw) => { globalThis.BOT_EXP = ['end']; globalThis.BOT_OFF = nw ? NEWOFF : undefined; const c = (nw ? NB : BB).botPlay(t, s); globalThis.BOT_EXP = globalThis.BOT_OFF = undefined; return c; }
+    : (t, s, roll) => { globalThis.BOT_EXP = ['end']; globalThis.BOT_OFF = roll ? NEWOFF : OLDOFF; const c = B.botPlay(t, s); globalThis.BOT_EXP = globalThis.BOT_OFF = undefined; return c; };
   const sampler = async (t, s, i, g) => {
     const prefer = heur(t, s, false);
     if (i === 0) return prefer; // the opening lead: the heuristic's

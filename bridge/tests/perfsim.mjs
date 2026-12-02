@@ -11,7 +11,8 @@ const [, , file = 'src/game.js', seed = 'p', N = '30', traceOut] = process.argv;
 // env ROLL_WARM / ROLL_RAMP set the rollout warm-up knobs (js/bots.js) of the same name (round 23: to compare decision hashes with and without WARM)
 for (const k of ['ROLL_WARM', 'ROLL_RAMP']) if (process.env[k] != null) globalThis[k] = +process.env[k];
 const G = await import(pathToFileURL(resolve(file)).href);
-const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
+// (round 24) CPU=thread: the main thread's CPU only (leaves out V8's background threads); ORD=1: print every play step's ms
+const cpu = process.env.CPU === 'thread' ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1e3; } : () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
 // WARM=n: run src/warm.js's warm-up (n played boards) first, as the server does when its isolate starts (not timed in the steps)
 let warmMs = 0;
 if (process.env.WARM) { const { warmRobots } = await import('../src/warm.js'); const a = cpu(); warmRobots(G, +process.env.WARM); warmMs = cpu() - a; }
@@ -38,6 +39,7 @@ for (let b = 0; b < +N; b++) {
   trace.push([t.board, t.auction.map(x => x.call).join(' '), t.play.tricks.map(tr => tr.cards.map(pc => pc.card).join('')).join(' '), h ? h.declTricks : null, line.join('')].join('|'));
   t.phase = 'done';
 }
+if (process.env.ORD) console.log('ORD ' + JSON.stringify(play.map(x => +x.toFixed(2))));
 const s = play.slice().sort((x, y) => x - y), q = p => s[Math.min(s.length - 1, Math.floor(p * s.length))];
 const hash = createHash('sha1').update(trace.join('\n')).digest('hex').slice(0, 12);
 if (traceOut) writeFileSync(traceOut, trace.join('\n') + '\n');

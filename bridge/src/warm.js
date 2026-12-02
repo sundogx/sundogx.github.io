@@ -13,11 +13,12 @@
 // rollouts are pure apart from caches of pure results and the solver's scratch tables; the knobs it sets (END_NODES,
 // ROLL_WARMUP) are restored in finally. tests/perfsim.mjs WARM=n checks that the decisions stay the same (also with
 // ROLL_WARM / ROLL_RAMP set: the rollout try count is untouched).
-export function warmRobots(G, boards = 1, nodes = 1500, auctions = 1, roll = 4) {
+export function warmRobots(G, boards = 1, nodes = 15000, auctions = 1, roll = 4) {
   // boards: played boards with claim checks and endgame searches; roll: played boards with rollout leads (the first
   // `boards` of them do both; the others stop at 7 cards left); auctions: at least this many robot auctions
   // (passed-out deals count as auctions, not as played boards)
-  // (smaller node budgets than a real decision: enough to compile the search; END_NODES is botEndgame's harness knob)
+  // (round 24: nodes 1500 -> 15000, the server's END_NODES (at 20000: the first endgame decisions in a new isolate
+  // max ~8.4 -> ~6.4 ms of main-thread CPU, tests/r23-warmcmp.mjs ORD=end WARMN); startup +~30-60 ms in Node; END_NODES is botEndgame's harness knob)
   const g = globalThis, keep = {};
   for (const k of ['END_NODES', 'ROLL_WARMUP']) keep[k] = [k in g, g[k]];
   g.END_NODES = nodes; g.ROLL_WARMUP = 1;

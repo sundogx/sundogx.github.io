@@ -16,16 +16,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [, , seed = 'c1', N = '30'] = process.argv;
 for (const k of ['ROLL_CARDS', 'ROLL_K', 'ROLL_NC', 'ROLL_WARM', 'ROLL_MAXLEFT', 'ROLL_POOL', 'ROLL_RAMP']) if (process.env[k] != null) globalThis[k] = +process.env[k];
 if (process.env.BOT_OFF != null) globalThis.BOT_OFF = process.env.BOT_OFF.split(',').filter(Boolean);
-const G = await import(pathToFileURL(resolve(root, 'src/game.js')).href);
+const G = await import(pathToFileURL(resolve(root, process.env.GAME || 'src/game.js')).href); // GAME=path: another bundle (round 24: budget variants)
 const cpu = process.env.CPU === 'thread' ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1e3; } : () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
 let warmMs = 0;
-if (process.env.WARM !== '0') { const { warmRobots } = await import(pathToFileURL(resolve(root, 'src/warm.js')).href); const a = cpu(); warmRobots(G, 1, 1500, +(process.env.WARMA || 1), process.env.WARMROLL != null ? +process.env.WARMROLL : undefined); warmMs = cpu() - a; }
+if (process.env.WARM !== '0') { const { warmRobots } = await import(pathToFileURL(resolve(root, 'src/warm.js')).href); const a = cpu(); warmRobots(G, +(process.env.WARMB || 1), +(process.env.WARMN || 1500), +(process.env.WARMA || 1), process.env.WARMROLL != null ? +process.env.WARMROLL : undefined); warmMs = cpu() - a; }
 const off = globalThis.BOT_OFF || ['trlead', 'holdup']; // (js/bots.js BOT_DEFAULT_OFF)
 G.setMe({ id: 'h', name: 'H' });
 const t = G.newTable({ name: 'cpu', priv: false, local: false });
 for (const s of G.SEATS) t.seats[s] = { kind: 'robot' };
 t.seed = 'rollcpu:' + seed;
-const all = [], roll = [];
+const all = [], roll = [], end = []; // end: cards with 2-8 left that are not rollout leads (the endgame search's cards)
 for (let b = 0; b < +N; b++) {
   G.startBoard(t);
   for (let k = 0; t.phase === 'auction' && k < 80; k++) { const s = G.turnSeat(t); const r = G.botCall(t.hands[s], s, t.dealer, t.auction, t.vul); G.A.call(t, s, r.call, r.alert); }
@@ -36,12 +36,12 @@ for (let b = 0; b < +N; b++) {
     const d = t.contract.declarer, onDecl = s === d || s === G.partnerOf(d);
     const isRoll = !cur && tr.length > 0 && left >= 8 && left <= (+globalThis.ROLL_MAXLEFT || 12) && !off.includes('roll') && !off.includes(onDecl ? 'rolldecl' : 'rolldef');
     const a = cpu(); const c = G.botPlay(t, s); const dt = cpu() - a;
-    all.push(dt); if (isRoll) roll.push(dt);
+    all.push(dt); if (isRoll) roll.push(dt); else if (left <= 8 && left >= 2) end.push(dt);
     if (process.env.TOP && dt > +process.env.TOP) console.log(`${dt.toFixed(1)} ms board ${b} left ${left}${cur ? ' follow' : ' lead'}${isRoll ? ' roll' : ''}`);
     G.A.card(t, s, c);
   }
   t.phase = 'done';
 }
 const st = xs => { const s = xs.slice().sort((x, y) => x - y), q = p => s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : 0; return { n: s.length, med: +q(0.5).toFixed(2), p95: +q(0.95).toFixed(2), p99: +q(0.99).toFixed(2), max: +(s[s.length - 1] || 0).toFixed(1), over5: s.filter(x => x > 5).length, over10: s.filter(x => x > 10).length }; };
-if (process.env.ORD) console.log('ORD ' + JSON.stringify(roll.map(x => +x.toFixed(2))));
-console.log(JSON.stringify({ seed, boards: +N, cards: +(globalThis.ROLL_CARDS || 0) || 'default', warmMs: +warmMs.toFixed(1), roll: st(roll), all: st(all) }));
+if (process.env.ORD) console.log('ORD ' + JSON.stringify((process.env.ORD === 'end' ? end : process.env.ORD === 'all' ? all : roll).map(x => +x.toFixed(2)))); // ORD=end / all: those cards instead
+console.log(JSON.stringify({ seed, boards: +N, cards: +(globalThis.ROLL_CARDS || 0) || 'default', warmMs: +warmMs.toFixed(1), roll: st(roll), end: st(end), all: st(all) }));

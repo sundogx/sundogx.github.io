@@ -16,7 +16,7 @@ const res = Object.fromEntries(cfgs.map(([n]) => [n, []]));
 for (const s of seeds) for (const [n, e] of cfgs) {
   let xs = null, warm = [];
   for (let r = 0; r < REP; r++) {
-    const out = execFileSync('node', ['--no-warnings', 'tests/r22-rollcpu.mjs', s, NB], { cwd: root, env: { ...process.env, ORD: '1', ...e }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync('node', ['--no-warnings', 'tests/r22-rollcpu.mjs', s, NB], { cwd: root, env: { ...process.env, ORD: process.env.ORD || '1', ...e }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const ys = JSON.parse(out.split('\n').find(l => l.startsWith('ORD ')).slice(4));
     warm.push(JSON.parse(out.split('\n').filter(l => l.startsWith('{')).pop()).warmMs);
     xs = xs ? xs.map((x, i) => Math.min(x, ys[i])) : ys;
