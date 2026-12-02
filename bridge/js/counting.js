@@ -245,7 +245,7 @@ function ctRemaining(seat, upto) {
 }
 function ctRenderScore() {
   const st = ctStats(), el = ctEl('ctScore'); if (!el) return;
-  el.textContent = st.n ? `Right ${st.good} of ${st.n} (${Math.round(100 * st.good / st.n)}%) · all right ${st.perfect} of ${st.deals} deals · streak ${st.streak}` : '';
+  el.textContent = el.title = st.n ? `Right ${st.good} of ${st.n} (${Math.round(100 * st.good / st.n)}%) · all right ${st.perfect} of ${st.deals} deals · streak ${st.streak}` : ''; // title: phones show one line (style.css)
 }
 function ctRender() {
   if (!ctEl('counting')) return;

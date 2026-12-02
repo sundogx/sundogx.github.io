@@ -46,29 +46,39 @@ const Net = {
         }
         // chat lines likewise: one not in the chat after reconnecting is sent again (lines seen arrive are forgotten)
         if (this.chatSent.length) {
-          const seen = c => { const v = String(c.msg.args[0] ?? '').trim().slice(0, 200); return this.chat.some(l => l.from === me.id && l.text === v && l.ts >= c.at + clockSkew - 10e3); };
-          this.chatSent = this.chatSent.filter(c => !seen(c) && Date.now() - c.at < 120e3);
+          this.chatSent = this.chatSent.filter(c => !this.chatSeen(c) && Date.now() - c.at < 120e3);
           if (back) for (const c of this.chatSent) if (c.ws !== ws && ws.readyState === 1) { ws.send(JSON.stringify(c.msg)); c.ws = ws; }
         }
         if (this.pending) { const p = this.pending; this.pending = null; if (p.mark === playMark(T) && ws.readyState === 1) { ws.send(JSON.stringify(p.msg)); if (RESEND.has(p.msg.name)) this.sent = { msg: p.msg, mark: p.mark, ws, at: Date.now() }; } else toast('The table moved on while you were reconnecting, so your move wasn\'t sent.'); }
         render();
       } else if (m.type === 'think') { // friends mode: work out a robot's card for the server
         robotDDSolve(m.view, m.prefer).then(card => { if (this.ws === ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'thought', key: m.key, card: card || null })); });
-      } else if (m.type === 'error') { if (!/slow down/i.test(m.msg || '')) this.sent = null; this.chatSent = []; toast(m.msg); }
+      } else if (m.type === 'error') {
+        const slow = /slow down/i.test(m.msg || '');
+        if (!slow) this.sent = null;
+        // chat lines sent on this connection and not seen in the chat were dropped by the flood limit: put them back in an empty box (round 26)
+        const box = $('chatInput'), lost = slow ? this.chatSent.filter(c => c.ws === ws && !this.chatSeen(c)) : [];
+        if (lost.length && box && !box.value.trim()) box.value = lost.map(c => String(c.msg.args[0] ?? '')).join(' ').slice(0, 200);
+        this.chatSent = []; toast(m.msg);
+      }
       else if (m.type === 'notfound') {
         const wasOpen = this.gotState, gone = this.code; this.close(); forgetTable(gone); setJoinState(null); goneTables.set(gone, Date.now());
         toast(wasOpen ? (m.closed && m.msg ? m.msg : 'This table has closed.') : 'No table has that code. Check the letters and try again.');
         if (wasOpen) goHome();
       }
     };
-    ws.onclose = () => {
+    ws.onclose = e => {
       if (this.ws !== ws) return;
+      // turned away from a table full of onlookers (its error has said so): stop, rather than ask again every 10 s
+      // forever with the same toast each time (round 26)
+      if (e && e.code === 1008 && e.reason === 'full') { const wasOpen = this.gotState; this.close(); setJoinState(null); if (wasOpen) goHome(); return; }
       clearInterval(this.pingTimer);
       setConn('Reconnecting…');
       const wait = Math.min(10000, 500 * 2 ** this.retry++);
       setTimeout(() => { if (this.ws === ws) this.connect(); }, wait);
     };
   },
+  chatSeen(c) { const v = String(c.msg.args[0] ?? '').trim().slice(0, 200); return this.chat.some(l => l.from === me.id && l.text === v && l.ts >= c.at + clockSkew - 10e3); }, // a sent chat line is in the chat
   // Ping; if nothing has come back for a while the connection may be dead even though it says it is open: start a new
   // one unless this ping is answered. (A hidden tab's timers run about once a minute, so on a quiet table the last pong
   // is often just over 60 s old: reconnecting at once then churned a good connection every minute or so.)

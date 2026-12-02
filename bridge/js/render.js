@@ -356,7 +356,7 @@ function auctionGridHTML(t, auction = t.auction, dealer = t.dealer, vul = t.vul,
 const redSym = html => html.replace(/(^|>)([^<]+)/g, (m, a, b) => a + b.replace(/[♥♦]/g, x => `<span class="rs s-${x === '♥' ? 'H' : 'D'}">${x}</span>`));
 // A contract as text: the suit in its colour, and a doubled or redoubled contract's X / XX set apart in the
 // auction box's colours (X red, XX blue), so "3NTX" reads as 3NT doubled. short: "3NTX E" for tables.
-const contractWords = c => c ? `${c.level} ${STRAIN_WORD[c.strain]}${c.doubled === 2 ? ' redoubled' : c.doubled ? ' doubled' : ''} by ${SEAT_NAME[c.declarer]}` : 'Passed out'; // for screen readers
+const contractWords = c => c ? `${callWords(c.level + c.strain)}${c.doubled === 2 ? ' redoubled' : c.doubled ? ' doubled' : ''} by ${SEAT_NAME[c.declarer]}` : 'Passed out'; // for screen readers
 const dblHTML = d => d ? `<span class="xd${d === 2 ? ' xx' : ''}" title="${d === 2 ? 'Redoubled' : 'Doubled'}">${d === 2 ? 'XX' : 'X'}</span>` : '';
 const contractHTML = (c, short) => !c ? (short ? 'Pass' : 'Passed out')
   : `<span class="ct">${c.level}${c.strain === 'N' ? 'NT' : `<span class="${isRed(c.strain) ? 'rs ' : ''}s-${c.strain}">${SYM[c.strain]}</span>`}${dblHTML(c.doubled)}</span>${short ? '&nbsp;' + c.declarer : ' by ' + SEAT_NAME[c.declarer]}`; // short: "3NT E" never splits
@@ -426,7 +426,7 @@ function renderFelt() {
       } else center = `<div class="waitmsg">${SEAT_NAME[win || nextSeat(t.contract.declarer)]} to lead</div>`;
     }
     const ts = turnSeat(t);
-    if (t.phase === 'play' && !t.claim && ts && !occupant(t, controllerOf(t, ts))) bn += `<div class="banner"><h3>Game paused</h3>${SEAT_NAME[controllerOf(t, ts)]} is empty. Sit there or add a robot.</div>`;
+    if (t.phase === 'play' && !t.claim && ts && !occupant(t, controllerOf(t, ts))) bn += `<div class="banner"><h2>Game paused</h2>${SEAT_NAME[controllerOf(t, ts)]} is empty. Sit there or add a robot.</div>`;
     if (t.claim) bn += claimBanner(t);
     bn += awayBanner(t) + undoBanner(t);
     if (t.phase === 'done' && !drawerMode.matches) bn += resultBanner(t);
@@ -434,7 +434,7 @@ function renderFelt() {
   if (t.phase === 'auction') {
     const ts = turnSeat(t);
     if (t.masked) { /* nothing to show */ }
-    else if (!occupant(t, ts)) bn += `<div class="banner"><h3>Game paused</h3>${SEAT_NAME[ts]} is empty. Sit there or add a robot.</div>`;
+    else if (!occupant(t, ts)) bn += `<div class="banner"><h2>Game paused</h2>${SEAT_NAME[ts]} is empty. Sit there or add a robot.</div>`;
     else bn += awayBanner(t);
     bn += undoBanner(t);
   }
@@ -507,7 +507,7 @@ function claimBanner(t) {
   if (mine && c.need.includes(mine) && !c.acc[mine]) btns = `<div class="row"><button class="btn primary" data-claim="yes">Accept</button><button class="btn" data-claim="no">Reject</button></div>`;
   else if (mine === c.by) btns = `<div class="row"><button class="btn" data-claim="cancel">Withdraw claim</button></div>`;
   else btns = '<p class="note">Waiting for the opponents to respond.</p>';
-  return `<div class="banner"><h3>${SEAT_NAME[c.by]} claims</h3><div class="big">${c.tricks} of ${left}</div><p class="note">The claimer's cards are shown to the opponents.</p>${btns}</div>`;
+  return `<div class="banner"><h2>${SEAT_NAME[c.by]} claims</h2><div class="big">${c.tricks} of ${left}</div><p class="note">The claimer's cards are shown to the opponents.</p>${btns}</div>`;
 }
 function resultBanner(t) {
   const h = t.history[t.history.length - 1];
@@ -524,7 +524,7 @@ function resultBanner(t) {
   if (t.daily) go = Daily.resultButtons(t, go); /* feature: daily */
   if (t.whatIf && typeof PlayFrom !== 'undefined') go = PlayFrom.resultButtons(t, go); /* feature: playfrom */
   // one compact panel: contract and result, tricks and score, then the buttons (it must fit the middle of a phone's table)
-  return `<div class="banner result"><h3>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h3>
+  return `<div class="banner result"><h2>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h2>
     <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br>` : ''}${label} <b class="sc">${sideScore > 0 ? '+' : ''}${sideScore}</b>${h.vs ? `<br>${vsText(h)}` : ''}</div>
     ${go}
     <div class="row sub"><button class="btn small" data-record="${i}">Hand record</button>${h.tricks && h.tricks.length ? `<button class="btn small" data-review="${i}" aria-label="Review the play">Review</button>` : ''}</div></div>`;
@@ -559,6 +559,8 @@ function renderHand() {
   if (typeof Learn !== 'undefined') Learn.decorate(); /* feature: learn */
 }
 const STRAIN_WORD = { C: 'clubs', D: 'diamonds', H: 'hearts', S: 'spades', N: 'notrump' };
+// a bidding box's strain button: 'NT, 3 notrump', '1 heart' / '2 hearts' (as callWords), 'hearts' before a level is picked (round 26: was '1 hearts')
+const strainLabel = (lv, s) => s === 'N' ? `NT, ${lv ? lv + ' ' : ''}notrump` : lv ? callWords(lv + s) : STRAIN_WORD[s];
 let bidFocus = null; // the bidding-box button that last had the focus
 let kbdNav = false;  // the last input was the keyboard: when your turn to bid comes back, the focus returns to the box
 document.addEventListener('keydown', e => { if (['Tab', 'Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) kbdNav = true; }, true);
@@ -587,7 +589,7 @@ function renderBidBox() {
   $('bbLevels').innerHTML = [1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${selLevel === l ? 'sel' : ''} ${hc && hc[0] === String(l) ? 'hint' : ''}" data-level="${l}" aria-pressed="${selLevel === l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('');
   $('bbStrains').innerHTML = STRAINS.map(s => {
     const ok = selLevel && legal.includes(selLevel + s);
-    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${s === 'N' ? `NT, ${selLevel ? selLevel + ' ' : ''}notrump` : (selLevel ? selLevel + ' ' : '') + STRAIN_WORD[s]}" ${ok ? '' : 'disabled'}>${SYM[s]}</button>`;
+    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${strainLabel(selLevel, s)}" ${ok ? '' : 'disabled'}>${SYM[s]}</button>`;
   }).join('');
   const ps = c => (pendingCall === c ? 'sel' : '') + (hc === c ? ' hint' : '');
   $('bbSpecial').innerHTML = `<button class="bcard pass ${ps('P')}" data-call="P" ${show ? '' : 'disabled'}>Pass</button><button class="bcard dbl ${ps('X')}" data-call="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl ${ps('XX')}" data-call="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button>`;

@@ -85,7 +85,7 @@ const syscardCall = c => c === 'P' ? '<span class="sc-p">Pass</span>' : c === 'X
 
 function syscardHTML() {
   let k = 0;
-  return `<h3>System card</h3><p class="note sc-key">2/1 Game Forcing. <span class="sc-a">Red</span>: alert. <span class="sc-n">Blue</span>: announced.</p><div class="sc">${SYSCARD.map(([title, items]) => `<section><h4>${title}</h4><ul>${items.map(([t, mark, ex]) => {
+  return `<h3>System card</h3><p class="note sc-key">2/1 Game Forcing. <span class="sc-a">Red</span>: alert. <span class="sc-n">Blue</span>: announced.</p><div class="sc">${SYSCARD.map(([title, items]) => `<section><h3>${title}</h3><ul>${items.map(([t, mark, ex]) => {
     const id = k++;
     const text = syscardSyms(syscardEsc(t));
     return `<li${mark ? ` class="sc-${mark}"` : ''}>${text}${ex ? ` <button class="sc-ex" data-scex="${id}" aria-expanded="false">Example</button><div class="sc-out hidden" id="scout${id}"></div>` : ''}</li>`;

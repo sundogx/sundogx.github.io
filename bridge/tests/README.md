@@ -120,6 +120,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `monkey.pw.mjs` | Seeded random UI fuzzer over every screen (`--seeds`, `--vp=both`, `--replay`/`--shrink` an action log, `--regress` for the bug repros); table invariants, stuck screens, errors | ~25 s per 150-step run |
 | `bidreview.pw.mjs`, `conventions.pw.mjs`, `counting.pw.mjs`, `dealgen.pw.mjs`, `declarer.pw.mjs`, `defence.pw.mjs`, `drills.pw.mjs`, `drillbid.pw.mjs`, `scoring.pw.mjs`, `missed.pw.mjs` | One practice screen each at 390 and 1280 px (some light and dark): flow, keys, focus, answers | 8-26 s each (dealgen 26, drills 20) |
 | `a11y.pw.mjs` | Accessibility: axe-core (serious/critical fail) on home, every practice screen, the table in auction/play/end, hand record, Options, system card (390/1280, light/dark/high contrast); a keyboard-only practice board (focus, live region, dialogs). Needs `npm i axe-core` next to playwright-core (`--only=axe|kbd`, `--vp`, `--themes`) | kbd ~1 min, axe ~6 min |
+| `polish26.pw.mjs` | Round-26 small fixes, no server: a table full of onlookers is tried once (one toast, back home), bidding-box labels "1 heart", four-colour clubs 4.5:1+ in dark mode, banner and dialog titles h2 at the same size | ~2 min |
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
 | `ownexpl.pw.mjs` | Own calls show the partner robot's reading | 8 s |
 | `lazyload.pw.mjs` | Practice files loaded after the home page; early tap opens once | 13 s |

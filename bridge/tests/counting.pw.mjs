@@ -82,6 +82,10 @@ for (const vp of ['phone', 'desktop']) {
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('bridge-ct')));
   check(st && st.n === qs.length && st.good === qs.length - 1 && st.deals === 1 && st.perfect === 0, 'score kept: ' + JSON.stringify(st));
   check(/Right \d+ of \d+/.test(await page.textContent('#ctScore')), 'score line');
+  // round 26: a long score (big numbers) stays on one line on phones, so the screen below doesn't move when it changes (also at 360 px)
+  check(await page.evaluate(async phone => { const bar = document.querySelector('#counting .topbar'), el = document.getElementById('ctScore'), keep = [localStorage.getItem('bridge-ct'), innerWidth];
+    const hs = []; for (const st of [{ n: 1, good: 1, deals: 1, perfect: 1, streak: 1 }, { n: 12345, good: 12000, deals: 4000, perfect: 3999, streak: 1234 }]) { localStorage.setItem('bridge-ct', JSON.stringify(st)); ctRenderScore(); hs.push(bar.getBoundingClientRect().height); }
+    localStorage.setItem('bridge-ct', keep[0]); ctRenderScore(); return hs[0] === hs[1] && el.title === el.textContent ? true : hs.join(' '); }, phone) === true, 'score text length does not change the top bar height');
   check(await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-ctnext]')), 'focus on Next deal');
   await sleep(50); check(await inView('[data-ctnext]'), 'Next deal scrolled into view ' + await page.evaluate(() => { const r = document.querySelector('[data-ctnext]').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight, scrollY, document.documentElement.scrollHeight].join(' '); }));
   await page.evaluate(() => document.querySelectorAll('#counting details').forEach(d => { d.open = true; }));

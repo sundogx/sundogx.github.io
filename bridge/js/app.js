@@ -18,6 +18,8 @@ function closeModal() {
 function modal(html, bare) { // bare: a question with its own answer buttons (one of them cancels), so no ✕
   if (!$('modalRoot').firstChild) modalReturn = document.activeElement;
   // one close button, ✕ at the top right, which stays in view while a long window (the hand record) scrolls
+  // the title (a leading h3 in every caller's html) is an h2: under the page's h1, h3 skipped a level (round 26)
+  html = html.replace(/^(\s*)<h3([ >][\s\S]*?)<\/h3>/, '$1<h2$2</h2>');
   $('modalRoot').innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="box">${bare ? '' : '<div class="mtop"><button class="btn small mclose" data-close="1" aria-label="Close">✕</button></div>'}${html}</div></div>`;
   const m = $('modalRoot').firstChild;
   setBackgroundInert(true);
@@ -264,7 +266,7 @@ function awayBanner(t) {
   if (!seatAway(t, ctrl) || (t.subs && t.subs[ctrl])) return '';
   const mine = mySeat(t);
   const btn = mine && mine !== ctrl ? `<div class="row"><button class="btn primary" data-sub="${ctrl}">Let a robot play for ${SEAT_NAME[ctrl]}</button></div>` : '';
-  return `<div class="banner"><h3>${esc(seatLabel(t, ctrl))} is away</h3><p class="note">${SEAT_NAME[ctrl]} lost their connection. When they open this table again, they take over from any robot straight away.</p>${btn}</div>`;
+  return `<div class="banner"><h2>${esc(seatLabel(t, ctrl))} is away</h2><p class="note">${SEAT_NAME[ctrl]} lost their connection. When they open this table again, they take over from any robot straight away.</p>${btn}</div>`;
 }
 function renderOnline() { $('inviteBtn').classList.toggle('hidden', !!T.local); renderSeatRequests(); renderChatHint(); ensureWakeLock(); }
 $('inviteBtn').addEventListener('click', () => { if (T && !T.local) copyText(`${location.origin}${location.pathname}#${T.id}`); });
@@ -444,7 +446,7 @@ function undoBanner(t) {
   if (mine && r.need.includes(mine)) body = `<p>${SEAT_NAME[r.by]} would like to take back their last call or card.</p><div class="row"><button class="btn primary" data-undoreply="yes">Allow</button><button class="btn" data-undoreply="no">Decline</button></div>`;
   else if (mine === r.by) body = `<p class="note">Waiting for the opponents to agree.</p><div class="row"><button class="btn" data-undocancel="1">Withdraw request</button></div>`;
   else body = `<p class="note">Waiting for the opponents to agree.</p>`;
-  return `<div class="banner"><h3>Undo requested</h3>${body}</div>`;
+  return `<div class="banner"><h2>Undo requested</h2>${body}</div>`;
 }
 
 // where the game stands: a queued move is only sent if nobody has bid or played since
@@ -809,7 +811,13 @@ $('dailyLeave').addEventListener('click', () => $('leaveBtn').click());
 $('soundBtn').addEventListener('click', () => { soundOn = !soundOn; $('soundBtn').textContent = soundOn ? 'Sound: on' : 'Sound: off'; $('soundBtn').setAttribute('aria-pressed', soundOn); if (soundOn) beep(); });
 $('chatSend').addEventListener('click', sendChat);
 $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
-function sendChat() { let v = $('chatInput').value.trim(); if (!v) return; $('chatInput').value = ''; if (typeof ChatSym !== 'undefined') v = ChatSym.convert(v); /* feature: chatsym */ doAct('chat', v); }
+// The server takes 5 chat lines per 10 s from a player and drops the rest (src/table-room.js allow): hold a line over
+// that here, in the box, rather than clear the box and lose it (round 26). (Lines it drops anyway, as from a second
+// tab, come back into the box on its 'Slow down': js/net.js.)
+let chatTimes = [];
+function sendChat() { let v = $('chatInput').value.trim(); if (!v) return;
+  if (T && !T.local) { const now = Date.now(); chatTimes = chatTimes.filter(x => now - x < 10500); if (chatTimes.length >= 5) { toast('Slow down a little, then try again.'); return; } chatTimes.push(now); }
+  $('chatInput').value = ''; if (typeof ChatSym !== 'undefined') v = ChatSym.convert(v); /* feature: chatsym */ doAct('chat', v); }
 function selectTab(name) {
   document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === name));
   const show = name === 'chat' && $('pane-chat').classList.contains('hidden');

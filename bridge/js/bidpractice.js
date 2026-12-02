@@ -124,7 +124,7 @@ function bpBoxHTML() {
   const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
   const lv = BP.level;
   return `<div class="bbox"><div class="lv">${[1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${lv === l ? 'sel' : ''}" data-bplevel="${l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('')}</div>
-    <div class="st">${STRAINS.map(s => `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}" data-bpcall="${lv ? lv + s : ''}" aria-label="${s === 'N' ? `NT, ${lv ? lv + ' ' : ''}notrump` : (lv ? lv + ' ' : '') + STRAIN_WORD[s]}" ${lv && legal.includes(lv + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
+    <div class="st">${STRAINS.map(s => `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}" data-bpcall="${lv ? lv + s : ''}" aria-label="${strainLabel(lv, s)}" ${lv && legal.includes(lv + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
     <div class="sp"><button class="bcard pass" data-bpcall="P">Pass</button><button class="bcard dbl" data-bpcall="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl" data-bpcall="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button></div></div>`;
 }
 const bpCallHTML = call => bidValue(call) >= 0 ? `${call[0]}${call[1] === 'N' ? 'NT' : `<span class="${isRed(call[1]) ? 'red ' : ''}s-${call[1]}">${SYM[call[1]]}</span>`}` : callText(call);

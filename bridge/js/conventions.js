@@ -130,8 +130,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     lab.className = 'row note bp-conv';
     lab.innerHTML = `Deals ${Conv.selHTML('bpConv', Conv.id, 'Any deal')}`;
     bar.insertBefore(lab, unc || bar.querySelector('#bpLeave'));
+    // round 26: "Uncontested" is ignored for a competitive convention (find: it needs opponents who bid): say so by the tick
+    const note = document.createElement('span'), box = unc && unc.querySelector('input');
+    note.className = 'note bp-uncnote'; note.id = 'bpUncNote';
+    const upd = (on = typeof BP !== 'undefined' && BP.uncontested) => { const c = Conv.get(Conv.id), show = !!(on && c && c[3]); note.hidden = !show; note.textContent = show ? `(not for ${c[1]}: it needs opponents who bid)` : ''; };
+    if (unc) { unc.after(note); box.addEventListener('change', e => upd(e.target.checked)); upd(); }
     lab.querySelector('select').addEventListener('change', e => {
-      setId(e.target.value);
+      setId(e.target.value); if (unc) upd();
       if (typeof BP === 'undefined' || !BP.on) return;
       BP.next = null; // the deal found ahead was for the old choice
       // before your first call, the current deal is replaced; otherwise the choice starts with the next deal
@@ -166,7 +171,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     else verdict = `<p class="cv-no">Your auction went another way before that point.</p>`;
     const line = au.map((x, i) => `<span class="${i === at || i === key ? 'cv-hl' : ''}">${callHTML(x.call)}</span>`).join(' ');
     const s = Conv.score[cv.id];
-    return `<div class="cv-res"><h3>${cvEsc(c[1])}</h3>
+    return `<div class="cv-res"><h2>${cvEsc(c[1])}</h2>
       <p>In the robots' auction ${who} bid ${callHTML(a.call)}: ${cvSym(a.alert)}.${key !== at ? ` South answered ${callHTML(kc.call)}${kc.alert ? ': ' + cvSym(kc.alert) : ''}.` : ''}</p>
       <p class="note cv-au">${line}</p>${verdict}
       <p class="note">${cvSym(c[5])}</p>

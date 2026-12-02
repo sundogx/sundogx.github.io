@@ -288,7 +288,7 @@ function dgBuild() {
         <span class="row dg-pbn"><select id="dgCount" aria-label="How many boards">${[4, 8, 16, 32].map(n => `<option value="${n}" ${n === 16 ? 'selected' : ''}>${n} boards</option>`).join('')}</select><button class="btn" id="dgPBN">Download PBN</button></span></div>
       <p class="note" id="dgPlayNote"></p>
     </div>
-    <div class="dg-side"><div class="row dg-sh"><h3>Sample deal</h3><button class="btn small" id="dgAnother">Another</button></div><div id="dgSample"></div></div></div>`;
+    <div class="dg-side"><div class="row dg-sh"><h2>Sample deal</h2><button class="btn small" id="dgAnother">Another</button></div><div id="dgSample"></div></div></div>`;
   dgEl('home').after(sec);
   sec.addEventListener('input', dgOnInput);
   sec.addEventListener('change', dgOnInput);

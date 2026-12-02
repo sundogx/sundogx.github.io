@@ -61,7 +61,7 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   };
   await bidRobots(false);
   await page.waitForSelector('.cv-res', { timeout: 15000 });
-  check(await page.evaluate(() => !!document.querySelector('.cv-res .cv-ok') && /Stayman/.test(document.querySelector('.cv-res h3').textContent)), 'result: the convention part says your key call was right');
+  check(await page.evaluate(() => !!document.querySelector('.cv-res .cv-ok') && /Stayman/.test(document.querySelector('.cv-res h2').textContent)), 'result: the convention part says your key call was right');
   check(await page.evaluate(() => document.querySelectorAll('.cv-res .cv-hl').length >= 1 && /asks for a 4-card major/.test(document.querySelector('.cv-res').textContent)), 'result: the convention call highlighted and explained');
   check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bridge-conv-score')); return s.stayman.n === 1 && s.stayman.right === 1; }), 'tally: Stayman 1 of 1');
   check(await page.evaluate(() => localStorage.getItem('bridge-conv') === 'stayman'), 'choice kept (bridge-conv)');
@@ -99,7 +99,14 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   if (await page.evaluate(() => BP.done || BP.auction.some(a => a.by === 'S'))) { await page.evaluate(() => { BP.done = true; }); await page.keyboard.press('n'); }
   await page.waitForFunction(() => BP.conv && BP.conv.id === 'transfer');
   check(await page.evaluate(() => BP.unc && Conv.auction(BP.hands, BP.dealer, BP.vul, true).every(a => a.by === 'N' || a.by === 'S' || a.call === 'P') && Conv.at('transfer', Conv.auction(BP.hands, BP.dealer, BP.vul, true)) >= 0), 'Uncontested transfer deal: E-W pass');
+  check(await page.evaluate(() => document.getElementById('bpUncNote').hidden), 'Uncontested with a non-competitive convention: no note');
+  // round 26: Uncontested ticked and a competitive convention chosen: a note by the tick says it is not used
+  await page.selectOption('#bpConv', 'negx');
+  check(await page.evaluate(() => { const n = document.getElementById('bpUncNote'); return !n.hidden && /Negative doubles/.test(n.textContent) && n.getBoundingClientRect().width > 0; }), 'Uncontested + Negative doubles: the note by the tick says it is ignored');
   await page.evaluate(() => { document.getElementById('bpUnc').checked = false; document.getElementById('bpUnc').dispatchEvent(new Event('change')); });
+  check(await page.evaluate(() => document.getElementById('bpUncNote').hidden), 'tick off: the note goes');
+  if (await page.evaluate(() => BP.done || BP.auction.some(a => a.by === 'S'))) { await page.evaluate(() => { BP.done = true; }); await page.keyboard.press('n'); }
+  await page.selectOption('#bpConv', '');
   check(errs.length === 0, `no page errors (${errs.join(' | ')})`);
   await tap('#bpLeave');
 

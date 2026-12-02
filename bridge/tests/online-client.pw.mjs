@@ -104,7 +104,7 @@ async function toPlay(page, f) {
 }
 const pageCard = page => page.evaluate(() => { const ts = turnSeat(T); const l = ts ? myLegal(T, ts) : []; if (!l.length) return null; doAct('card', ts, l[0]); return { seat: ts, card: l[0] }; });
 const myTurn = page => page.evaluate(() => { const ts = turnSeat(T); return !!ts && controllerOf(T, ts) === mySeat(T) && !T.claim; });
-const view = page => page.evaluate(() => ({ phase: T.phase, n: T.play.tricks.reduce((a, tr) => a + tr.cards.length, 0), calls: T.auction.length, open: !!Net.ws && Net.ws.readyState === 1, conn: $('connState').textContent, banners: [...document.querySelectorAll('#felt .banner h3')].map(e => e.textContent).join('|'), hist: T.history.length }));
+const view = page => page.evaluate(() => ({ phase: T.phase, n: T.play.tricks.reduce((a, tr) => a + tr.cards.length, 0), calls: T.auction.length, open: !!Net.ws && Net.ws.readyState === 1, conn: $('connState').textContent, banners: [...document.querySelectorAll('#felt .banner h2')].map(e => e.textContent).join('|'), hist: T.history.length }));
 const run = name => A.only ? A.only.split(',').includes(name) : name !== 'hidden';
 
 if (run('offline')) {
@@ -255,6 +255,18 @@ if (run('chat')) {
   await p.evaluate(() => Net.ws.close()); await sleep(3000);
   const after = Array.from({ length: 15 }, (_, i) => lines('flood ' + i));
   check(before.every(n => n <= 1) && after.every(n => n <= 1), `chat: a flood never doubles a line (${before.join('')}, after a reconnect ${after.join('')})`);
+  // round 26: a line over the server's limit (5 in 10 s) stays in the box instead of being cleared and dropped
+  await sleep(11000);
+  for (let i = 0; i < 5; i++) await say('burst ' + i);
+  await say('sixth line'); await sleep(1500);
+  const kept = await p.inputValue('#chatInput');
+  check(kept === 'sixth line' && lines('sixth line') === 0 && Array.from({ length: 5 }, (_, i) => lines('burst ' + i)).every(n => n === 1), `chat: the 6th line in 10 s stays in the box, not sent (box "${kept}")`);
+  // one the server drops anyway (as from a second tab: the page's own count doesn't know) comes back into the box on its "Slow down"
+  await p.evaluate(() => { chatTimes = []; }); await p.press('#chatInput', 'Enter'); await sleep(1500);
+  const back = await p.inputValue('#chatInput');
+  check(back === 'sixth line' && lines('sixth line') === 0, `chat: a line the server turned away comes back into the box (box "${back}")`);
+  await sleep(10500); await p.press('#chatInput', 'Enter'); await sleep(1500);
+  check(lines('sixth line') === 1 && await p.inputValue('#chatInput') === '', 'chat: sent once the limit allows');
   check(!p.errs.length, 'chat: no page errors ' + p.errs.slice(0, 2).join(' | '));
   f.close(); await p.ctx.close();
 }

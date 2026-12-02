@@ -558,7 +558,7 @@ function drBidBox() {
   const h = drRec(it.rec).h, legal = legalCalls(h.dealer, h.auction.slice(0, it.i)), lv = DR.level;
   const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
   el.innerHTML = `<div class="bbox"><div class="lv">${[1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${lv === l ? 'sel' : ''}" data-drlevel="${l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('')}</div>
-    <div class="st">${STRAINS.map(s => `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}" data-drcall="${lv ? lv + s : ''}" aria-label="${s === 'N' ? `NT, ${lv ? lv + ' ' : ''}notrump` : (lv ? lv + ' ' : '') + STRAIN_WORD[s]}" ${lv && legal.includes(lv + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
+    <div class="st">${STRAINS.map(s => `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}" data-drcall="${lv ? lv + s : ''}" aria-label="${strainLabel(lv, s)}" ${lv && legal.includes(lv + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
     <div class="sp"><button class="bcard pass" data-drcall="P">Pass</button><button class="bcard dbl" data-drcall="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl" data-drcall="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button></div></div>`;
 }
 // what the robots' system says a call in your seat means

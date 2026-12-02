@@ -56,7 +56,7 @@ function bxBoxHTML(dealer, auction, level, pre) {
   const legal = legalCalls(dealer, auction);
   const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
   return `<div class="bbox"><div class="lv">${[1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${level === l ? 'sel' : ''}" data-${pre}level="${l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('')}</div>
-    <div class="st">${STRAINS.map(s => `<button class="bcard ${bxRed(s) ? 'red' : ''} s-${s}" data-${pre}call="${level ? level + s : ''}" aria-label="${s === 'N' ? `NT, ${level ? level + ' ' : ''}notrump` : (level ? level + ' ' : '') + STRAIN_WORD[s]}" ${level && legal.includes(level + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
+    <div class="st">${STRAINS.map(s => `<button class="bcard ${bxRed(s) ? 'red' : ''} s-${s}" data-${pre}call="${level ? level + s : ''}" aria-label="${strainLabel(level, s)}" ${level && legal.includes(level + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
     <div class="sp"><button class="bcard pass" data-${pre}call="P">Pass</button><button class="bcard dbl" data-${pre}call="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl" data-${pre}call="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button></div></div>`;
 }
 // the auction grid with every call explained by the system (all seats treated as robots); '?' for the next call
