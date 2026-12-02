@@ -66,6 +66,8 @@ knobs cleared).
 | `sharetest.js` | Deal links, PBN and LIN import (js/share.js) | `node tests/sharetest.js` | 0.1 s | npm |
 | `dealgentest.js` | Deal setup: parsing, constraints met, PBN | `node tests/dealgentest.js` | 9 s | npm |
 | `countingtest.js` | Counting practice answers recomputed from the hands | `node tests/countingtest.js` | 0.4 s | npm |
+| `bidreviewtest.js` | Your bidding against the robots' (hand record): rows, robots' calls and continuations re-bid | `node tests/bidreviewtest.js [boards]` | 0.3 s | npm (from round 25) |
+| `convtest.js` | Convention practice: every convention found, robots' auctions re-bid, key call, judging | `node tests/convtest.js [n]` | 2.5 s | npm (from round 25) |
 | `scoringtest.js` | Scoring practice (hand-worked and recomputed scores, IMPs, MPs, LTC) | `node tests/scoringtest.js` | 0.2 s | npm |
 | `defencetest.js` | Defence practice problems checked independently | `node tests/defencetest.js 15` | 3.4 s | npm |
 | `declarertest.js` | Declarer practice problems checked independently | `node tests/declarertest.js 15` | 5.2 s | npm |
@@ -112,7 +114,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `stab.pw.mjs` | Targeted stability: reload mid-board, double taps, ... | 82 s |
 | `ui-stab.pw.mjs` | Round 16 checks: API timeout toast, offline, CLS | ~1 min |
 | `soak.pw.mjs` | Long random soak of practice screens (`--mode`, `--vp`) | as long as asked |
-| `counting.pw.mjs`, `dealgen.pw.mjs`, `declarer.pw.mjs`, `defence.pw.mjs`, `drills.pw.mjs`, `drillbid.pw.mjs`, `scoring.pw.mjs`, `missed.pw.mjs` | One practice screen each at 390 and 1280 px (some light and dark): flow, keys, focus, answers | 8-26 s each (dealgen 26, drills 20) |
+| `bidreview.pw.mjs`, `conventions.pw.mjs`, `counting.pw.mjs`, `dealgen.pw.mjs`, `declarer.pw.mjs`, `defence.pw.mjs`, `drills.pw.mjs`, `drillbid.pw.mjs`, `scoring.pw.mjs`, `missed.pw.mjs` | One practice screen each at 390 and 1280 px (some light and dark): flow, keys, focus, answers | 8-26 s each (dealgen 26, drills 20) |
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
 | `ownexpl.pw.mjs` | Own calls show the partner robot's reading | 8 s |
 | `lazyload.pw.mjs` | Practice files loaded after the home page; early tap opens once | 13 s |

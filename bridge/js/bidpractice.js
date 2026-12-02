@@ -22,16 +22,20 @@ function bpBuild() {
     <div class="bp-wrap"><div class="bp-main"><div id="bpInfo" class="note"></div><div id="bpHand" class="bp-hand"></div>
     <div id="bpBox"></div><div id="bpResult"></div></div><div class="bp-side" id="bpAuction"></div></div>`;
   bpEl('home').after(s);
+  if (typeof Conv !== 'undefined') Conv.bpBuild(s); /* feature: conventions (the Deals menu) */
   s.addEventListener('click', bpClick);
   bpEl('bpUnc').addEventListener('change', e => { BP.uncontested = e.target.checked; try { localStorage.setItem('bridge-bp-unc', BP.uncontested ? '1' : '0'); } catch (er) { }
     // before your first call the current auction restarts with the new choice; otherwise it starts with the next deal
-    if (BP.on && !BP.done && !BP.auction.some(a => a.by === 'S')) { BP.unc = BP.uncontested; BP.auction = []; bpRobots_(); }
+    if (BP.on && !BP.done && !BP.auction.some(a => a.by === 'S')) { if (BP.conv) { BP.next = null; bpNext(); return; } /* feature: conventions: a deal found for the old choice */ BP.unc = BP.uncontested; BP.auction = []; bpRobots_(); }
   });
 }
 function bpDeal() { // a fresh deal, with its analysis started at once so it's ready when the auction ends
-  const board = BP.board + 1, hands = deal();
+  const board = BP.board + 1;
+  const cv = typeof Conv !== 'undefined' && Conv.bpDeal(board); /* feature: conventions */
+  if (cv && cv.hands) return cv;
+  const hands = deal();
   requestDD(hands, true);
-  return { board, hands, dealer: boardDealer(board), vul: boardVul(board) };
+  return { board, hands, dealer: boardDealer(board), vul: boardVul(board), convMiss: cv ? cv.convMiss : null };
 }
 function startBidPractice() {
   bpBuild();
@@ -51,7 +55,8 @@ function leaveBidPractice() {
 }
 function bpNext() {
   const d = BP.next || bpDeal();
-  Object.assign(BP, d, { auction: [], level: null, done: false, next: null, unc: BP.uncontested });
+  Object.assign(BP, { conv: null }, d, { auction: [], level: null, done: false, next: null, unc: d.unc ?? BP.uncontested }); /* feature: conventions: d.conv, d.unc */
+  if (d.convMiss && typeof toast === 'function') toast(`No ${d.convMiss} deal turned up in time, so this one is random`); /* feature: conventions */
   clearInterval(BP.poll); bpRobots_();
 }
 // robots call until it is South's turn or the auction ends
@@ -90,7 +95,7 @@ function bpScoreOf(c, table) { if (!c) return { ns: 0, tricks: null }; const t =
 
 function bpRender() {
   bpEl('bpScore').textContent = BP.deals ? `${BP.deals} deal${BP.deals === 1 ? '' : 's'}, ${bpImps(BP.total)}` : '';
-  bpEl('bpInfo').textContent = `Board ${BP.board}. Dealer ${SEAT_NAME[BP.dealer]}, ${vulText(BP.vul)}.${BP.unc ? ' Uncontested.' : ''} You are South.`;
+  bpEl('bpInfo').textContent = `Board ${BP.board}. Dealer ${SEAT_NAME[BP.dealer]}, ${vulText(BP.vul)}.${BP.unc ? ' Uncontested.' : ''}${typeof Conv !== 'undefined' ? Conv.bpInfo(BP) : ''} You are South.`;
   bpEl('bpHand').innerHTML = bpHandHTML(BP.hands.S);
   const view = { seats: bpRobots, auction: BP.auction, phase: BP.done ? 'done' : 'auction' };
   // finished: every call explained by the system (a copy of the auction, so the grid reads it as a record)
@@ -142,7 +147,7 @@ function bpRenderResult() {
   });
   box.innerHTML = `<div class="bp-res">${head}
     <table class="bp-cmp"><tr><th>You</th><th>Robot</th><th>Robot's call means</th></tr>${rows.join('')}</table>
-    <p class="note">Robots' auction: ${BP.robotAuction.map(a => bpCallHTML(a.call)).join(' ')}</p>
+    <p class="note">Robots' auction: ${BP.robotAuction.map(a => bpCallHTML(a.call)).join(' ')}</p>${typeof Conv !== 'undefined' ? Conv.bpResultHTML(BP) : ''}
     <div class="row"><button class="btn primary" data-bpnext="1">Next deal</button></div></div>`;
   const nb = box.querySelector('[data-bpnext]'); if (nb) nb.focus({ preventScroll: true });
 }

@@ -45,11 +45,12 @@ function showRecord(i, review) { // review: the card-by-card replay takes the di
   const tt = h.tricks && h.tricks.length ? `<h3 style="font-size:16px;margin-top:12px">Play</h3><div id="playBox">${playTableHTML(h)}</div>` : '';
   modal(`<h3>Board ${h.board}</h3><p class="note" style="margin-top:-6px">Dealer ${SEAT_NAME[h.dealer]}. ${vulText(h.vul)}.</p>
     ${review ? `<p class="rphead">${contractHTML(h.contract)} ${resultText(h.contract, h.declTricks)}, N-S ${h.scoreNS}</p><div id="replayBox"></div>` : `<div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}<div class="lbl">${h.contract ? contractHTML(h.contract) + '<br>' + resultText(h.contract, h.declTricks) + ', N-S ' + h.scoreNS : 'Passed out'}</div>${hand('E')}<div></div>${hand('S')}<div></div></div>`}
-    ${h.mini ? '' /* feature: minibridge */ : auctionGridHTML(T, h.auction, h.dealer, h.vul, null)}
+    ${h.mini ? '' /* feature: minibridge */ : auctionGridHTML(T, h.auction, h.dealer, h.vul, null)}${typeof BidReview !== 'undefined' ? BidReview.html(h) : '' /* feature: bidreview */}
     ${otherLine(h)}${h.vs ? `<p>${vsText(h)}.</p>` : ''}
     <h3 style="font-size:16px;margin-top:12px">Double-dummy analysis</h3><div id="ddBox">${ddHTML(h)}</div>${tt}
     <div class="row" style="margin-top:10px"><span class="note">Save this board:</span><button class="btn small" data-export="pdf">PDF</button><button class="btn small" data-export="doc">Word (.doc)</button><button class="btn small" data-export="pbn">PBN file</button><button class="btn small" id="pbnOne">Copy PBN</button><button class="btn small" id="shareOne">Share link</button>${h.tricks && h.tricks.length && !review ? '<button class="btn small" id="replayBtn">Replay the play</button>' : ''}${T.phase === 'done' && !T.match && (T.local || isHost(T)) ? '<button class="btn small" id="playAgain">Play this deal again</button>' : ''}</div>${review ? '' : '<div id="replayBox"></div>'}`);
   openRecord = i;
+  if (typeof BidReview !== 'undefined') BidReview.wire(); /* feature: bidreview */
   $('pbnOne').addEventListener('click', () => copyText(pbnBoard(h, T)));
   $('shareOne').addEventListener('click', () => copyText(shareURL(h))); /* feature: share */
   $('modalRoot').querySelectorAll('[data-export]').forEach(b => b.addEventListener('click', () => exportRecord(h, b.dataset.export)));

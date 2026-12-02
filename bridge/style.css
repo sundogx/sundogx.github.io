@@ -572,6 +572,23 @@ table.daily-lb tr.you td { font-weight: 600; }
 .bp-cmp td:nth-child(-n+2) { font-weight: 700; white-space: nowrap; }
 .bp-cmp tr.bp-diff td:nth-child(2) { box-shadow: inset 0 0 0 1px var(--brass); }
 @media (max-width: 640px) { .bp-side { flex: 1 1 100%; order: -1; } } /* phones: the auction above your hand */
+/* feature: conventions (js/conventions.js): the Deals menu in Bidding practice and the convention part of the result */
+.bp-conv { gap: 6px; }
+.bp-conv select { max-width: 13em; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; } /* like the other screens' menus */
+.cv-res { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--brass); border-radius: 8px; background: var(--panel-2); }
+.cv-res h3 { margin: 0 0 4px; font-size: 16px; }
+.cv-res .cv-hl { font-weight: 700; box-shadow: inset 0 -2px 0 var(--brass); }
+.cv-res .cv-ok, .cv-res .cv-no { font-weight: 600; }
+.cv-res .cv-ok::before { content: '✓ '; }
+.cv-res .cv-no::before { content: '✗ '; }
+/* feature: bidreview (js/bidreview.js): your bidding against the robots' in the hand record */
+.brv { margin: 8px 0 4px; }
+.brv > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
+.brv > summary .note { font-weight: 400; }
+.brv .brv-t { width: 100%; }
+.brv .brv-t th { white-space: nowrap; }
+.brv .brv-t td .note { margin-top: 3px; }
+.brv .red { color: var(--card-red); }
 /* feature: drills (js/drills.js): Your mistakes */
 #drills { max-width: 980px; margin: 0 auto; padding: 12px; }
 #drills .topbar select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
@@ -918,6 +935,7 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
   .modes { padding: 12px 12px 4px; }
   .modes .mbtns { gap: 6px; }
   .modes .mbtns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modes .mbtns > .btn:last-child:nth-child(odd) { grid-column: span 2; } /* feature: conventions: a group of 3 has no empty slot */
 }
 /* home: a text box and its button share one line on a phone instead of the button wrapping under it */
 #home .block .row > input[type=text] { flex: 1 1 120px; min-width: 0; }
