@@ -54,6 +54,8 @@ const feltSame = page => page.evaluate(() => {
   const keep = feltRO; feltRO = feltMeasure(); feltGUsed = null; renderFelt(); const html2 = document.getElementById('felt').innerHTML; feltRO = keep;
   return { geo: ro === m, ro, m, html: html === html2 };
 });
+// round 22: the card size is cached per layout (cssPx); the cache must equal the computed style, and the hand drawn from it
+const cwSame = page => page.evaluate(() => { const cs = getComputedStyle(document.documentElement), v = n => parseFloat(cs.getPropertyValue(n)); return cssPx('--cw', 0) === v('--cw') && cssPx('--ch', 0) === v('--ch'); });
 async function toPlay(page) { // pass until the play starts
   for (let k = 0; k < 300; k++) {
     const s = await page.evaluate(() => ({ ph: T.phase, my: turnSeat(T) === 'S' && !document.querySelector('#modalRoot .modal') }));
@@ -85,8 +87,15 @@ async function toPlay(page) { // pass until the play starts
   // turned sideways: the observer sees the new size, and the felt is drawn for it
   await page.setViewportSize({ width: 844, height: 390 }); await sleep(800);
   f = await feltSame(page); check(f.geo && f.html, `sideways: observed felt size equals a measurement (${f.ro})${f.html ? '' : ' (felt differs)'}`);
+  check(await cwSame(page), 'sideways: cached card size equals the computed --cw/--ch');
   await page.setViewportSize({ width: 390, height: 844 }); await sleep(800);
   f = await feltSame(page); check(f.geo && f.html, 'upright again: observed felt size equals a measurement');
+  check(await cwSame(page), 'upright again: cached card size equals the computed --cw/--ch');
+  await page.setViewportSize({ width: 1280, height: 800 }); await sleep(800);
+  check(await cwSame(page), 'desktop width: cached card size equals the computed --cw/--ch');
+  f = await feltSame(page); check(f.geo && f.html, 'desktop width: felt equals one drawn from a measurement');
+  await page.setViewportSize({ width: 390, height: 844 }); await sleep(800);
+  check(await cwSame(page), 'phone again: cached card size equals the computed --cw/--ch');
   // 2: the first trick
   check(await toPlay(page) === 'play', 'reached the play');
   for (let k = 0; k < 60 && !(await page.evaluate(() => !!document.querySelector('#felt .trick .card'))); k++) {
@@ -116,6 +125,29 @@ async function toPlay(page) { // pass until the play starts
   check(await page.evaluate(() => document.getElementById('chatLog').scrollTop === 0), 'scrolled up: a new line leaves the log where it is');
   await page.evaluate(() => selectTab('auction')); await say(2); await page.evaluate(() => selectTab('chat')); await frame(page);
   check(await atBottom(), 'chat tab opened again: at the latest line');
+  // 3b (round 22): the unread mark for a line that arrives with the chat tab open is set without a forced layout (the log's
+  // position is read in a ResizeObserver call before paint) and matches a direct measurement, in view and out of view
+  for (const where of ['log in view', 'log scrolled out of view']) {
+    const r = await page.evaluate(async where => {
+      const l = document.getElementById('chatLog');
+      if (where === 'log in view') l.scrollIntoView({ block: 'center' }); else l.style.transform = 'translateY(3000px)'; // off screen (the phone's page is too short to scroll it away)
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r, 50)));
+      const b = l.getBoundingClientRect(), onScreen = b.bottom > 0 && b.top < innerHeight;
+      let reads = 0; const gb = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function () { reads++; return gb.call(this); };
+      T.chat.push({ from: 'x', name: 'Ann', seat: 'N', text: 'unread ' + T.chat.length, ts: Date.now(), n: T.chat.length + 1 }); render();
+      Element.prototype.getBoundingClientRect = gb;
+      const syncReads = reads;
+      // read in the second frame's rAF: the mark as painted in the first frame (its ResizeObserver calls run after its rAF)
+      const painted = await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(document.querySelector('.tabs [data-tab="chat"]').classList.contains('unread')))));
+      l.style.transform = '';
+      return { onScreen, syncReads, painted, n: chatSeen.n };
+    }, where);
+    check(r.syncReads === 0 && r.painted === !r.onScreen, `chat line, chat tab open, ${where}: unread mark ${r.painted} (on screen ${r.onScreen}), sync geometry reads ${r.syncReads}`);
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('scroll'))); await frame(page);
+  check(await page.evaluate(() => !document.querySelector('.tabs [data-tab="chat"]').classList.contains('unread')), 'chat scrolled back into view: unread mark cleared');
+  await page.evaluate(() => window.scrollTo(0, 0));
   // 4: results rows
   const res = await page.evaluate(async () => {
     const out = []; const h0 = { board: 1, contract: { level: 3, strain: 'N', declarer: 'S', doubled: 0 }, declTricks: 9, scoreNS: 400, hands: T.hands, auction: [], tricks: [] };

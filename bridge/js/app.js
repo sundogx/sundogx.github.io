@@ -181,7 +181,11 @@ function plateHTML(t, seat) {
   }
   return `<span class="plate ${vul ? 'vul' : ''} ${turn ? 'turn' : ''} ${yt ? 'act' : ''}"><span class="sl" title="${SEAT_NAME[seat]}${vul ? ', vulnerable' : ''}">${seat}</span><span class="nm">${esc(you ? 'You' : seatLabel(t, seat))}</span>${tag}${yt ? `<span class="sr">${yt}</span>` : ''}${awayTag(t, seat)}${typeof Mini !== 'undefined' && Mini.on(t) ? Mini.tag(t, seat) /* feature: minibridge */ : typeof ShowPoints !== 'undefined' ? ShowPoints.tag(t, seat) : '' /* feature: showpoints */}${turn && t.phase !== 'done' && (!t.local || t.boardLimit) ? ` <span class="clk" data-since="${t.lastActAt || serverNow()}"></span>` : ''}</span>`;
 }
-const cssPx = (name, dflt) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || dflt;
+/* feature: perf */ // the card size (--cw, --ch) is read once per layout: only the two media queries in style.css that set it can change
+// it. Their change events come before the next frame's layout, and then redraw the felt and your hand at the new size.
+let cssPxC = {};
+const cssPx = (name, dflt) => name in cssPxC ? cssPxC[name] : (cssPxC[name] = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || dflt);
+for (const q of ['(max-width: 560px)', '(orientation: landscape) and (max-height: 520px)']) window.matchMedia(q).addEventListener('change', () => { cssPxC = {}; if (T && !$('tableView').classList.contains('hidden')) { renderFelt(); renderHand(); } });
 // the felt's inner width, height and side-column width as laid out (estimated before the first layout)
 let feltG = null; // feltGeom kept while renderFelt builds the seats (nothing on the page changes meanwhile)
 function feltMeasure() {
@@ -426,7 +430,7 @@ function renderFelt() {
   fitTrick();
   const g = $('felt').querySelector('.agrid'); // a long auction scrolls; show the latest calls
   /* feature: perf */ // a new grid scrolls once laid out (a ResizeObserver's first call, before the frame is painted), not by forcing a layout now
-  if (g && g !== agridEl && agridObs) { if (agridEl) agridObs.unobserve(agridEl); agridEl = g; agridObs.observe(g); } else if (g) g.scrollTop = g.scrollHeight;
+  if (g && agridObs) { if (agridEl) agridObs.unobserve(agridEl); agridEl = g; agridObs.observe(g); } else if (g) g.scrollTop = g.scrollHeight; // round 22: the same grid kept (no new call) too
   if (typeof Learn !== 'undefined') Learn.decorate(); /* feature: learn */
 }
 /* feature: perf */ // Redraw only the parts (one element each) whose HTML changed since the last time: a card played usually
@@ -527,7 +531,7 @@ function renderHand() {
   const legal = mine ? myLegal(t, mine) : [];
   const myTurn = legal.length > 0;
   const w = (handW !== null ? handW : el.clientWidth) || 360; handWUsed = handW !== null ? handW : el.clientWidth; /* feature: perf: no forced layout */
-  const cw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw')) || 64;
+  const cw = cssPx('--cw', 64); /* feature: perf */
   const step = cards.length > 1 ? Math.min(cw * 0.5, (w - cw - 4) / (cards.length - 1)) : 0;
   // the bidding box below is as wide as a full 13-card hand
   const hw = Math.round(cw + 12 * Math.min(cw * 0.5, (w - cw - 4) / 12)) + 'px';
@@ -895,28 +899,38 @@ function claimFeedback(t) {
 }
 // An unread mark on the Chat tab (and the sidebar button) when someone writes while the chat is out of sight.
 let chatSeen = { id: null, n: 0, last: '' };
+const chatShown = () => !(document.hidden || currentTab() !== 'chat' || $('tableView').classList.contains('hidden') || (drawerMode.matches && !$('side').classList.contains('open')));
 function chatVisible() {
-  if (document.hidden || currentTab() !== 'chat' || $('tableView').classList.contains('hidden')) return false;
-  if (drawerMode.matches && !$('side').classList.contains('open')) return false;
+  if (!chatShown()) return false;
   const r = $('chatLog').getBoundingClientRect();
   return r.bottom > 0 && r.top < window.innerHeight;
 }
+/* feature: perf */ // whether the log is on screen is read in a ResizeObserver's first call (after the browser's own layout, before
+// the frame is painted), so a chat line arriving with the chat tab open doesn't force a layout; the mark changes in the same frame
+let chatPend = 0; // new lines from others, not yet counted as read or unread
+const chatVisObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { chatVisObs.disconnect(); chatUnreadMark(); }) : null;
 function chatUnread(t) {
   const lc = t.chat[t.chat.length - 1], last = lc ? chatKey(lc) : '';
-  if (chatSeen.id !== t.id) chatSeen = { id: t.id, n: 0, last }; // a table you just opened: its old chat counts as read
+  if (chatSeen.id !== t.id) { chatSeen = { id: t.id, n: 0, last }; chatPend = 0; } // a table you just opened: its old chat counts as read
   if (last !== chatSeen.last) {
     let fresh = 0;
     for (let i = t.chat.length - 1; i >= 0; i--) { const m = t.chat[i]; if (chatKey(m) === chatSeen.last) break; if (!m.sys && m.from !== me.id) fresh++; }
-    chatSeen.last = last;
-    if (fresh && !chatVisible()) chatSeen.n += fresh;
+    chatSeen.last = last; chatPend += fresh;
   }
-  if (chatSeen.n && chatVisible()) chatSeen.n = 0;
+  if ((chatPend || chatSeen.n) && chatVisObs && chatShown()) { chatVisObs.disconnect(); chatVisObs.observe($('chatLog')); return; }
+  chatUnreadMark();
+}
+function chatUnreadMark() {
+  const vis = !!(chatPend || chatSeen.n) && chatVisible();
+  if (chatPend && !vis) chatSeen.n += chatPend;
+  chatPend = 0;
+  if (chatSeen.n && vis) chatSeen.n = 0;
   const on = chatSeen.n > 0;
   const tab = document.querySelector('.tabs [data-tab="chat"]');
   tab.classList.toggle('unread', on); $('sideBtn').classList.toggle('unread', on);
   tab.setAttribute('aria-label', on ? `Chat, ${chatSeen.n} unread` : 'Chat');
 }
-const recheckUnread = () => { if (T && chatSeen.n && chatVisible()) chatUnread(T); };
+const recheckUnread = () => { if (T && chatSeen.n && chatVisible()) chatUnreadMark(); }; // a scroll or tab change: layout is up to date here
 window.addEventListener('scroll', recheckUnread, { passive: true });
 
 
