@@ -22,6 +22,10 @@ const IDLE_UNSTARTED_MS = 24 * 3600e3;   // a public table where no board was ev
 const LOBBY_EMPTY_MS = 30 * 60e3;        // the lobby hides a table with nobody at it once it has been idle this long
 const STALE_SOCKET_MS = 150e3;           // a connection with no ping (every 25 s) for this long is probably dead: no think requests
 const histSig = h => h.length + ':' + (h.length ? h[h.length - 1].board : 0);
+// A copy of the other room's boards with its new ones added, kept to the last MAX_BOARDS as that room keeps them.
+// The other room runs code from before syncOther (during a deploy, or after a rollback): use the old calls.
+const oldRpc = e => /syncOther/.test(String(e && e.message));
+const addBoards = (h, add) => { const r = h.concat(add); if (r.length > MAX_BOARDS) r.splice(0, r.length - MAX_BOARDS); return r; };
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -480,22 +484,69 @@ function awayBlocking(t) {
   return best;
 }
 
+// (round 22) A list of finished boards (a table's history 'h', a match room's copy of the other room's 'other') is
+// stored in chunks of 10 boards, so a board end writes the one chunk it changed (one row, ~10x fewer bytes), not the
+// whole list (up to ~170 KB at 100 boards). Each board has an absolute place (boards ever added); chunk c holds
+// places 10c..10c+9 and goes in slot c % 11 ('<p>:<slot>'): at most MAX_BOARDS (100) boards span 11 chunks, so a
+// slot is reused only once its chunk is out of the list, and nothing is ever deleted. A chunk records the first
+// place still in the list (b) when it was written; the newest chunk's b is the current one. A list stored whole
+// under the old key is read once and moved into chunks at its next change (then the old key is deleted).
+// Boards in a list never change once added, so "what changed" is worked out from object identity: the last board
+// saved is looked for in the new list, and the boards after it are the new ones.
+const RING = 11, RING_SIZE = 10;
+class BoardStore {
+  constructor(prefix, legacyKey) { this.p = prefix; this.legacy = legacyKey; this.total = 0; this.last = null; this.dropLegacy = false; }
+  keys() { return Array.from({ length: RING }, (_, i) => this.p + ':' + i).concat(this.legacy); }
+  // got: the Map from storage.get(keys()). Returns the list.
+  load(got) {
+    const cs = []; for (let i = 0; i < RING; i++) { const c = got.get(this.p + ':' + i); if (c) cs.push(c); }
+    if (!cs.length) { const h = got.get(this.legacy) || []; this.total = 0; this.last = null; this.dropLegacy = got.has(this.legacy); return h; }
+    const top = cs.reduce((a, c) => c.c > a.c ? c : a), b = top.b, out = [];
+    for (let c = Math.floor(b / RING_SIZE); c <= top.c; c++) {
+      const ch = cs.find(x => x.c === c); if (!ch) continue;
+      for (let j = 0; j < ch.h.length; j++) if (c * RING_SIZE + j >= b) out.push(ch.h[j]);
+    }
+    this.total = top.c * RING_SIZE + top.h.length; this.last = out.length ? out[out.length - 1] : null; this.dropLegacy = got.has(this.legacy);
+    // the old key next to chunks: code from before the chunks ran again (a rollback) and wrote it after they were
+    // made; if it ends with a newer board it is the list (moved into chunks again at the next change)
+    const old = got.get(this.legacy);
+    if (Array.isArray(old) && old.length && (!out.length || old[old.length - 1].board > out[out.length - 1].board)) { this.last = null; return old; }
+    return out;
+  }
+  // The chunk rows to write for list h (null: nothing changed); commit(plan) once they are written.
+  plan(h) {
+    const n = h.length, lastNow = n ? h[n - 1] : null;
+    if (lastNow === this.last && !(n === 0 && this.dropLegacy)) return null; // (emptied while the old key still holds boards: write it)
+    let i = this.last ? h.lastIndexOf(this.last) : -1, total, from;
+    if (i >= 0) { total = this.total + (n - 1 - i); from = this.total; }
+    else { total = this.total + n; from = this.total; } // not found (moved from the old key, or replaced): all of it, at new places
+    const b = total - n, puts = {};
+    for (let c = Math.floor(from / RING_SIZE); c * RING_SIZE < total; c++) {
+      const ch = []; for (let a = c * RING_SIZE; a < Math.min(total, c * RING_SIZE + RING_SIZE); a++) ch.push(a >= b ? h[a - b] : null);
+      puts[this.p + ':' + (c % RING)] = { c, b, h: ch };
+    }
+    if (!n) { const c = Math.floor(total / RING_SIZE); puts[this.p + ':' + (c % RING)] = { c, b, h: new Array(total - c * RING_SIZE).fill(null) }; } // emptied: a top chunk that holds nothing
+    return { puts, total, last: lastNow };
+  }
+  commit(pl) { if (pl.total >= this.total) { this.total = pl.total; this.last = pl.last; } }
+}
+
 export class TableRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     { const v = Number(env.TEST_TIME_SCALE); if (v > 0) timeScale = v; }
     { const v = Number(env.TEST_STALE_MS); if (v > 0) staleMs = v; }
     this.t = null; this.other = []; this.lobbyKey = '';
+    this.hs = new BoardStore('h', 'h'); this.os = new BoardStore('o', 'other'); // (the history and the other room's, in chunks)
     this.think = undefined; // friends mode: the open request for a robot's card (undefined: look on the connections, see getThink)
     ctx.blockConcurrencyWhile(async () => {
       this.t = (await ctx.storage.get('t')) || null;
-      if (this.t && !this.t.history) this.t.history = (await ctx.storage.get('h')) || [];
+      if (this.t && !this.t.history) this.t.history = this.hs.load(await ctx.storage.get(this.hs.keys()));
       // (a table saved before the chat had its own key has it in 't': the next save moves it)
       const legacyChat = !!(this.t && this.t.chat);
       if (this.t && !this.t.chat) this.t.chat = (await ctx.storage.get('c')) || [];
-      this.savedSig = this.t ? histSig(this.t.history) : '';
       this.savedChat = this.t && !legacyChat ? this.t.chatN || 0 : -1;
-      this.other = (await ctx.storage.get('other')) || [];
+      this.other = this.os.load(await ctx.storage.get(this.os.keys()));
     });
     // Keep-alive pings are answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -512,21 +563,64 @@ export class TableRoom extends DurableObject {
 
   // The other room of a team match sends its finished boards here.
   // It answers with this room's boards, so a room that missed an update (a failed call) catches up next time.
+  // (Kept for a room still running the code from before syncOther, and for a room that fell out of step.)
   async setOther(history) {
     await this.gotOther(history);
     return this.t ? this.t.history : null;
+  }
+  // (round 22) The same, sending only the new boards: m = { prev: the sender's histSig before them, add: the boards,
+  // known: histSig of the sender's copy of this room's boards, knownLast: the last board in that copy (0: none) }; add null: only asking for
+  // this room's new boards (pullOther).
+  // Answers with this room's boards the sender doesn't have ({ prev, add }), { same: true }, { need: true } (this room's
+  // copy of the sender's boards is out of step: send them all, setOther), or null (closed).
+  async syncOther(m) {
+    if (!this.t) return null;
+    let need = false;
+    if (!m.add) { /* only asking (pullOther) */ } else if (histSig(this.other) === m.prev) await this.gotOther(addBoards(this.other, m.add));
+    else need = true;
+    if (!this.t) return null;
+    const h = this.t.history;
+    const r = histSig(h) === m.known ? { same: true } : { prev: m.known, add: h.slice(m.knownLast ? h.findLastIndex(x => x.board === m.knownLast) + 1 : 0) };
+    if (r.add && m.knownLast && r.add.length === h.length) { delete r.add; r.all = h; } // (that board is gone: all of them)
+    if (need) r.need = true;
+    return r;
+  }
+  // The other room's answer to syncOther.
+  async syncedOther(r, t) {
+    if (!r) return;
+    if (r.need) return this.t && this.t.match ? this.sendOther(this.t, null) : undefined;
+    if (r.all) return this.gotOther(r.all);
+    if (r.add && histSig(this.other) === r.prev) return this.gotOther(addBoards(this.other, r.add));
+    if (r.add) return this.gotOther(await tableStub(this.env, t.match.otherCode).getHistory()); // (changed meanwhile)
+  }
+  // Tells the other room of a match about this room's new boards (after oldHistory; null: send them all).
+  sendOther(t, oldHistory) {
+    const stub = tableStub(this.env, t.match.otherCode);
+    if (!oldHistory) return stub.setOther(t.history).then(h => this.gotOther(h));
+    const h = t.history, last = oldHistory.length ? oldHistory[oldHistory.length - 1] : null;
+    const o = this.other, m = { prev: histSig(oldHistory), add: h.slice(last ? h.lastIndexOf(last) + 1 : 0), known: histSig(o), knownLast: o.length ? o[o.length - 1].board : 0 };
+    return stub.syncOther(m).then(r => this.syncedOther(r, t), e => { if (!oldRpc(e)) throw e; return this.sendOther(t, null); });
   }
   // The other room's boards, for a room that may have missed an update (asked when someone connects, at most twice a minute).
   async getHistory() { return this.t ? this.t.history : null; }
   pullOther() {
     const t = this.t; if (!t || !t.match || Date.now() - (this.pulledAt || 0) < 30e3) return;
     this.pulledAt = Date.now();
-    tableStub(this.env, t.match.otherCode).getHistory().then(h => this.gotOther(h)).catch(e => console.error(e));
+    const o = this.other;
+    const stub = tableStub(this.env, t.match.otherCode);
+    stub.syncOther({ add: null, known: histSig(o), knownLast: o.length ? o[o.length - 1].board : 0 })
+      .then(r => this.syncedOther(r, t), e => { if (!oldRpc(e)) throw e; return stub.getHistory().then(h => this.gotOther(h)); }).catch(e => console.error(e));
   }
   async gotOther(history) {
     if (!this.t || !Array.isArray(history) || histSig(history) === histSig(this.other)) return;
-    this.other = history;
-    await this.ctx.storage.put('other', this.other);
+    // the boards already held are kept (the same boards: a board never changes), so only new ones are written
+    const held = new Map(this.other.map(h => [h.board, h]));
+    this.other = history.map(h => held.get(h.board) || h);
+    const pl = this.os.plan(this.other);
+    if (pl) {
+      await this.ctx.storage.put(pl.puts); this.os.commit(pl);
+      if (this.os.dropLegacy) { this.os.dropLegacy = false; await this.ctx.storage.delete('other'); }
+    }
     if (!(await this.apply({}, t => announceBoth(t, this.other) ? undefined : false))) this.broadcast();
   }
 
@@ -534,7 +628,7 @@ export class TableRoom extends DurableObject {
   async shutdown(why) {
     if (!this.t) return;
     const code = this.t.id;
-    this.t = null; this.other = []; this.think = null;
+    this.t = null; this.other = []; this.think = null; this.hs = new BoardStore('h', 'h'); this.os = new BoardStore('o', 'other');
     await this.ctx.storage.deleteAlarm(); this.alarmAt = null;
     await this.ctx.storage.deleteAll();
     lobbyStub(this.env).remove(code).catch(() => { });
@@ -716,7 +810,7 @@ export class TableRoom extends DurableObject {
     this.broadcast(exclude);
     this.reportLobby();
     if (t.match && histSig(t.history) !== sigBefore) {
-      tableStub(this.env, t.match.otherCode).setOther(t.history).then(h => this.gotOther(h)).catch(e => console.error(e));
+      this.sendOther(t, oldHistory).catch(e => console.error(e));
     }
     await this.scheduleRobot();
     return true;
@@ -749,11 +843,12 @@ export class TableRoom extends DurableObject {
   // one is added, and the chat (up to ~20 KB) only when a line is added (chatN counts the lines), not with every card.
   async save() {
     const t = this.t, { history, chat, ...rest } = t;
-    const puts = { t: rest }, sig = histSig(history), cn = t.chatN || 0;
-    if (sig !== this.savedSig) puts.h = history;
+    const puts = { t: rest }, cn = t.chatN || 0, hp = this.hs.plan(history);
+    if (hp) Object.assign(puts, hp.puts);
     if (cn !== this.savedChat) puts.c = chat;
     await this.ctx.storage.put(puts);
-    this.savedSig = sig; this.savedChat = cn;
+    this.savedChat = cn;
+    if (hp) { this.hs.commit(hp); if (this.hs.dropLegacy) { this.hs.dropLegacy = false; await this.ctx.storage.delete('h'); } }
   }
 
   robotPending() {
@@ -1158,54 +1253,106 @@ export class Lobby extends DurableObject {
     return 0;
   }
   /* feature: daily (see dailyRoute) */
-  // (round 21) The checks read memory where it can: the rows once listed (dailyRows), and the 'daily' mark, the
-  // address lists and the board counts once read (written through, as only this object writes them; the day's alarm
-  // forgets them with the rows). A post that would have read 4 rows reads none once they are known.
+  // Storage (round 22): each board's results are kept in chunks of up to DAILY_CHUNK rows, one storage row per
+  // chunk ('k:<board>:<000>'), column by column ({ n, u: uids, m: names, s: scores, c: contracts as JSON, t: tricks,
+  // a: times }), each chunk sorted like the leaderboard (score high first, then uid). A post rewrites only its
+  // board's last chunk, which also holds the board's count n: a post writes 2 rows (the address list and the chunk),
+  // where the one-row-per-result layout before wrote 3 (the result, the address list and the count). A wake reads
+  // the chunks (at most 40 rows at 20,000 results, not 20,000) and merges them in memory. Days stored the old way
+  // ('r:' rows and 'n:' counts) are copied into chunks on their first read or post after this change.
+  // The 'daily' mark and the address lists are read once and then written through (only this object writes them;
+  // the day's alarm forgets them with the rows).
   async dailyPost(rec, ipKey) {
-    const now = Date.now(), st = this.ctx.storage, m = this.dmem ??= { started: false, ip: new Map(), n: new Map() };
+    const now = Date.now(), st = this.ctx.storage, m = this.dmem ??= { started: false, ip: new Map() };
     if (!m.started) { if (!(await st.get('daily'))) { await st.put('daily', now); await st.setAlarm(now + DAILY_KEEP_MS); } m.started = true; }
-    const key = 'r:' + rec.board + ':' + rec.uid, d = this.dailyD;
-    if (d ? d.byKey.has(key) : await st.get(key)) return { error: 'already played', status: 409 };
-    const ik = 'i:' + ipKey, nk = 'n:' + rec.board;
-    if (!m.ip.has(ik)) { if (m.ip.size >= 5000) m.ip.clear(); m.ip.set(ik, (await st.get(ik)) || []); }
+    const d = await this.dailyRows(), B = d.boards[rec.board], ik = 'i:' + ipKey;
+    const played = () => { const p = d.people.get(rec.uid); return !!(p && p.e[rec.board]); };
+    if (played()) return { error: 'already played', status: 409 };
+    if (!m.ip.has(ik)) { const v = (await st.get(ik)) || []; if (!m.ip.has(ik)) { if (m.ip.size >= 5000) m.ip.clear(); m.ip.set(ik, v); } }
+    // (no await from here to the put: the checks and the change to memory are one step)
+    if (played()) return { error: 'already played', status: 409 };
     const recent = m.ip.get(ik).filter(x => now - x < 3600e3);
     if (recent.length >= DAILY_IP_PER_HOUR) return { error: 'too many results, try again later', status: 429 };
-    if (!m.n.has(nk)) m.n.set(nk, (await st.get(nk)) || 0);
-    const n = m.n.get(nk);
-    if (n >= DAILY_MAX_PER_BOARD) return { error: 'board full', status: 503 };
+    if (B.n >= DAILY_MAX_PER_BOARD) return { error: 'board full', status: 503 };
     recent.push(now);
-    const row = { ...rec, at: now };
-    await st.put({ [ik]: recent, [key]: row, [nk]: n + 1 });
-    m.ip.set(ik, recent); m.n.set(nk, n + 1);
-    if (this.daily) dailyInsert(await this.daily, key, row); // (not loaded yet: the first read lists it with the rest)
+    const e = dailyEntry(d, rec.board, rec.uid, rec.name, rec.score, rec.contract == null ? null : JSON.stringify(rec.contract), rec.declTricks, now);
+    let last = B.chunks[B.chunks.length - 1];
+    if (!last || last.length >= DAILY_CHUNK) B.chunks.push(last = []);
+    last.splice(dailyIndex(last, e), 0, e);
+    B.rs.splice(dailyIndex(B.rs, e), 0, e);
+    B.n++; d.table = null; m.ip.set(ik, recent);
+    const pending = d.pending; d.pending = null;
+    await st.put({ ...pending, [ik]: recent, [dailyChunkKey(rec.board, B.chunks.length - 1)]: dailyChunk(last, B.n, B.o) });
     return { ok: true };
   }
-  // The day's results, listed from storage once per wake and then kept in memory: per board, sorted by score (high
-  // first) and, for equal scores, in storage key order, the order the table had when it was listed and sorted after
-  // every post. A post inserts its row in place, so a read after a post no longer lists and sorts every row.
-  async dailyRows() {
+  // The day's results, read from storage once per wake and then kept in memory: per board, the rows sorted by score
+  // (high first) and, for equal scores, by uid (the order of the one-row-per-result keys, as before); each person's
+  // rows are linked from people (for the duplicate check, the caller's own rows and the overall ranking).
+  // write false (a past day, read only): a day stored the old way is built in memory and not copied into chunks; any
+  // rows that would have been written wait in d.pending (written with the next post, if one ever comes).
+  // Rollback: if code from before the chunks posted after they were made, its 'r:' rows and 'n:' counts are folded in:
+  // each board's chunk keeps o, the 'n:' count already folded; every wake reads the 4 counts (reads only) and lists the
+  // 'r:' rows of a board whose count grew.
+  async dailyRows(write = true) {
     return this.daily ??= (async () => {
-      const d = { boards: {}, byKey: new Map(), people: new Map(), order: [], table: null, stamp: 0 };
-      for (let b = 1; b <= DAILY_BOARDS; b++) d.boards[b] = [];
-      for (const [k, r] of await this.ctx.storage.list({ prefix: 'r:' })) if (d.boards[r.board]) { const e = { k, r }; d.boards[r.board].push(e); d.byKey.set(k, e); }
-      for (const rs of Object.values(d.boards)) rs.sort((x, y) => y.r.score - x.r.score); // (stable: ties stay in key order)
-      return (this.dailyD = d);
+      const st = this.ctx.storage, d = { boards: {}, people: new Map(), order: [], table: null, stamp: 0, pending: null };
+      for (let b = 1; b <= DAILY_BOARDS; b++) d.boards[b] = { rs: [], chunks: [], n: 0, o: 0 };
+      const ks = await st.list({ prefix: 'k:' }), ns = await st.get(Array.from({ length: DAILY_BOARDS }, (_, i) => 'n:' + (i + 1)));
+      const puts = {};
+      if (ks.size) {
+        for (const [k, c] of ks) { // key order: by board, then chunk
+          const b = +k.split(':')[1], B = d.boards[b]; if (!B) continue;
+          const es = new Array(c.u.length);
+          for (let i = 0; i < es.length; i++) es[i] = dailyEntry(d, b, c.u[i], c.m[i], c.s[i], c.c[i], c.t[i], c.a[i]);
+          B.chunks.push(es); B.n = c.n; B.o = c.o || 0;
+        }
+        // each chunk is sorted already: the merge sort finds those runs
+        for (const B of Object.values(d.boards)) B.rs = B.chunks.length === 1 ? B.chunks[0].slice() : [].concat(...B.chunks).sort(dailyOrder);
+        for (let b = 1; b <= DAILY_BOARDS; b++) {
+          const B = d.boards[b], n = ns.get('n:' + b);
+          if (typeof n !== 'number' || n <= B.o) continue;
+          const add = [];
+          for (const [, r] of await st.list({ prefix: 'r:' + b + ':' })) {
+            const p = d.people.get(r.uid);
+            if (r.board === b && !(p && p.e[b])) add.push(dailyEntry(d, b, r.uid, r.name, r.score, r.contract == null ? null : JSON.stringify(r.contract), r.declTricks, r.at));
+          }
+          B.o = n; B.n += add.length;
+          let j = Math.max(0, B.chunks.length - 1);
+          const tail = (B.chunks[j] || []).concat(add).sort(dailyOrder);
+          B.chunks.length = j;
+          for (let i = 0; i < tail.length || i === 0; i += DAILY_CHUNK) B.chunks.push(tail.slice(i, i + DAILY_CHUNK));
+          for (; j < B.chunks.length; j++) puts[dailyChunkKey(b, j)] = dailyChunk(B.chunks[j], B.n, B.o);
+          if (add.length) B.rs = B.rs.concat(add).sort(dailyOrder);
+        }
+      } else { // a day stored the old way (or nothing yet): copied into chunks once
+        const rows = await st.list({ prefix: 'r:' });
+        if (!rows.size && !ns.size) return d;
+        for (const [, r] of rows) if (d.boards[r.board]) d.boards[r.board].rs.push(dailyEntry(d, r.board, r.uid, r.name, r.score, r.contract == null ? null : JSON.stringify(r.contract), r.declTricks, r.at));
+        for (let b = 1; b <= DAILY_BOARDS; b++) {
+          const B = d.boards[b], n = ns.get('n:' + b);
+          B.rs.sort(dailyOrder); B.n = typeof n === 'number' ? n : B.rs.length; B.o = typeof n === 'number' ? n : 0;
+          for (let i = 0; i < B.rs.length || (i === 0 && B.n); i += DAILY_CHUNK) B.chunks.push(B.rs.slice(i, i + DAILY_CHUNK));
+          B.chunks.forEach((es, j) => { puts[dailyChunkKey(b, j)] = dailyChunk(es, B.n, B.o); });
+        }
+      }
+      if (Object.keys(puts).length) { if (write) await st.put(puts); else d.pending = puts; }
+      return d;
     })().catch(e => { this.daily = null; throw e; });
   }
-  async dailyGet(uid) {
+  async dailyGet(uid, write = true) {
     // everyone gets the same table (the "you" flag is added per caller); worked out again only after a post
-    const d = await this.dailyRows();
+    const d = await this.dailyRows(write);
     const v = d.table ??= this.dailyTable(d);
     // the first 100 rows, and the caller's own row further down (each uid has at most one row a board)
-    const boards = {};
+    const boards = {}, me = uid && d.people.get(uid);
     for (let b = 1; b <= DAILY_BOARDS; b++) {
-      const { rs, pcts } = v.boards[b], e = uid && d.byKey.get('r:' + b + ':' + uid), i = e ? dailyIndex(rs, e) : -1;
-      const row = j => { const r = rs[j].r; return { name: r.name, contract: r.contract, declTricks: r.declTricks, score: r.score, pct: pcts[j], you: r.uid === uid }; };
+      const { rs, pcts } = v.boards[b], e = me && me.e[b], i = e ? dailyIndex(rs, e) : -1;
+      const row = j => { const x = rs[j]; return { name: x.n, contract: x.co === undefined ? (x.co = x.c == null ? null : JSON.parse(x.c)) : x.co, declTricks: x.t, score: x.s, pct: pcts[j], you: x.u === uid }; };
       const rows = []; for (let j = 0; j < rs.length && j < 100; j++) rows.push(row(j));
       if (i >= 100) rows.push(row(i));
       boards[b] = { count: rs.length, rows };
     }
-    const all = v.overall, p = uid && d.people.get(uid);
+    const all = v.overall, p = me;
     const person = q => ({ name: q.name, boards: q.boards, pct: q.pct, rank: q.rank, you: q.uid === uid });
     const overall = all.slice(0, 100).map(person);
     if (p && p.stamp === v.stamp && p.idx >= 100) overall.push(person(p));
@@ -1216,22 +1363,21 @@ export class Lobby extends DurableObject {
   // (nearly sorted already), with the order of first appearance as the last key: the same order as a stable sort
   // of a fresh list.
   dailyTable(d) {
-    const stamp = ++d.stamp, people = d.people, boards = {};
+    const stamp = ++d.stamp, boards = {};
     let first = 0;
     for (let b = 1; b <= DAILY_BOARDS; b++) {
-      const rs = d.boards[b], n = rs.length, pcts = new Array(n);
+      const rs = d.boards[b].rs, n = rs.length, pcts = new Array(n);
       // matchpoints: 2 for each result beaten, 1 for each tie (N-S scores; everyone sits South); each run of equal
       // scores is one group: counted, not O(n^2)
       for (let i = 0; i < n;) {
-        const score = rs[i].r.score;
-        let j = i; while (j < n && rs[j].r.score === score) j++;
+        const score = rs[i].s;
+        let j = i; while (j < n && rs[j].s === score) j++;
         const mp = 2 * (n - j) + (j - i) - 1;
         const pct = n > 1 ? Math.round(1000 * mp / (2 * (n - 1))) / 10 : 100;
         for (; i < j; i++) {
-          const r = rs[i].r;
-          let p = people.get(r.uid);
-          if (!p) { p = { uid: r.uid, stamp: 0 }; people.set(r.uid, p); d.order.push(p); }
-          if (p.stamp !== stamp) { p.stamp = stamp; p.name = r.name; p.boards = 0; p.sum = 0; p.first = first++; }
+          const e = rs[i], p = e.p;
+          if (!p.listed) { p.listed = true; d.order.push(p); }
+          if (p.stamp !== stamp) { p.stamp = stamp; p.name = e.n; p.boards = 0; p.sum = 0; p.first = first++; }
           p.boards++; p.sum += pct; pcts[i] = pct;
         }
       }
@@ -1245,7 +1391,7 @@ export class Lobby extends DurableObject {
     d.order = ranked;
     return { boards, overall: ranked, stamp };
   }
-  async alarm() { if (await this.ctx.storage.get('daily')) { await this.ctx.storage.deleteAll(); this.daily = null; this.dailyD = null; this.dmem = null; } }
+  async alarm() { if (await this.ctx.storage.get('daily')) { await this.ctx.storage.deleteAll(); this.daily = null; this.dmem = null; } }
   // The public tables: listed from storage once per wake, then kept in memory; every change is written through.
   async tables() {
     return this.tmap ??= (async () => new Map(await this.ctx.storage.list({ prefix: 't:' })))().catch(e => { this.tmap = null; throw e; });
@@ -1278,21 +1424,24 @@ export class Lobby extends DurableObject {
     return out.sort((a, b) => b[1].updatedAt - a[1].updatedAt || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, 40).map(e => e[1]);
   }
 }
-// Puts a new result in its place in a board's sorted rows (see dailyRows): after every higher score, and after
-// equal scores whose key comes first.
-function dailyInsert(d, k, r) {
-  const rs = d.boards[r.board]; if (!rs || d.byKey.has(k)) return;
-  const e = { k, r };
-  d.byKey.set(k, e);
-  rs.splice(dailyIndex(rs, e), 0, e);
-  d.table = null;
+// One result in memory (see dailyRows): u uid, n name, s score, c contract as JSON (parsed into co when first sent),
+// t tricks, a time, p the person (people: the rows of each board by uid, and the overall totals).
+function dailyEntry(d, b, u, n, s, c, t, a) {
+  let p = d.people.get(u);
+  if (!p) d.people.set(u, p = { uid: u, e: [null, null, null, null, null], stamp: 0, listed: false });
+  return (p.e[b] = { u, n, s, c, t, a, p, co: undefined });
 }
+// The leaderboard order: higher score first, then uid.
+const dailyOrder = (x, y) => y.s - x.s || (x.u < y.u ? -1 : x.u > y.u ? 1 : 0);
 // Where row e goes (or is) in sorted rows rs: binary search.
 function dailyIndex(rs, e) {
   let lo = 0, hi = rs.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1, x = rs[mid].r; if (x.score > e.r.score || (x.score === e.r.score && rs[mid].k < e.k)) lo = mid + 1; else hi = mid; }
+  while (lo < hi) { const mid = (lo + hi) >> 1, x = rs[mid]; if (x.s > e.s || (x.s === e.s && x.u < e.u)) lo = mid + 1; else hi = mid; }
   return lo;
 }
+const dailyChunkKey = (b, j) => 'k:' + b + ':' + String(j).padStart(3, '0');
+// A chunk as stored: columns, the board's count n, and o, the old 'n:' count folded in (see dailyRows).
+const dailyChunk = (es, n, o) => ({ n, o, u: es.map(e => e.u), m: es.map(e => e.n), s: es.map(e => e.s), c: es.map(e => e.c), t: es.map(e => e.t), a: es.map(e => e.a) });
 
 // ---------------- feature: daily deals ----------------
 // Everyone plays the same 4 boards each UTC day (dealt in the browser from the seed 'daily:<date>'). After each
@@ -1302,6 +1451,7 @@ const DAILY_BOARDS = 4;
 const DAILY_KEEP_MS = 31 * 24 * 3600e3;
 const DAILY_IP_PER_HOUR = 40;            // results one address may post in an hour
 const DAILY_MAX_PER_BOARD = 5000;
+const DAILY_CHUNK = 500;              // results a stored chunk holds (Lobby.dailyRows; at most 10 a board, each well under 128 KB)
 const DAILY_MAX_BODY = 4000;             // bytes in a posted result (a full auction is well under this)
 const utcDate = ms => new Date(ms).toISOString().slice(0, 10);
 const dailyStub = (env, date) => env.LOBBY.get(env.LOBBY.idFromName('daily:' + date));
@@ -1312,7 +1462,8 @@ async function dailyRoute(req, env, path) {
     const m = path.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);
     if (!m || isNaN(Date.parse(m[1])) || now - Date.parse(m[1]) > DAILY_KEEP_MS || Date.parse(m[1]) > now) return json({ error: 'bad date' }, 400);
     const u = new URL(req.url).searchParams.get('u') || '';
-    return json(await dailyStub(env, m[1]).dailyGet(/^u[0-9a-f]{16}$/.test(u) ? u : ''));
+    const open = m[1] === utcDate(now) || m[1] === utcDate(now - 24 * 3600e3); // a day results can still be posted to
+    return json(await dailyStub(env, m[1]).dailyGet(/^u[0-9a-f]{16}$/.test(u) ? u : '', open));
   }
   if (req.method !== 'POST' || path !== '/api/daily') return json({ error: 'not found' }, 404);
   if (Number(req.headers.get('content-length')) > DAILY_MAX_BODY) return json({ error: 'too large' }, 413);

@@ -106,13 +106,16 @@ for (const N of SIZES) {
       await L.dailyPost({ uid, name: 'X', board: 1 + (i % 4), contract: null, declTricks: null, score: SCORES[i % SCORES.length] }, 'k' + i);
       outs.push(JSON.stringify(await L.dailyGet(uid)));
     }
-    res[tag] = { wake, per: (cpu() - c0) / K, read: st.read / K, outs };
+    const per = (cpu() - c0) / K, read = st.read / K;
+    // a second wake, on the rows as this version stored them (round 22: column chunks, copied over at the first wake)
+    const L2 = new M.Lobby({ storage: st }, {}); st.read = 0; c0 = cpu(); outs.push(JSON.stringify(await L2.dailyGet(posters[0])));
+    res[tag] = { wake, per, read, outs, wake2: cpu() - c0, read2: st.read };
   }
   for (let i = 0; i < res.new.outs.length; i++) if (res.new.outs[i] !== res.old.outs[i]) {
     const x = res.new.outs[i], y = res.old.outs[i]; let j = 0; while (x[j] === y[j]) j++;
     throw new Error(`daily ${N} rows: answer ${i} differs at ${j}: new ...${x.slice(j - 300, j + 200)}\n old ...${y.slice(j - 300, j + 200)}`);
   }
-  console.log(`daily ${N} rows: post+read ${res.old.per.toFixed(2)} -> ${res.new.per.toFixed(2)} ms CPU, rows read ${res.old.read.toFixed(0)} -> ${res.new.read.toFixed(0)} a post (first read after a wake ${res.old.wake.toFixed(1)} -> ${res.new.wake.toFixed(1)} ms); answers identical`);
+  console.log(`daily ${N} rows: post+read ${res.old.per.toFixed(2)} -> ${res.new.per.toFixed(2)} ms CPU, rows read ${res.old.read.toFixed(0)} -> ${res.new.read.toFixed(0)} a post (first read after a wake ${res.old.wake.toFixed(1)} -> ${res.new.wake.toFixed(1)} ms, rows as stored by the base; after the next wake ${res.old.wake2.toFixed(1)} -> ${res.new.wake2.toFixed(1)} ms, rows read ${res.old.read2} -> ${res.new.read2}); answers identical`);
 }
 
 // ---------- 3. lobby table list: identical answers ----------
