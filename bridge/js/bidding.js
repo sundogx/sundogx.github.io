@@ -1358,15 +1358,17 @@ function lebAdvX(ctx) {
   const best = h => unbid.slice().sort((a, b) => (h.L[b] + (MAJ(b) ? 0.5 : 0)) - (h.L[a] + (MAJ(a) ? 0.5 : 0)))[0];
   const ums = unbid.filter(MAJ);
   T.push(T_('P', h => h.L[st] >= 5 && hon(h, st, 'AKQJT') >= 3, MM(6, 37, { mn: { [st]: 5 }, a: 'Converts the double to penalties' })));
-  for (const M of ums) T.push(T_('4' + M, h => best(h) === M && (h.L[M] >= 5 && h.H >= 10 || h.L[M] >= 4 && h.H >= 12 && !stopper(h, st)), MM(10, 37, { mn: { [M]: 4 } })));
+  const x4 = BID_K('lx4m') ?? 13; // round 23: 14+ cue-bids instead of jumping to game (the jump killed slams)
+  for (const M of ums) T.push(T_('4' + M, h => best(h) === M && h.H <= x4 && (h.L[M] >= 5 && h.H >= 10 || h.L[M] >= 4 && h.H >= 12 && !stopper(h, st)), MM(10, x4, { mn: { [M]: 4 } })));
   T.push(T_('3N', h => h.H >= 12 && stopper(h, st) && !ums.some(M => h.L[M] >= 5), MM(12, 37, { nt: true, stop: [st] })));
-  T.push(T_('3' + st, h => h.H >= 12 && ums.some(M => h.L[M] >= 4), MM(12, 37, { art: true, f: 1, a: 'Cue bid: game values, asks for a major', t: 'cue' })));
+  T.push(T_('3' + st, h => h.H >= 12 && ums.some(M => h.L[M] >= 4) || h.H > x4 && ums.some(M => h.L[M] >= 5), MM(12, 37, { art: true, f: 1, a: 'Cue bid: game values, asks for a major', t: 'cue' })));
   for (const s of unbid) if (ctx.cheap(s) === 2) T.push(T_('3' + s, h => best(h) === s && h.L[s] >= 4 && h.H >= 9 && h.H <= 11, MM(9, 11, { mn: { [s]: 4 }, inv: true, a: 'Invitational' })));
-  for (const s of unbid) if (ctx.cheap(s) === 3) T.push(T_('3' + s, h => best(h) === s && h.H >= 8 && h.H <= 11, MM(8, 11, { mn: { [s]: 4 }, a: 'Constructive: 8-11 points' })));
+  const lw = BID_K('lxw') ?? 5; // round 23: only 0-5 relay through 2NT (was 0-7: DD +1148 / 300k); a direct three-level suit shows 6-11
+  for (const s of unbid) if (ctx.cheap(s) === 3) T.push(T_('3' + s, h => best(h) === s && h.H > lw && h.H <= 11, MM(lw + 1, 11, { mn: { [s]: 4 }, a: `Constructive: ${lw + 1}-11 points` })));
   for (const s of unbid) if (ctx.cheap(s) === 2) T.push(T_('2' + s, h => best(h) === s, MM(0, 8, { mn: { [s]: 4 } })));
-  T.push(T_('2N', h => h.H <= 7, MM(0, 7, { art: true, f: 1, a: 'Lebensohl: weak, asks for 3♣ to sign off in a suit', t: 'lebx' })));
+  T.push(T_('2N', h => h.H <= lw, MM(0, lw, { art: true, f: 1, a: 'Lebensohl: weak, asks for 3♣ to sign off in a suit', t: 'lebx' })));
   T.push(T_('3N', h => h.H >= 12, MM(12, 37, { nt: true })));
-  for (const s of unbid) if (ctx.cheap(s) === 3) T.push(T_('3' + s, h => best(h) === s, MM(8, 11, { mn: { [s]: 4 } })));
+  for (const s of unbid) if (ctx.cheap(s) === 3) T.push(T_('3' + s, h => best(h) === s, MM(lw + 1, 11, { mn: { [s]: 4 } })));
   T.push(T_('P', () => true, ANY()));
   return T;
 }
@@ -1426,22 +1428,22 @@ function compMore(ctx) {
   if (!ctx.weOpened && ctx.rhoCall === 'XX' && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xto' && !ctx.mine.some(x => x.call !== 'P') && ctx.pards.length === 1) return runFromXX(ctx, true);
   // ... and the doubler, when it comes back to him in their contract redoubled
   if (!ctx.weOpened && ctx.rhoCall === 'P' && n >= 2 && ctx.prefix[n - 2].call === 'P' && nonP.length && nonP[nonP.length - 1].call === 'XX' && ctx.myLast && ctx.myLast.call === 'X' && ctx.myLast.m && ctx.myLast.m.tag === 'xto' && ctx.lb.call[0] === '1') return runFromXX(ctx, false);
-  // Lebensohl advancing a takeout double of a weak two: 2NT = weak relay to 3♣, a direct 3-level suit = 8-11
+  // Lebensohl advancing a takeout double of a weak two: 2NT = weak relay to 3♣, a direct 3-level suit = 6-11
   if (!BID_OFF('lebx') && !ctx.weOpened && ctx.rhoCall === 'P' && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xto' && ctx.pards.length === 1 && !ctx.mine.some(x => x.call !== 'P')
     && ctx.lb === ctx.theirs[0] && ctx.theirs.length === 1 && /^2[DHS]$/.test(ctx.lb.call) && ctx.lb.m && ctx.lb.m.tag === 'weak2') return lebAdvX(ctx);
-  if (!BID_OFF('lebx') && pl && pl.m && pl.m.tag === 'lebx' && ctx.rhoCall === 'P' && ctx.lb === pl) {
+  if (!BID_OFF('lebx') && pl && pl.m && pl.m.tag === 'lebx' && (ctx.rhoCall === 'P' || (ctx.rhoCall === 'X' && !BID_OFF('lebxx'))) && ctx.lb === pl) {
     const T = [], st = ctx.theirs[0].call[1];
     if (!BID_OFF('lebb') && st !== 'N') { // a doubler too strong to stop in partner's suit breaks the relay, naturally (lebb)
-      const n3 = BID_K('lb3n') ?? 22, m3 = BID_K('lbM') ?? 22, m4 = BID_K('lb4') ?? 21;
+      const n3 = BID_K('lb3n') ?? 20, m3 = BID_K('lbM') ?? 20, m4 = BID_K('lb4') ?? 19; // round 23: was 22/22/21 (DD +500 / 300k)
       for (const M of ['S', 'H']) if (M !== st && ctx.ok('4' + M)) T.push(T_('4' + M, h => h.L[M] >= 6 && h.H >= m4, MM(m4, 37, { mn: { [M]: 6 } })));
       for (const M of ['S', 'H']) if (M !== st && ctx.ok('3' + M)) T.push(T_('3' + M, h => h.L[M] >= 5 && h.H >= m3 && longest(h, [st]) === M, MM(m3, 37, { mn: { [M]: 5 } })));
       T.push(T_('3N', h => h.H >= n3 && stopper(h, st), MM(n3, 37, { nt: true, stop: [st] })));
     }
     return [...T, T_('3C', () => true, MM(0, 37, { art: true, a: 'Forced reply to lebensohl' }))];
   }
-  if (!BID_OFF('lebx') && ctx.myLast && ctx.myLast.m && ctx.myLast.m.tag === 'lebx' && ctx.mine.length === 1 && ctx.rhoCall === 'P' && ctx.lb.call === '3C' && ctx.lb.by === ctx.p) {
-    const st = ctx.theirs[0].call[1], T = [T_('P', h => h.L.C >= 4 && h.L.C >= Math.max(...['S', 'H', 'D'].filter(s => s !== st).map(s => h.L[s])), MM(0, 7, { mn: { C: 4 } }))];
-    for (const s of ['S', 'H', 'D']) if (s !== st && ctx.ok('3' + s)) T.push(T_('3' + s, h => longest(h, [st, 'C']) === s, MM(0, 7, { mn: { [s]: 4 }, t: 'signoff' })));
+  if (!BID_OFF('lebx') && ctx.myLast && ctx.myLast.m && ctx.myLast.m.tag === 'lebx' && ctx.mine.length === 1 && (ctx.rhoCall === 'P' || (ctx.rhoCall === 'X' && !BID_OFF('lebxx'))) && ctx.lb.call === '3C' && ctx.lb.by === ctx.p) {
+    const st = ctx.theirs[0].call[1], T = [T_('P', h => h.L.C >= 4 && h.L.C >= Math.max(...['S', 'H', 'D'].filter(s => s !== st).map(s => h.L[s])), MM(0, BID_K('lxw') ?? 5, { mn: { C: 4 } }))];
+    for (const s of ['S', 'H', 'D']) if (s !== st && ctx.ok('3' + s)) T.push(T_('3' + s, h => longest(h, [st, 'C']) === s, MM(0, BID_K('lxw') ?? 5, { mn: { [s]: 4 }, t: 'signoff' })));
     T.push(T_('P', () => true, ANY()));
     return T;
   }
