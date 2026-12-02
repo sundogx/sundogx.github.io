@@ -89,12 +89,16 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   q2        0                  resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   k   qm        0                  rkcbTable                  r19 470ecbe 12-01: after 2C and a positive response the cheapest NT shows balanced 22-27;...
 //   k   r4o       15                 resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
+//   k   rkm       2                  rkcbPlace                  r26 slam26 12-03: margin (HCP) the opponents must have to spare before the lower RKCB answer is believed (rkhcp)
+//   k   rks       3                  ntSystem                   r26 slam26 12-03: test knob, Texas-then-RKCB threshold (rks: points below quant (Texas then RKCB, was 0); rksl: points per trump over six)
+//   k   rksl      0                  ntSystem                   r26 slam26 12-03: test knob, Texas-then-RKCB threshold (rks: points below quant (Texas then RKCB, was 0); rksl: points per trump over six)
 //   k   rx3       17                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   k   rx4       20                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   k   sd        2                  SD                         r4 5aca111 11-18: round 4 WIP: lighter slam tries (SD knob), quantitative 4NT after 1m-3...
 //   k   six2n     13                 resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   k   sixn      19                 resp1mReb                  e8f64f5 11-28: r6n, nsf4, sixn; c26 and six6b dropped
 //   k   sp        30                 SP_                        r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
+//   k   sq4       1                  ntSystem                   r26 slam26 12-03: points above the quantitative minimum for 6NT after Stayman without a fit (sq4)
 //   k   st        (BID_OFF('sl19')?11:10) SP_                        r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
 //   k   szo       (BID_OFF('sl19')?34:32) slamZone                   e3a7776 11-28: szo (slam try despite an open side suit at 33+ slam points)
 //   k   szo2      34                 natural                    264d24b 11-28: szo2 (natural bidding: slam despite an open side suit at 33+ slam poin...
@@ -112,6 +116,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   xxb       4                  runFromXX                  r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
 //   k   xxl       5                  runFromXX                  r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
 //   off 2c3n      -                  tablesFor0                 a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
+//   off 2cnt      -                  tablesFor0                 r26 slam26 12-03: 2C-2D-suit-2NT/3NT: opener shows a second suit or rebids a six-card suit
 //   off 2nt1819   -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off crl3      -                  crlLo                      r19 b579862 12-01: no throw on a fully doubled seven-level auction; three-level cue raise...
 //   off crl8      -                  crlLo                      r18 bed5741 12-01: old cue-raise floor 10 (now 8)
@@ -141,6 +146,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off lrk       -                  tablesFor0                 1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
 //   off ls3       -                  natural                    r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
 //   off mnt       -                  natural                    r5 2e2de28 11-18: round 5 (WIP): Gerber answers, 3NT on a minor fit in competition, bidh...
+//   off neg2n     -                  resp2C2                    r26 slam26 12-03: 2C-2D-3C: no natural 3D (it was read as the second negative)
 //   off newsuitf  -                  resp1mReb                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off nfo       -                  natural                    r18 bed5741 12-01: penalty doubles read 8+ HCP with no trump promise, no fit found in the...
 //   off nopassf   -                  chooseCall                 r5 26cc421 11-18: round 5 (WIP): read a human partner's off-system calls naturally (jump...
@@ -161,6 +167,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off r4o       -                  resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   off rescue    -                  natRescue                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off resp2     -                  dblMeaning,compMore        4a4abe4 11-18: competitive bidding
+//   off rkhcp     -                  rkcbPlace                  r26 slam26 12-03: RKCB answer read as the higher option when the opponents cannot hold the missing key cards
 //   off rkinfer   -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off rxr       -                  compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   off sac       -                  natural                    4a4abe4 11-18: competitive bidding
@@ -172,6 +179,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off slamzone  -                  slamZone                   a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off slow      -                  natMean,natural            r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
 //   off slowm     -                  natMean,natural            r4 b353aff 11-18: round 4 WIP: slow raise in game-forcing minor fits
+//   off sq4       -                  ntSystem                   r26 slam26 12-03: Stayman, major shown, no fit: 6NT or 3NT, no 4NT (read as RKCB for that major)
 //   off supx      -                  compMore                   4a4abe4 11-18: competitive bidding
 //   off szo       -                  slamZone                   e3a7776 11-28: szo (slam try despite an open side suit at 33+ slam points)
 //   off szo2      -                  natural                    264d24b 11-28: szo2 (natural bidding: slam despite an open side suit at 33+ slam poin...
@@ -904,7 +912,9 @@ function ntSystem(ctx) {
   const lv = one ? 2 : 3, gf = Math.max(0, 25 - lo - (ovc2N ? (BID_K('o2n') ?? 2) : 0)), inv = Math.max(0, 23 - lo + (one ? 0 : 0)), ntq = BID_K('ntq') ?? 31, quant = ntq - lo, six = (BID_K('ntq6') ?? ntq) + 1 - lo; // round 16: ntq 30 gained +64/16,000 on tuning but lost -98/32,000 held out
   const T = [];
   const trA = s => `Transfer: 5+ ${SNAME[s]}`;
-  const rkS = (h, M) => h.H >= quant && h.L[M] >= 6 && openSuits(ctx, h, M) === 0; // slam values in a 6+ major: Texas, then 4NT asks for key cards
+  // round 26 (rks): Texas then key cards three points below the quantitative minimum: 3 below (measured as an offset: -3 +405 ± 120 / 100,000 (s26b),
+  // +1386 ± 201 / 300,000 fresh (s26h) double dummy; 4 below +534 / +1302, 2 +230, 5 +336, 6 -67)
+  const rkS = (h, M) => h.H + Math.max(0, h.L[M] - 6) * (BID_K('rksl') ?? 0) >= quant - (BID_K('rks') ?? 3) && h.L[M] >= 6 && openSuits(ctx, h, M) === 0; // slam values in a 6+ major: Texas, then 4NT asks for key cards
   if (!isOpener && k === 1) {
     const pts = h => h.H + Math.max(0, h.sh[0] - 5) * (BID_K('ntl') ?? 1);
     T.push(T_('6N', h => pts(h) >= six + 1 && h.sh[0] <= 6 && !(h.L.H >= 5 || h.L.S >= 5), MM(six + 1, 37)));
@@ -979,8 +989,11 @@ function ntSystem(ctx) {
         T.push(T_('P', h => h.H < inv, MM(0, inv - 1)));
         if (shown === 'H' && one) T.push(T_('2S', h => h.L.S >= 4 && h.H < gf, MM(inv, gf - 1, { mn: { S: 4 }, inv: true, a: '4 spades, invitational' })));
         if (one) T.push(T_('2N', h => h.H < gf, MM(inv, gf - 1, { inv: true })));
-        T.push(T_('4N', h => h.H >= quant, MM(quant, six, { t: 'quant', a: 'Quantitative: invites 6NT' })));
-        T.push(T_('3N', () => true, MM(gf, quant - 1)));
+        // round 26 (sq4): no fit for the major shown: 4NT would be read as key-card Blackwood for it (and slam was then
+        // placed in a 4-2 fit: 2C 2D 2N 3C 3H 4N 5D 6H), so bid 6NT on slam values, else 3NT
+        if (!BID_OFF('sq4')) T.push(T_('6N', h => h.H >= quant + (BID_K('sq4') ?? 1), MM(quant + (BID_K('sq4') ?? 1), 37)));
+        else T.push(T_('4N', h => h.H >= quant, MM(quant, six, { t: 'quant', a: 'Quantitative: invites 6NT' })));
+        T.push(T_('3N', () => true, MM(gf, BID_OFF('sq4') ? quant - 1 : quant + (BID_K('sq4') ?? 1) - 1))); // with sq4 the 3NT hands reach up to just below the 6NT jump
         return T;
       }
       // no major
@@ -994,7 +1007,7 @@ function ntSystem(ctx) {
       return T;
     }
     if (r === '2S' && one) return [T_('P', h => h.L.C >= 6, MM(0, 6, { mn: { C: 6 } })), T_('3D', () => true, MM(0, 6, { mn: { D: 6 }, t: 'signoff' }))];
-    if ((r === '4D' && o2 === '4H') || (r === '4H' && o2 === '4S')) { const M = o2[1]; return [T_('4N', h => rkS(h, M), MM(quant, 37, { t: 'rkcb', trump: M, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[M]}: asks for key cards (4 aces and the trump king)` })), T_('P', () => true, ANY())]; }
+    if ((r === '4D' && o2 === '4H') || (r === '4H' && o2 === '4S')) { const M = o2[1]; return [T_('4N', h => rkS(h, M), MM(quant - (BID_K('rks') ?? 3), 37, { t: 'rkcb', trump: M, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[M]}: asks for key cards (4 aces and the trump king)` })), T_('P', () => true, ANY())]; }
     if (r === '4C' && after[1].m && after[1].m.tag === 'gerber') return [T_('4N', () => false, MM(0, 37, { a: 'To play (after Gerber)', t: 'signoff' }))]; // then natural
     return [T_('P', () => true, ANY())];
   }
@@ -1134,11 +1147,26 @@ function resp2C2(ctx) { // responder after 2C - 2D - suit
   } else T.push(T_('4' + s, h => h.L[s] >= 4 && h.H >= 4, MM(4, 37, { mn: { [s]: 4 }, agree: s })));
   const neg = r === '3C' ? '3D' : '3C';
   if (bidValue(neg) > bidValue(r)) T.push(T_(neg, h => h.H <= 3, MM(0, 3, { art: true, a: 'Second negative: 0-3 points', t: 'neg2' })));
-  for (const x of ['S', 'H', 'D']) if (x !== s && ctx.cheap(x) <= 3) T.push(T_(ctx.cheap(x) + x, h => h.L[x] >= 5 && hon(h, x) >= 1 && h.H >= 4, MM(4, 37, { mn: { [x]: 5 } })));
+  for (const x of ['S', 'H', 'D']) if (x !== s && ctx.cheap(x) <= 3 && !(ctx.cheap(x) + x === neg && bidValue(neg) > bidValue(r) && !BID_OFF('neg2n'))) T.push(T_(ctx.cheap(x) + x, h => h.L[x] >= 5 && hon(h, x) >= 1 && h.H >= 4, MM(4, 37, { mn: { [x]: 5 } })));
   T.push(T_(ctx.cheap('N') + 'N', () => true, MM(4, 37, { nt: true })));
   return T;
 }
 
+// round 26 (2cnt): 2♣-2♦-suit-2NT/3NT: responder's notrump denies a fit, not a reason to stop. Opener shows a second
+// suit (a major 4+, a minor 5+) or rebids a six-card suit, below 3NT, or a major at the four level over 3NT.
+function reb2CNT(ctx) {
+  const s = ctx.seq[2][1], r = ctx.seq[3], T = [], two = r === '2N';
+  const slam = h => { const c = natural(ctx, h, new Set()); return bidValue(c) >= bidValue('4N'); }; // natural judgement already moves towards slam
+  const sec = x => h => h.L[s] >= 5 && h.L[x] >= (MAJ(x) ? 4 : 5) && !h.bal && !slam(h);
+  for (const x of ['S', 'H', 'D', 'C']) {
+    if (x === s) continue;
+    const c = ctx.cheap(x) + x;
+    if (two ? +c[0] === 3 : (MAJ(x) && c === '4' + x)) T.push(T_(c, sec(x), MM(20, 37, { mn: { [s]: 5, [x]: MAJ(x) ? 4 : 5 }, f: two ? 1 : 0, a: `${MAJ(x) ? 4 : 5}+ ${SNAME[x]} and 5+ ${SNAME[s]}` })));
+  }
+  if (two) T.push(T_('3' + s, h => h.L[s] >= 6 && !slam(h), MM(20, 37, { mn: { [s]: 6 }, f: 1, a: `6+ ${SNAME[s]}` })));
+  else if (MAJ(s)) T.push(T_('4' + s, h => h.L[s] >= 6 && !slam(h), MM(20, 37, { mn: { [s]: 6 }, a: `6+ ${SNAME[s]}` })));
+  return T.concat([{ nat: true }]);
+}
 // 2♣-2♦-3NT (25-27 balanced): responder raises to slam on points, invites with 4NT, or transfers to a major.
 function resp2C3N(ctx) {
   return [
@@ -1769,6 +1797,11 @@ function rkcbPlace(ctx, pl, tr) {
     const mine = keycards(h, tr);
     let theirs = opts[0];
     if (opts.length > 1 && mine + opts[1] <= 5 && (mine + opts[0] <= 2 && ctx.P.lo >= (BID_OFF('rkinfer') ? 12 : 9) || mine + opts[0] < 2)) theirs = opts[1];
+    if (!BID_OFF('rkhcp')) { // round 26: the opponents cannot hold the key cards the lower answer leaves them (2C 2D 2N 3C 3H 4N 5D: 0 opposite 22+ is 3 or 5)
+      const oppMax = 40 - h.H - ctx.P.lo, hasK = h.has[tr].includes('K'), cost = n => n <= 0 ? 0 : hasK ? 4 * n : 3 + 4 * (n - 1);
+      const all = pl.call === '5D' ? [...opts, 5] : opts;
+      for (const o of all) if (o >= theirs && mine + o <= 5) { theirs = o; if (cost(5 - mine - o) <= oppMax - (BID_K('rkm') ?? 2)) break; }
+    }
     const missing = 5 - mine - theirs;
     const qKnown = pl.m.q === true || h.has[tr].includes('Q') || (h.L[tr] + ctx.P.mn[tr] >= 10);
     const tot = supPts(h, tr) + ctx.P.lo;
@@ -1990,6 +2023,7 @@ function tablesFor0(ctx) {
       if (m3.tag === 'nmf') return nmfAnswer(ctx);
       if (m3.tag === 'texas' && seq[0] === '2C') { const s = seq[3] === '4D' ? 'H' : 'S'; return [T_('4' + s, () => true, MM(25, 27, { art: true, a: 'Completes the transfer' }))]; }
       if (m3.tag === 'fsf') return fsfAnswer(ctx);
+      if (seq[0] === '2C' && seq[1] === '2D' && /^[23][CDHS]$/.test(seq[2]) && /^[23]N$/.test(seq[3]) && !ctx.see && !BID_OFF('2cnt')) return reb2CNT(ctx);
       if (m3.inv && m3.agree && !m3.art && !ctx.gf) { const s = m3.agree; return acceptInv(ctx, gameLevel(s) + s, ctx.Me.lo + Math.min(2, (ctx.Me.hi - ctx.Me.lo) / 2)); }
       if (seq[2] === '2N' && /^1[HS]$/.test(seq[1]) && seq[3] === '3' + seq[1][1]) { const r = seq[1][1]; return [T_('4' + r, h => h.L[r] >= 3, ANY()), T_('3N', () => true, ANY())]; }
       if (m3.inv && ctx.lb.call === '2N' && ctx.lb.by === ctx.p) return [T_('3N', h => h.H >= ctx.Me.lo + Math.min(2, (ctx.Me.hi - ctx.Me.lo) / 2), ANY()), T_('P', () => true, ANY())];

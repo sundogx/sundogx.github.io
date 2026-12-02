@@ -24,6 +24,7 @@ says what each one is for, how long it takes and which one to use.
 | Does a bidding change gain? (card play) | `bidsim.js` | Paired, BID_OFF key or `k:knob=value`; heuristic card play. Deals `seededRand('bidsim-'+seed)`. |
 | Does a bidding change gain? (double dummy) | `bidslam19.js` | Owner rule (2026-12-01): judge slam bidding by double dummy. Solves only deals whose auction changed, so 100,000s of deals are cheap. |
 | Where does the bidding lose? | `bidpar.js`, `bidloss.js` | Need the DD cache from `bidddsim.js` for the seed first. |
+| Where do strong / slam auctions lose? (double dummy) | `slamleak26.js` | Uncontested auctions after 2C, 2NT or 29+ HCP, grouped by auction prefix vs the best making contract; solves its own DD cache (300,000 deals ~25 min). |
 | Robots partnering people | `bidhuman.js`, `bidoverbid.js` | Need the `bidddsim.js` DD cache. |
 | Heuristic card play (bots.js botPlay) | `heurstim.js` | Against the frozen previous heuristic (`fixtures/basebots5.js`) or `BASE=`; `END=1` for the server's endgame search + rollouts; `leak` mode. |
 | A defence feature (BOT_OFF key) | `defsim.js` | Paired, declarer = shipped robot. |
