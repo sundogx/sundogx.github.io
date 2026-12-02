@@ -1,0 +1,2 @@
+# Review r22-daily22 — MERGE WITH FIXES (fixes 595d553, re-reviewed MERGE)
+Storage design sound; migrations atomic; rollback now folds old-code writes (history newer legacy key, daily n:>o fold); empty-list guard; syncOther fallback; past days read-only. Wake reads 20k results: 20,000 -> 44 rows. Rows written per post 3.0 -> 2.0. Note: a rollback drops boards played before it (old code starts empty). online-restart flake exists on main too.

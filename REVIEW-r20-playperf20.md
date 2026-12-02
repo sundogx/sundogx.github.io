@@ -1,0 +1,2 @@
+# Review r20-playperf20 — MERGE
+New seed rv20 150 boards: hash 5984232b2ba7 main = branch; CPU 1572->1443 ms. npm test ok; ddtest/defence/declarer/counting/claimsim identical; leadvul 0/2977. rankOf: non-string input now throws (callers pass strings). seatShown cache: latent hazard exRelabel (explorer.js:159) mutates a.by in place (explorer never calls seatShown). botLead t.vul identical in tests, not by construction (vulK rules).

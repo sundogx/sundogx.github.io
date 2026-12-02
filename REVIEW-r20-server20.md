@@ -1,0 +1,2 @@
+# Review r20-server20 — MERGE
+No conflicts; serverbench identical (daily 511+1237 boards, 1182 lobby lists, robot table); 20k post+read 58->1.5 ms. wrangler dev online/multi/stab/daily pass. DO semantics ok (post during first load, rollover per-date DO, Lobby Map write-through). att cache coherent. Behaviour change: Worker listCache can hide a just-created table for up to 3 s in the same isolate (fix: clear after POST /api/tables). Nits: worker.js:1141 failed first list throws after save; first read after wake still lists all rows (~54 ms at 20k).

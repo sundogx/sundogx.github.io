@@ -1,0 +1,2 @@
+# Review r20-bidperf20 — MERGE
+No writes to shared frozen objects; adversarial memo fuzz (1500 deals, knob/vul/branch/mutation) identical to e823147 and to forced-miss oracle; meaningIn == explainCall incl. errors. bidbench rv seed 12,345 deals + knob run identical; drbidbench identical (0.37->0.19 ms/board). npm test, bidfuzz 3000, describe 1500, drill tests pass. Pre-existing: NaN knob vs unset same memo key.
