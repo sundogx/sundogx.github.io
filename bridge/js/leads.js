@@ -59,6 +59,23 @@ function leadLimits(auction, seat, vul, X) {
   return k;
 }
 
+// The suits each call bids: nat[i] for auction[i], a string of suit letters ('' for none). A call the system reads as artificial (its meaning has art:
+// Stayman, transfers, cue bids, splinters, key-card asks and answers, control bids, the round-27 slam try 1NT 2C 2H 3S)
+// bids its own suit only when the meaning shows length there (3+), and bids any other suit it shows 4+ in (a transfer
+// 2D bids hearts, Michaels bids the suits it shows). Before round 28 every suit bid counted
+// as bidding the suit (BOT_OFF 'artrd', test knob: that reading), for the lead's "unbid suit" and partner's suits, and
+// for js/bots.js's switch features. Only botLead (leadPrior's art) and js/bots.js read it: the double-dummy lead's prior
+// (leadView, LEAD_W, fitted on the old reading) is unchanged.
+function leadNatural(auction, vul) {
+  const suit = auction.map(a => /^[1-7][CDHS]$/.test(a.call) ? a.call[1] : '');
+  const OFF = typeof globalThis !== 'undefined' && globalThis.BOT_OFF || [];
+  if (OFF.includes('artrd') || !suit.some(x => x)) return suit;
+  let metas = null;
+  try { const f = typeof auctionMetas === 'function' ? auctionMetas : typeof _metas === 'function' ? _metas : null; if (f) metas = f(auction, vul); } catch (e) { metas = null; }
+  if (!metas) return suit;
+  return suit.map((x, i) => { if (!x) return ''; const m = metas[i], s = auction[i].call[1]; if (!m || !m.art) return s; let r = m.mn && m.mn[s] >= 3 ? s : ''; if (m.mn) for (const t of SUITS) if (t !== s && m.mn[t] >= 4) r += t; return r; });
+}
+
 // ---- The prior: features of leading each suit ----
 const LEAD_FEATURES = ['len4', 'len5', 'single', 'dbl', 'xxx', 'seq3', 'seq2', 'AK', 'inter', 'Kunsup', 'Aunsup', 'Qunsup', 'honDbl', 'singHon',
   'pSuit', 'pSuitA', 'oSuit', 'oSuit5', 'unbid', 'major', 'trump', 'trumpDummyPref', 'trumpPenPass', 'singleTrumpCtl', 'hcpOther',
@@ -116,7 +133,7 @@ function leadFeatures(hand, s, auction, contract, seat, ctx) {
 function leadHcp(cs) { return cs.reduce((a, c) => a + Math.max(0, rankOf(c) - 8), 0); }
 // vul: the board's vulnerability, passed on to shown() (left out before round 14; no effect yet: shown() reads each call
 // from its table's ranges, and vulnerability only enters the hand tests; identical on 48,000 seat readings).
-function leadContext(hand, auction, contract, seat, vul) {
+function leadContext(hand, auction, contract, seat, vul, art) {
   const decl = contract.declarer, dummy = partnerOf(decl), partner = partnerOf(seat);
   const pInfo = leadShown(auction, partner, vul), dInfo = leadShown(auction, decl, vul), mInfo = leadShown(auction, dummy, vul);
   const pLen = {}, oLen = {}, bidSuits = new Set();
@@ -124,13 +141,14 @@ function leadContext(hand, auction, contract, seat, vul) {
     pLen[s] = pInfo && pInfo.len ? pInfo.len[s] || 0 : 0;
     oLen[s] = Math.max(dInfo && dInfo.len ? dInfo.len[s] || 0 : 0, mInfo && mInfo.len ? mInfo.len[s] || 0 : 0);
   }
-  for (const a of auction) if (/^[1-7][CDHS]$/.test(a.call)) bidSuits.add(a.call[1]);
+  const nat = art ? leadNatural(auction, vul) : auction.map(a => /^[1-7][CDHS]$/.test(a.call) ? a.call[1] : '');
+  auction.forEach((a, i) => { for (const t of nat[i]) bidSuits.add(t); });
   // natural suit bids by partner that shown() didn't record as length (e.g. overcalls read loosely)
-  for (const a of auction) if (a.by === partner && /^[1-7][CDHS]$/.test(a.call) && pLen[a.call[1]] < 4) pLen[a.call[1]] = Math.max(pLen[a.call[1]], 3);
+  auction.forEach((a, i) => { if (a.by === partner) for (const t of nat[i]) if (pLen[t] < 4) pLen[t] = Math.max(pLen[t], 3); });
   const trump = contract.strain === 'N' ? null : contract.strain;
   // dummy only gave preference / raised to a part score with a short side suit likely: their side bid two suits and
   // dummy's last bid was trumps at a low level
-  const theirSuits = new Set(auction.filter(a => sameSide(a.by, decl) && /^[1-7][CDHS]$/.test(a.call)).map(a => a.call[1]));
+  const theirSuits = new Set(); auction.forEach((a, i) => { if (sameSide(a.by, decl)) for (const t of nat[i]) theirSuits.add(t); });
   const dBids = auction.filter(a => a.by === dummy && a.call !== 'P');
   const dummyPref = !!trump && theirSuits.size >= 2 && dBids.length > 0 && dBids[dBids.length - 1].call[1] === trump && +dBids[dBids.length - 1].call[0] <= 3;
   // partner passed our takeout double, or doubled a low contract: penalty
@@ -151,9 +169,9 @@ const LEAD_W = {
   S: [-0.01, 0.04, 0.1, 0.09, -0.06, 0.12, 0.02, 0.12, 0.01, -0.17, -0.03, -0.08, -0.03, 0.04, 0.13, -0.05, -0.07, -0.03, 0.02, -0.01, -0.05, 0, 0.04, 0.07, 0],
 };
 // Prior per suit in tricks (higher is a better lead). Returns { suit: value } for the suits the leader holds.
-function leadPrior(hand, auction, contract, seat, W, vul) {
+function leadPrior(hand, auction, contract, seat, W, vul, art) {
   W = W || LEAD_W[contract.strain === 'N' ? 'N' : 'S'];
-  const ctx = leadContext(hand, auction, contract, seat, vul), out = {};
+  const ctx = leadContext(hand, auction, contract, seat, vul, art), out = {};
   for (const s of SUITS) {
     if (!hand.some(c => c[0] === s)) continue;
     const f = leadFeatures(hand, s, auction, contract, seat, ctx);
@@ -185,7 +203,7 @@ const LEAD_WB = {
 function botLead(hand, auction, contract, seat, vul) {
   const OFF = typeof globalThis !== 'undefined' && globalThis.BOT_OFF || [], off = OFF.includes('lwb'), off24 = OFF.includes('lw24');
   const W = off24 ? (contract.strain === 'N' && !off ? LEAD_WB16.N : null) : contract.strain === 'N' ? (off ? null : LEAD_WB.N) : LEAD_WB.S;
-  const p = leadPrior(hand, auction, contract, seat, W, vul);
+  const p = leadPrior(hand, auction, contract, seat, W, vul, true);
   let best = null;
   for (const s in p) if (best === null || p[s] > p[best]) best = s;
   return leadCardOf(hand.filter(c => c[0] === best), contract.strain);
@@ -263,4 +281,4 @@ function leadPick(view, cands, results, opts = {}) {
 // better on 1,330 boards (DBL=1 node tests/leadsim.js tunex): ~48 layouts estimate tricks more steadily than the score.
 const LEAD_METRIC = 'tricks', LEAD_PRIOR_W = 2;
 
-if (typeof module !== 'undefined') module.exports = { leadCardOf, leadCards, leadLimits, leadFeatures, leadContext, leadPrior, botLead, leadValues, leadView, leadChoose, leadSample, leadPick, LEAD_FEATURES, LEAD_W, LEAD_WB };
+if (typeof module !== 'undefined') module.exports = { leadNatural, leadCardOf, leadCards, leadLimits, leadFeatures, leadContext, leadPrior, botLead, leadValues, leadView, leadChoose, leadSample, leadPick, LEAD_FEATURES, LEAD_W, LEAD_WB };

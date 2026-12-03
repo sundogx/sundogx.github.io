@@ -869,7 +869,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       return sorted.length === 2 ? sorted[0] : low(m);
     };
     // features of leading each suit (weights fitted to double-dummy results by tests/heurfit.js)
-    const bidBy = (who, s) => (t.auction || []).some(a => a.by === who && /^[1-7][CDHS]$/.test(a.call) && a.call[1] === s);
+    // (round 28) natural bids only: an artificial call (Stayman, a transfer, a cue bid, a slam try) doesn't bid its suit (js/leads.js leadNatural; BOT_OFF 'artsw', test knob: every suit bid counts)
+    let natB = null;
+    const bidBy = (who, s) => { const a = t.auction || []; if (!natB) natB = OFF('artsw') ? a.map(x => /^[1-7][CDHS]$/.test(x.call) ? x.call[1] : '') : leadNatural(a, t.vul); return a.some((x, i) => x.by === who && natB[i].includes(s)); };
     // dummy has a long suit it can run (discards for declarer's losers)
     const dmMaster = x => { for (let r = rankOf(x) + 1; r < 13; r++) { if (!(mk[BP_SUIT_IX[x[0]] * 13 + r] & 9)) return false; } return true; };
     const dummyRun = s0 => SUITS.some(x => x !== s0 && x !== trump && ofN(dummyCards, x) >= 4 && of(dummyCards, x).filter(dmMaster).length >= 2);

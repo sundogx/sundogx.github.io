@@ -169,6 +169,8 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `r19-vsdd.js` | Rollouts against DD-sampling opponents | slow |
 | `r19-ddacc.js` | Rollouts' changed decisions scored DD on the real deal | minutes |
 | `r26-ddacc-x.js` | Round 26: decisions on page-like play (all seats sampling, as round 24's r24-ddacc-dd.js), `XONLY=1` doubled boards only, `ODD=1` | ~4 s a played board, 4 workers |
+| `r28-artlead.js` | Round 28: botLead reading artificial calls by meaning vs `BOT_OFF artrd` on a leadsim gen file (DD IMPs; `play=1` played out) | seconds |
+| `r28-bidsimdec.js` | Round 28: bidsim sq4r route split by same/different contract and lead (END=1 play) | ~2 min for 1.2M deals, 4 workers |
 | `r26-ddtime.js` | Round 26: page-budget time per decision, current vs NEW, `SLOW=4` phone, `XONLY=1` | minutes for 10 boards |
 | `ddacc-lim.js` | Round 13-14 copy of ddacc.js with LVF/LIMF filters (auction limit work) | superseded by ddacc.js except for LIMF |
 | `r18-stim.js` | Superseded by r19-stim.js (round 18 copy of heurstim, SIDE=) | |
