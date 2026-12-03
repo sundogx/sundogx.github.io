@@ -13,7 +13,7 @@
 const CONVS = [ // id, name, the robots' explanation it starts with, needs opponents who bid, a quick test a deal must pass
   // (hands' cvInfo by seat; only deals that pass are bid, which makes rare conventions about 5x quicker to find), the note
   ['stayman', 'Stayman', /^Stayman/, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.S >= 4 || i.L.H >= 4),
-    'Over partner\'s 1NT (15-17) or 2NT, 2♣ (3♣) asks for a four-card major: 2♦ none, 2♥ hearts (may also hold spades), 2♠ spades without four hearts. Bid it with game or invitational values and a four-card major. With 5-4 in the majors and game values, after 2♦ jump in the four-card major (Smolen); 2♥/2♠ over 2♦ is 5-4 and invitational.'],
+    'Over partner\'s 1NT (15-17) or 2NT, 2♣ (3♣) asks for a four-card major: 2♦ none, 2♥ hearts (may also hold spades), 2♠ spades without four hearts. Bid it with game or invitational values and a four-card major. With 5-4 in the majors and game values, after 2♦ jump in the four-card major (Smolen); 2♥/2♠ over 2♦ is 5-4 and invitational. After 2♥/2♠ with no fit, 4NT is quantitative (invites 6NT); with a fit and slam values the other major is an artificial slam try (partner bids four of the agreed major, then 4NT asks for key cards).'],
   ['transfer', 'Jacoby and Texas transfers', /^(Transfer|Texas transfer): \d+\+ (hearts|spades)/, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.S >= 5 || i.L.H >= 5),
     'Over 1NT, 2♦ shows 5+ hearts and 2♥ 5+ spades, at any strength; opener completes the transfer (with four trumps and a maximum, a super-accept at the three level). Then responder passes when weak, bids 2NT or three of the major to invite, 3NT to offer a choice of games. 4♦/4♥ (Texas) transfer to game with a six-card major.'],
   ['minor', 'Minor-suit transfer', /^Transfer to /, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.C >= 6 || i.L.D >= 6),
@@ -23,7 +23,7 @@ const CONVS = [ // id, name, the robots' explanation it starts with, needs oppon
   ['splinter', 'Splinter raise', /^Splinter/, false, h => cvFit(h, (o, r, M) => o.L[M] >= 5 && o.hcp >= 10 && r.L[M] >= 4 && r.short <= 1 && r.hcp >= 9),
     'A double jump in a new suit over partner\'s 1♥/1♠ (1♥-3♠, 4♣, 4♦; 1♠-4♣, 4♦, 4♥) shows four or more trumps, game values and a singleton or void in the suit bid. Opener looks at his cards in that suit: little wasted there means slam may be on.'],
   ['rkcb', 'Key-card Blackwood', /^Roman Key Card/, false, h => h.N.hcp + h.S.hcp >= 27,
-    'Once a suit is agreed, 4NT asks for key cards (the four aces and the trump king), 1430: 5♣ 1 or 4, 5♦ 0 or 3, 5♥ 2 without the trump queen, 5♠ 2 with it. The next step asks for the queen. Two key cards missing: stop at five.'],
+    'Once a suit is agreed, 4NT asks for key cards (the four aces and the trump king), 1430: 5♣ 1 or 4, 5♦ 0, 3 or 5, 5♥ 2 without the trump queen, 5♠ 2 with it. The next step asks for the queen. Two key cards missing: stop at five.'],
   ['ctrl', 'Control bids', /^Control bid/, false, h => h.N.hcp + h.S.hcp >= 25 && cvFit(h, (o, r, M) => o.L[M] + r.L[M] >= 8),
     'With a major agreed and slam interest, a new suit below four of the major shows first- or second-round control (ace, king, singleton or void), cheapest first. With every suit controlled between the hands, 4NT asks for key cards; without interest, sign off in four of the major.'],
   ['s2c', 'Strong 2♣', /^Strong and artificial/, false, h => cvAny(h, i => i.hcp >= 20),

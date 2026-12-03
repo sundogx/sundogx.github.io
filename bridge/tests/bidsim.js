@@ -59,5 +59,5 @@ if(!isMainThread)parentPort.postMessage(rows(workerData.w));
 else if(W===1)report(rows(0));
 else{const all=[];let live=W;
  for(let w=0;w<W;w++){const wk=new Worker(__filename,{argv:process.argv.slice(2),workerData:{w}});
-  wk.on('message',m=>all.push(...m));wk.on('error',e=>{console.error(e);process.exitCode=1});
+  wk.on('message',m=>{for(const x of m)all.push(x)});wk.on('error',e=>{console.error(e);process.exitCode=1});
   wk.on('exit',()=>{if(--live===0&&!process.exitCode)report(all)})}}

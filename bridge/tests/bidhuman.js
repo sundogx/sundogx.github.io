@@ -13,6 +13,7 @@
 //   (type 'all' for any kind; --best for the boards it gained most on; --cost: sorted by the cost of the deviation instead)
 //   --explain prints, for each kind, how the robots explain the human's off-system call (describeCall) in a few auctions
 //   --human=base: the human bids like the baseline robots when not deviating (default: like the robots under test)
+//   --lazy: solve double-dummy only the deals where one of the --types fires (rare deviations over 100,000s of boards)
 const fs = require('fs'), path = require('path'), os = require('os');
 Object.assign(globalThis, require('../js/engine.js'));
 const args = process.argv.slice(2), flags = args.filter(a => a.startsWith('--')), pos = args.filter(a => !a.startsWith('--'));
@@ -23,7 +24,8 @@ globalThis.BID_K = Object.fromEntries((flag('k', '') || '').split(',').filter(Bo
 const BASE = require('./fixtures/guard.js')('./' + flag('base', 'basebid5') + '.js'); // knobs: the version under test only
 const SYS = require(flag('sys', '../js/bidding.js'));
 const HUM = flag('human', 'sys') === 'base' ? BASE : SYS; // how the human bids when not deviating (and reads its own calls)
-const cache = require('./fixtures/ddcache.js').ensure(N, SEED); // bidddsim's cache, solving missing deals first
+const LAZY = flags.includes('--lazy'); // (round 27) solve double-dummy only the deals where one of the --types fires (for rare deviations on many boards)
+const cache = LAZY ? null : require('./fixtures/ddcache.js').ensure(N, SEED); // bidddsim's cache, solving missing deals first
 const rand = seededRand('bidddsim-' + SEED);
 const key = h => SEATS.map(s => h[s].join('')).join('|');
 const show = h => SUITS.map(s => h.filter(c => c[0] === s).map(c => c[1]).join('') || '-').join('.');
@@ -182,8 +184,21 @@ const DEV = {
     for (const m of ['D', 'C']) if (h.L[m] >= 6 && hon(h, m) >= 2 && h.H >= 7 && h.H <= 9 && h.L.H < 4 && h.L.S < 4) return '3' + m;
     return null;
   },
+  // responder after our 1NT/2NT, Stayman and a major it does not fit: a quantitative 4NT (round 27) on the invitational range
+  q4n: (h, I, bc) => {
+    if (!(I.first && I.first.by === I.p && /^[12]N$/.test(I.first.call) && I.theirs.length === 0 && I.mine.length === 1 && I.pards.length === 2)) return null;
+    const lv = I.first.call === '1N' ? 2 : 3, M = I.pards[1].call[1], quant = 31 - (lv === 2 ? 15 : 20);
+    if (I.mine[0].call !== lv + 'C' || I.pards[1].call !== lv + M || !(M === 'H' || M === 'S') || h.L[M] >= 4) return null;
+    return h.H >= quant && h.H <= quant + 1 && h.sh[0] <= 5 ? '4N' : null;
+  },
 };
 const FOLLOW = {
+  q4n: (h, I, bc) => { // partner answered as if for key cards: slam in notrump on a maximum, else stop there
+    const pl = I.pards[I.pards.length - 1];
+    if (!pl || pl.call === 'P' || bidValue(pl.call) >= bidValue('6N')) return 'P';
+    if (/^5[CDHS]$/.test(pl.call)) return h.H >= (I.first.call === '1N' ? 17 : 12) ? '6N' : 'P';
+    return null;
+  },
   gameTry: (h, I, bc) => {
     const t = I.first.call[1], pl = I.pards[I.pards.length - 1];
     if (!pl) return null;
@@ -229,13 +244,27 @@ function bidOne(b, hum, type, partnerSys, log) {
     if (auction.length > 60) { bad++; break; }
   }
   const ct = finalContract(auction);
-  const score = ct ? scoreNS(ct, b.dd[ct.declarer][ct.strain], b.vul) : 0;
+  const score = ct && b.dd ? scoreNS(ct, b.dd[ct.declarer][ct.strain], b.vul) : 0;
   return { auction, ct, score, fired, bad, fpass };
 }
 
 const boards = [];
-for (let g = 0; g < N; g++) { const bn = g + 1, hands = deal(rand), dd = cache[key(hands)]; if (dd) boards.push({ bn, dealer: boardDealer(bn), vul: boardVul(bn), hands, dd }); }
 const seatsUsed = (flag('seats', 'NESW')).split('');
+const firesOf = (b, plain) => { // which deviations the human would make, at its turns in the plain auction (identical up to there)
+  const fires = new Set();
+  for (let i = 0; i < plain.auction.length; i++) {
+    const s = plain.auction[i].by; if (!seatsUsed.includes(s)) continue;
+    const pre = plain.auction.slice(0, i), I = info(pre, s, b.dealer, b.vul), h = ev(b.hands[s]);
+    for (const type of TYPES) { if (fires.has(s + type)) continue; const alt = DEV[type](h, I, plain.auction[i].call); if (alt && alt !== plain.auction[i].call && I.legal.includes(alt)) fires.add(s + type); }
+  }
+  return fires;
+};
+if (LAZY) {
+  const cand = [];
+  for (let g = 0; g < N; g++) { const bn = g + 1, hands = deal(rand), b = { bn, dealer: boardDealer(bn), vul: boardVul(bn), hands }; if (firesOf(b, bidOne(b, 'N', null, BASE)).size) cand.push(b); }
+  const c2 = require('./fixtures/ddcache.js').ensureHands(cand.map(b => b.hands), SEED);
+  for (const b of cand) { b.dd = c2[key(b.hands)]; if (b.dd) boards.push(b); }
+} else for (let g = 0; g < N; g++) { const bn = g + 1, hands = deal(rand), dd = cache[key(hands)]; if (dd) boards.push({ bn, dealer: boardDealer(bn), vul: boardVul(bn), hands, dd }); }
 const stats = () => ({ n: 0, s: 0, q: 0, add(x) { this.n++; this.s += x; this.q += x * x; }, get mean() { return this.n ? this.s / this.n : 0; },
   get se() { const m = this.mean; return this.n ? Math.sqrt(Math.max(0, this.q / this.n - m * m) / this.n) : 0; }, text(d = 2) { return `${this.mean >= 0 ? '+' : ''}${this.mean.toFixed(d)} ± ${this.se.toFixed(d)}`; } });
 const res = {}, shownL = [];
@@ -243,12 +272,7 @@ let totBad = 0, totFP = 0, totFPb = 0;
 const [showType, showK] = (flag('show', '') || ':0').split(':');
 for (const b of boards) {
   const plain = bidOne(b, 'N', null, BASE); // no deviation, the human's side bidding like the baseline robots
-  const fires = new Set(); // which deviations the human would make, at its turns in the plain auction (identical up to there)
-  for (let i = 0; i < plain.auction.length; i++) {
-    const s = plain.auction[i].by; if (!seatsUsed.includes(s)) continue;
-    const pre = plain.auction.slice(0, i), I = info(pre, s, b.dealer, b.vul), h = ev(b.hands[s]);
-    for (const type of TYPES) { if (fires.has(s + type)) continue; const alt = DEV[type](h, I, plain.auction[i].call); if (alt && alt !== plain.auction[i].call && I.legal.includes(alt)) fires.add(s + type); }
-  }
+  const fires = firesOf(b, plain);
   for (const hum of seatsUsed) for (const type of TYPES) {
     if (!fires.has(hum + type)) continue;
     const tb = bidOne(b, hum, type, BASE);

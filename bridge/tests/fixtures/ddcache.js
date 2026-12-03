@@ -19,17 +19,29 @@ function ensure(N, seed, threads) {
   }
   return cache;
 }
-module.exports = { ensure, key };
+function ensureHands(list, seed, threads) { // (round 27) the same cache for just these deals (each one of seededRand('bidddsim-' + seed)'s)
+  let cache = load(seed);
+  const todo = list.filter(h => !cache[key(h)]);
+  if (todo.length) {
+    const f = path.join(os.tmpdir(), `bridge-dd-todo-${process.pid}.json`);
+    fs.writeFileSync(f, JSON.stringify(todo));
+    cp.execFileSync(process.execPath, [__filename, '--hands=' + f, String(seed), String(threads || '')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    fs.unlinkSync(f); cache = load(seed);
+  }
+  return cache;
+}
+module.exports = { ensure, ensureHands, key };
 
 if (workerData === 'ddcache') { // solver worker: one deal at a time (js/ddplay.js ddTableRaw)
   const create = require(path.join(wasmDir, 'compiled.js')), D = require('../../js/ddplay.js');
   const instP = WebAssembly.compile(fs.readFileSync(path.join(wasmDir, 'compiled.wasm'))).then(mod => D.ddInstance(create, mod));
   parentPort.on('message', async ({ id, hands }) => parentPort.postMessage({ id, table: D.ddTableRaw(await instP, D.ddPBN(hands)) }));
 } else if (require.main === module) { // CLI
-  const [N, seed, thr] = [+process.argv[2] || 1000, process.argv[3] || '1', +process.argv[4] || 0];
+  const hf = process.argv[2].startsWith('--hands=') ? process.argv[2].slice(8) : null;
+  const [N, seed, thr] = [hf ? 0 : +process.argv[2] || 1000, process.argv[3] || '1', +process.argv[4] || 0];
   const file = fileOf(seed), cache = load(seed);
   const save = () => fs.writeFileSync(file, JSON.stringify(Object.assign(load(seed), cache)));
-  const todo = deals(N, seed).filter(h => !cache[key(h)]);
+  const todo = (hf ? JSON.parse(fs.readFileSync(hf, 'utf8')) : deals(N, seed)).filter(h => !cache[key(h)]);
   if (todo.length) {
     const nw = Math.max(1, Math.min(todo.length, thr || os.cpus().length - 1));
     process.stderr.write(`solving ${todo.length} deals double-dummy on ${nw} threads...\n`);

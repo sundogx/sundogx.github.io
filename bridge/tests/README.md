@@ -25,7 +25,7 @@ says what each one is for, how long it takes and which one to use.
 | Does a bidding change gain? (double dummy) | `bidslam19.js` | Owner rule (2026-12-01): judge slam bidding by double dummy. Solves only deals whose auction changed, so 100,000s of deals are cheap. |
 | Where does the bidding lose? | `bidpar.js`, `bidloss.js` | Need the DD cache from `bidddsim.js` for the seed first. |
 | Where do strong / slam auctions lose? (double dummy) | `slamleak26.js` | Uncontested auctions after 2C, 2NT or 29+ HCP, grouped by auction prefix vs the best making contract; solves its own DD cache (300,000 deals ~25 min). |
-| Robots partnering people | `bidhuman.js`, `bidoverbid.js` | Need the `bidddsim.js` DD cache. |
+| Robots partnering people | `bidhuman.js`, `bidoverbid.js` | Need the `bidddsim.js` DD cache. For a rare deviation, `bidhuman.js 300000 seed --types=q4n --lazy` solves only the deals where it fires (round 27). |
 | Heuristic card play (bots.js botPlay) | `heurstim.js` | Against the frozen previous heuristic (`fixtures/basebots5.js`) or `BASE=`; `END=1` for the server's endgame search + rollouts; `leak` mode. |
 | A defence feature (BOT_OFF key) | `defsim.js` | Paired, declarer = shipped robot. |
 | Rollouts (bots.js botRollout) | `r19-stim.js` (vs heuristic), `r19-vsdd.js` (vs double-dummy-sampling opponents) | Round 19-22 copies of heurstim with ROLL_* knobs. |
