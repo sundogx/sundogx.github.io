@@ -10,6 +10,10 @@ const UI_SUITS = ['S', 'H', 'C', 'D']; // alternate colours in hand display
 const isRed = s => s === 'H' || s === 'D';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const $ = id => document.getElementById(id);
+// a11y25's level-one heading for the screens other than home (index.html #srH1) shows while #home is hidden (style.css).
+// perf28: a class set here, not a '#home:not(.hidden) ~ #srH1' rule, which restyled the page on each home/screen switch.
+// The observer runs before the next style and paint, and the heading is out of the flow (.sr), so nothing else moves.
+{ const home = $('home'), h1 = $('srH1'); if (home && h1) { const sync = () => h1.classList.toggle('on', home.classList.contains('hidden')); sync(); new MutationObserver(sync).observe(home, { attributes: true, attributeFilter: ['class'] }); } }
 // feature: perf: writing the same text or HTML again still makes the browser lay the page out again, so skip it
 const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 const setHTML = (el, v) => { if (el._html !== v || el.childNodes.length !== el._n) { el.innerHTML = v; el._html = v; el._n = el.childNodes.length; } };

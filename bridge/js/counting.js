@@ -252,7 +252,7 @@ function ctRender() {
   ctRenderScore();
   const info = ctEl('ctInfo'), tab = ctEl('ctTable'), ask = ctEl('ctAsk'), auc = ctEl('ctAuction');
   if (CT.phase === 'dealing' || !CT.d) { info.textContent = 'Dealing…'; tab.innerHTML = ask.innerHTML = '';
-    auc.style.minHeight = auc.offsetHeight ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
+    const aucH = auc.firstChild || auc.style.minHeight ? auc.offsetHeight : 0; /* perf28: an empty auction box with no height held is 0 px high (phone and desktop): no forced layout on a screen's first open */ auc.style.minHeight = aucH ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ setHTML(auc, ''); // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
     return; }
   const d = CT.d, n = d.tricks.length, done = CT.phase === 'done';
   info.innerHTML = `Dealer ${SEAT_NAME[d.dealer]}, ${vulText(d.vul)}. You are South, declaring ${contractHTML(d.contract)}. ${CT.phase === 'watch' ? `Count the cards: questions after trick ${n}.` : ''}`;

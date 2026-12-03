@@ -10,6 +10,8 @@
 // 1b. a board box appearing at an unchanged felt size (an online table dealt its first board) is measured
 // 6. deal setup: the opponents' panels are closed on a phone and open on a desktop
 // 7. no forced layout in the practice open click (Long Animation Frame forced style and layout under 5 ms)
+// 8. (round 28) the screen-reader h1 (#srH1) shows only while the home screen is hidden, set without a sibling rule; the
+//    practice screens' first open reads no layout of their empty auction box, and it is still 0 px high and unheld
 import { createRequire } from 'node:module';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
@@ -187,6 +189,31 @@ for (const [vp, want] of [[[390, 844], 'NS'], [[1280, 800], 'NESW']]) {
   await page.tapIt('#dealGenBtn'); await sleep(800);
   const open = await page.evaluate(() => [...document.querySelectorAll('#dealGen .dg-seat')].filter(d => d.open).map(d => d.dataset.seat).sort().join(''));
   check(open === [...want].sort().join(''), `deal setup ${vp[0]}px: open panels ${open}`);
+  await page.ctx.close();
+}
+// 8: srH1 and the practice screens' first open (round 28)
+for (const vp of [[390, 844], [1280, 800]]) {
+  const page = await newPage(vp, 1);
+  const r = await page.evaluate(async () => {
+    const h1 = () => getComputedStyle(document.getElementById('srH1')).display, tick = () => new Promise(r => setTimeout(r, 50)), out = [];
+    out.push(['home', h1() === 'none']);
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    for (const [btn, sec, auc] of [['leadTrainerBtn', 'leadTrainer', 'ltAuction'], ['countingBtn', 'counting', 'ctAuction'], ['defenceBtn', 'defence', 'dfAuction'], ['declarerBtn', 'declarer', 'dcAuction']]) {
+      let reads = 0;
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { if (this.id === auc) reads++; return desc.get.call(this); } });
+      document.getElementById(btn).click();
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', desc);
+      const a = document.getElementById(auc), empty = !a.firstChild || a.firstChild.getAttribute('aria-hidden') === 'true';
+      await tick();
+      out.push([sec + ' h1', h1() === 'block'], [`${sec} first open: no layout read of the empty auction box (${reads})`, reads === 0 && empty && !a.style.minHeight]);
+      goHome(); await tick(); out.push([sec + ' home again h1', h1() === 'none']);
+    }
+    document.getElementById('practiceBtn').click(); await tick(); out.push(['table h1', h1() === 'block']);
+    goHome(); await tick(); out.push(['home h1', h1() === 'none']);
+    return out;
+  });
+  for (const [m, ok] of r) check(ok, `${vp[0]}px: ${m}`);
+  check(!page.errs.length, 'no page errors ' + page.errs.join(' | '));
   await page.ctx.close();
 }
 console.log(fails ? `${fails} FAILED` : 'all ok');

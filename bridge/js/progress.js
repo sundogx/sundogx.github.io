@@ -127,9 +127,13 @@ function progRowsHTML(list, skills, empty) {
     : `<p class="note">${empty}</p>`;
 }
 
+// perf28: one formatter, kept: toLocaleDateString with options builds a new one per call (28 calendar days took ~35 ms at
+// 4x CPU, again on each 2 s refresh). Same options, same text (Intl.DateTimeFormat is what toLocaleDateString uses).
+let progFmtC = null;
+const progFmt = () => progFmtC || (progFmtC = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }));
 Progress.html = function () {
   const d = progData(), now = progNum(Date.now()), p = Progress.compute(d, Stats.list, now);
-  const fmt = n => new Date(n * progDayMs).toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+  const fmt = n => progFmt().format(new Date(n * progDayMs));
   const metDays = p.cal.filter(x => x.c >= p.goal).length;
   const first = new Date(p.cal[0].n * progDayMs).getUTCDay(), lead = (first + 6) % 7; // Monday first
   const cal = Array.from({ length: lead }, () => '<i class="pgc pad"></i>').join('') + p.cal.map(x =>

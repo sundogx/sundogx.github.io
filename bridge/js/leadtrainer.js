@@ -294,7 +294,7 @@ function ltRender() {
   ltRenderScore();
   const info = ltEl('ltInfo'), hand = ltEl('ltHand'), box = ltEl('ltResult'), auc = ltEl('ltAuction');
   // while dealing, keep the old auction's space: phones show it above the hand, which jumped up and back down (round 25, as defence ux6)
-  if (LT.phase === 'dealing' || !LT.hands) { info.textContent = 'Dealing…'; hand.innerHTML = ''; box.innerHTML = ''; auc.style.minHeight = auc.offsetHeight ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ auc.innerHTML = ''; return; }
+  if (LT.phase === 'dealing' || !LT.hands) { info.textContent = 'Dealing…'; hand.innerHTML = ''; box.innerHTML = ''; const aucH = auc.firstChild || auc.style.minHeight ? auc.offsetHeight : 0; /* perf28: an empty auction box with no height held is 0 px high (phone and desktop): no forced layout on a screen's first open */ auc.style.minHeight = aucH ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ auc.innerHTML = ''; return; }
   auc.style.minHeight = '';
   info.innerHTML = `Board ${LT.board}. Dealer ${SEAT_NAME[LT.dealer]}, ${vulText(LT.vul)}. You are South, on lead against ${contractHTML(LT.contract)}.`;
   const can = LT.phase === 'lead';
