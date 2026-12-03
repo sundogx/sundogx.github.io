@@ -40,6 +40,10 @@ async function getSolver() {
 // twice as fast as solving each declarer's opening lead); with an older compiled.wasm that lacks it, one solve
 // per declarer (13 minus what the defender on lead can take), as before.
 async function strain(hands, st, report) {
+  // qa31: DDS fails on a deal where each hand holds one whole suit (it set DD.failed for every board). Its table is
+  // plain: the defence leads its own suit, so declarer takes 13 when his side holds the trumps, else 0 (notrump: 0).
+  const one = SEATS.map(s => hands[s].length === 13 && hands[s].every(c => c[0] === hands[s][0][0]) ? hands[s][0][0] : null);
+  if (one.every(Boolean)) { for (const decl of SEATS) report(decl, st, st !== 'N' && sameSide(SEATS[one.indexOf(st)], decl) ? 13 : 0); return; }
   const solve = await getSolver(), pbn = ddPBN(hands);
   let table = null;
   try { if (solve.table) table = await solve.table(pbn, st); } catch (err) { table = null; }

@@ -90,7 +90,7 @@ function bpFinish() {
   requestDD(BP.hands, true);
   BP.scored = false;
   clearInterval(BP.poll);
-  BP.poll = setInterval(() => { const en = ddEntry(BP.hands); if (DD.failed || (en && en.done)) { clearInterval(BP.poll); bpRenderResult(); } }, 120);
+  BP.poll = setInterval(() => { const en = ddEntry(BP.hands); if (DD.failed || (en && (en.done || en.failed))) { clearInterval(BP.poll); bpRenderResult(); } }, 120);
 }
 function bpScoreOf(c, table) { if (!c) return { ns: 0, tricks: null }; const t = table[c.declarer][c.strain]; return { ns: scoreNS(c, t, BP.vul), tricks: t }; }
 
@@ -134,6 +134,7 @@ function bpRenderResult() {
   const en = ddEntry(BP.hands), ready = en && en.done;
   let head = '';
   if (DD.failed) head = '<p class="note">Double-dummy analysis isn\'t available in this browser.</p>';
+  else if (en && en.failed) head = '<p class="note">Double-dummy analysis isn\'t available for this deal.</p>';
   else if (!ready) head = '<p class="note">Analysing…</p>';
   else {
     const par = parScore(en.table, BP.vul), you = bpScoreOf(c, en.table), rob = bpScoreOf(rc, en.table);

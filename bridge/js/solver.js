@@ -267,6 +267,7 @@ function svSide() {
   let en = ddEntry(h);
   if (!en || !en.done) requestDD(h, true);
   en = ddEntry(h);
+  if (en && en.failed) { el.innerHTML = head + '<p class="note">Double-dummy analysis isn\'t available for this deal.</p>'; return; } // (qa31: one deal the solver can't do, js/analysis.js ddDealFail)
   const par = en && en.done ? parScore(en.table, SV.vul) : null;
   const parHTML = !par ? 'Working out the table…' : !par.contract ? 'Par: passed out'
     : `Par: ${par.text.replace(/[♥♦]/, m => `<span class="red">${m}</span>`)}, N-S ${par.scoreNS > 0 ? '+' : ''}${par.scoreNS}`;

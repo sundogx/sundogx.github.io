@@ -93,8 +93,8 @@ const HE = {
 };
 const heEl = id => document.getElementById(id);
 const heEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const heTxt = s => heEsc(s).replace(/[♥♦]/g, x => `<span class="red">${x}</span>`);
-const heSym = s => `<span class="${s === 'H' || s === 'D' ? 'red' : ''}">${{ S: '♠', H: '♥', D: '♦', C: '♣' }[s]}</span>`;
+const heTxt = s => heEsc(s).replace(/[♥♦]/g, x => `<span class="red s-${x === '♥' ? 'H' : 'D'}">${x}</span>`); // (s-X: the four-colour deck option, qa31)
+const heSym = s => `<span class="${s === 'H' || s === 'D' ? 'red ' : ''}s-${s}">${{ S: '♠', H: '♥', D: '♦', C: '♣' }[s]}</span>`;
 const heCall = c => c === 'P' ? 'Pass' : `${c[0]}${c[1] === 'N' ? 'NT' : heSym(c[1])}`;
 const heCallWord = c => c === 'P' ? 'Pass' : `${c[0]} ${c[1] === 'N' ? 'notrump' : { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}`;
 const heVul = v => v === 'None' ? 'nobody vulnerable' : v === 'Both' ? 'both sides vulnerable' : v === 'NS' ? 'your side (N-S) vulnerable' : 'only the opponents (E-W) vulnerable';
@@ -214,7 +214,7 @@ function heRender() {
   const cols = [['hcp', 'HCP', x => x.hcp], ['ltc', 'Losers', x => x.losers], ['start', 'Length', x => x.lp ? '+' + x.lp : 0]].filter(c => HE.qs.includes(c[0]));
   const sn = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
   heEl('heHand').innerHTML = `<table class="he-hand" aria-label="Your hand"><thead><tr><th scope="col"><span class="sr">Suit</span></th><th scope="col"><span class="sr">Cards</span></th>${cols.map(c => `<th scope="col">${c[1]}</th>`).join('')}</tr></thead><tbody>
-    ${f.suits.map(x => `<tr><th scope="row">${heSym(x.s)}<span class="sr"> ${sn[x.s]}</span></th><td class="rk${x.s === 'H' || x.s === 'D' ? ' red' : ''}">${x.rk.length ? x.rk.map(heRank).join(' ') : '–'}</td>${cols.map(c => `<td class="n">${done(c[0]) ? c[2](x) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    ${f.suits.map(x => `<tr><th scope="row">${heSym(x.s)}<span class="sr"> ${sn[x.s]}</span></th><td class="rk${x.s === 'H' || x.s === 'D' ? ' red' : ''} s-${x.s}">${x.rk.length ? x.rk.map(heRank).join(' ') : '–'}</td>${cols.map(c => `<td class="n">${done(c[0]) ? c[2](x) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   heEl('heInfo').textContent = `You are South and the dealer, ${heVul(HE.vul)}.`;
   // the question, or the hand's summary
   const k = HE.qs[HE.qi];
@@ -262,6 +262,7 @@ function heSide() {
 
 function heClick(e) {
   const t = e.target.closest('button'); if (!t) return;
+  if (e.detail) HE.keyAt = 0; // a tap or click: a following Enter is meant (qa31, see the keydown listener)
   if (t.id === 'heLeave') return heLeave();
   if (t.id === 'heNew') { heNext(); return heFocus(); }
   if (t.dataset.henext) { heNext(); return heFocus(); }
@@ -314,7 +315,7 @@ function heDigit(key) {
   }
   if (+v * 10 > max) { HE.buf = ''; heReply(+v); return; }
   HE.buf = v;
-  HE.bufT = setTimeout(() => { const x = HE.buf; HE.buf = ''; if (x !== '' && HE.qs[HE.qi] === k) heReply(+x); }, 700);
+  HE.bufT = setTimeout(() => { const x = HE.buf; HE.buf = ''; if (x !== '' && HE.qs[HE.qi] === k) { HE.keyAt = Date.now(); heReply(+x); } }, 700);
 }
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {
@@ -328,7 +329,12 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     if (e.key === 'Escape') { e.preventDefault(); heLeave(); return; }
     if (e.repeat) { e.preventDefault(); return; } // a held key answers nothing (review r30 F1)
     if (/select|textarea|input/i.test(e.target.tagName || '')) return;
+    // qa31: Enter after a typed answer (as in a form) answers no more: the answer had moved the focus to the next
+    // question's first button ("0"), which the Enter pressed. A pending digit is answered at once instead.
+    if (e.key === 'Enter' && HE.buf) { e.preventDefault(); clearTimeout(HE.bufT); const x = HE.buf; HE.buf = ''; HE.keyAt = Date.now(); heReply(+x); return; }
+    if (e.key === 'Enter' && Date.now() - (HE.keyAt || 0) < 1000) { e.preventDefault(); return; }
     heKey(e);
+    if (e.defaultPrevented) HE.keyAt = Date.now();
   }, true);
 }
 

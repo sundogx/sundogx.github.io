@@ -324,7 +324,7 @@ $('otherDeviceBtn').addEventListener('click', () => {
 async function adoptIdentityFromLink() {
   const m = /^#key=([0-9a-f]{32,64})(?:&name=([^&]*))?$/.exec(location.hash);
   if (!m) return;
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname + (T && !T.local && Net.code ? '#' + Net.code : '')); // qa31: an online table keeps its #CODE (also when cancelled, or the link is this device's own)
   if (m[1] === me.secret) return;
   if (me.secret && !confirm('This link will make this device play as a different player, and you will lose your current seats and recent tables on this device. Continue?')) return;
   const oldId = me.id;

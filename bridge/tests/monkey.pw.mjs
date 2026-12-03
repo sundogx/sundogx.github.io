@@ -17,7 +17,8 @@
 // closed) and the table invariants (13 cards a hand, 52 different cards, a legal auction, legal plays in turn,
 // phase and contract matching the auction).
 // Screens (--start): practice daily bp lt flash explorer dealgen drills scoring counting defence declarer
-// options syscard share mini rubber replay home conv (Conventions) record (a hand record with the bid review).
+// options syscard share mini rubber replay home conv (Conventions) record (a hand record with the bid review)
+// solver (Double-dummy solver) heval (Hand evaluation).
 import { chromium, args, serve, sleep } from './lib/pw.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 
@@ -28,8 +29,8 @@ const STEPS = +(A.steps || 120), CPU = +(A.cpu || 1), OUT = A.out || os.tmpdir()
 const parseSeeds = s => s.split(',').flatMap(p => { const m = /^(\d+)-(\d+)$/.exec(p); if (!m) return [+p]; const o = []; for (let i = +m[1]; i <= +m[2]; i++) o.push(i); return o; });
 const SEEDS = parseSeeds(A.seeds || A.seed || '1-4');
 const VPS = (A.vp || 'both') === 'both' ? ['phone', 'desktop'] : [A.vp];
-const SCREENS = ['practice', 'daily', 'bp', 'lt', 'flash', 'explorer', 'dealgen', 'drills', 'scoring', 'counting', 'defence', 'declarer', 'options', 'syscard', 'share', 'mini', 'rubber', 'replay', 'home', 'conv', 'record'];
-const ENTER = { practice: '#practiceBtn', daily: '#dailyBtn', bp: '#bidPracticeBtn', lt: '#leadTrainerBtn', flash: '#flashBtn', explorer: '#explorerBtn', dealgen: '#dealGenBtn', drills: '#drillsBtn', scoring: '#scoringBtn', counting: '#countingBtn', defence: '#defenceBtn', declarer: '#declarerBtn', conv: '#convBtn' };
+const SCREENS = ['practice', 'daily', 'bp', 'lt', 'flash', 'explorer', 'dealgen', 'drills', 'scoring', 'counting', 'defence', 'declarer', 'options', 'syscard', 'share', 'mini', 'rubber', 'replay', 'home', 'conv', 'record', 'solver', 'heval'];
+const ENTER = { practice: '#practiceBtn', daily: '#dailyBtn', bp: '#bidPracticeBtn', lt: '#leadTrainerBtn', flash: '#flashBtn', explorer: '#explorerBtn', dealgen: '#dealGenBtn', drills: '#drillsBtn', scoring: '#scoringBtn', counting: '#countingBtn', defence: '#defenceBtn', declarer: '#declarerBtn', conv: '#convBtn', solver: '#solverBtn', heval: '#handEvalBtn' };
 const TEXTS = ['', 'Ann', '  ', '<b>x</b>&amp;', '1NT', '7', '-3', '99999', 'Ünïcødé ♠♥', 'x'.repeat(300), '[Board "1"]\n[Deal "N:T5.982.874.AQ632 K43.73.KQ5.KJT54 AJ9.AQT6.JT62.98 Q8762.KJ54.A93.7"]', 'md|1S4TKHJD68QC679TKA,S35H479TQKD24TAC8,S2789H3AD379JKC35,|', 'https://www.bridgebase.com/tools/handviewer.html?n=sakqjhakqjdakqcak&s=s2345h2345d2345c2&e=s6789h6789d6789c3&d=n&v=b&b=7&a=7nppp'];
 const KEYS = ['Escape', 'Escape', 'Enter', ' ', 'Tab', 'Shift+Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'n', 'p', 'x', 'u', 'h', 'c', 'd', 's', '1', '2', '3', '4', '7', 'Backspace'];
 // online / outside-world controls: no server here, and links leave the page
@@ -151,7 +152,7 @@ async function run(browser, base, { seed, vp, start, log, rs }) {
   const tapSel = async (sel, n = 1) => { const loc = page.locator(sel).first(); for (let i = 0; i < n; i++) { if (phone) await loc.tap({ timeout: 1500, force: true, noWaitAfter: true }); else await loc.click({ timeout: 1500, force: true, noWaitAfter: true }); } };
   // back to the lobby the way a player would: each open screen's own Leave, then the table's
   const home = () => page.evaluate(() => {
-    const L = { bidPractice: 'leaveBidPractice', leadTrainer: 'leaveLeadTrainer', drills: 'leaveDrills', counting: 'ctLeave', defence: 'dfLeave', declarer: 'dcLeave', scoring: 'sqLeave', dealGen: 'dgLeave', explorer: 'leaveExplorer', flashcards: 'leaveFlashcards' };
+    const L = { bidPractice: 'leaveBidPractice', leadTrainer: 'leaveLeadTrainer', drills: 'leaveDrills', counting: 'ctLeave', defence: 'dfLeave', declarer: 'dcLeave', scoring: 'sqLeave', dealGen: 'dgLeave', explorer: 'leaveExplorer', flashcards: 'leaveFlashcards', solver: 'svLeave', handEval: 'heLeave' };
     if (typeof closeModal === 'function') closeModal();
     for (const [id, f] of Object.entries(L)) { const el = document.getElementById(id); if (el && !el.classList.contains('hidden') && typeof window[f] === 'function') window[f](); }
     if (!document.getElementById('tableView').classList.contains('hidden') && typeof goHome === 'function') goHome();

@@ -57,5 +57,8 @@ if (i.hcp !== 10 || i.L.S !== 4 || !i.bal || i.long !== 4 || i.short !== 3 || i.
 const j = cvInfo(['SA', 'SK', 'SQ', 'S2', 'S3', 'HJ', 'H5', 'H4', 'H7', 'H8', 'D9', 'D2', 'C8']);
 if (!j.two5 || j.bal || j.short !== 1) fail('cvInfo two-suiter', JSON.stringify(j));
 if (Conv.find('nonsense', 'N', 'None')) fail('unknown id found a deal');
+// r31 qa31: the key-card practice's note explains Kickback (4D/4H for a minor, about a fifth of the robots' key-card
+// asks since round 30), so its deals include Kickback auctions too (it matched only "Roman Key Card": never one)
+{ const kr = seededRand('kb31'); let kb = 0; for (let k = 0; k < 40 && !kb; k++) { const r = Conv.find('rkcb', 'N', 'None', { ms: 3000, rand: kr }); if (r && /^Kickback/.test(r.auction[r.at].alert || '')) kb++; } if (!kb) fail('rkcb: no Kickback auction in 40 key-card deals'); }
 console.log(bad ? `${bad} problems` : 'convtest: all good');
 process.exitCode = bad ? 1 : 0;

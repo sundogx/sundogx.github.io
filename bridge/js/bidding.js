@@ -2022,7 +2022,8 @@ function kbMeaning(ctx, call) {
   if (Math.max(ctx.Me.mn[tr], ctx.Me.bal ? 2 : 0) + Math.max(ctx.P.mn[tr], ctx.P.bal ? 2 : 0) < (BID_K('kbf') ?? 4)) return null; // (the minor bid naturally by one of us; 7 = raised: r30 measured 4 better)
   const st = [nextCall(call)]; while (st.length < (s3 ? 3 : 4)) st.push(nextCall(st[st.length - 1]));
   if (s3) return Object.assign(MM(m4.lo, 37, { art: true, f: 1, trump: tr, a: `Kickback (1430) for diamonds: asks for key cards (4 aces and the trump king): 4NT 1/4, 5♣ 0/3/5, 5♦ 2`, t: 'kback' }), { steps: st });
-  return Object.assign(MM(m4.lo, 37, { art: true, f: 1, trump: tr, a: `Kickback (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king): ${st[0]} 1/4, ${st[1]} 0/3/5, ${st[2]} 2 without the queen, ${st[3]} 2 with it`.replace(/4N/g, '4NT'), t: 'kback' }), { steps: st });
+  // (qa31: the steps with suit symbols, as the 4S Kickback above and the queen asks; they read "4H 1/4, 4S 0/3/5")
+  return Object.assign(MM(m4.lo, 37, { art: true, f: 1, trump: tr, a: `Kickback (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king): ${st.map((c, i) => c[0] + SSYM[c[1]] + [' 1/4', ' 0/3/5', ' 2 without the queen', ' 2 with it'][i]).join(', ')}`, t: 'kback' }), { steps: st });
 }
 function kbAsk(ctx, h, T, call) {
   if (call !== '4N' || BID_OFF('kback')) return null;

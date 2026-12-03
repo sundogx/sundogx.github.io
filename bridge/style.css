@@ -400,7 +400,7 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
      Leave table, More) took one more row whenever Undo or Claim showed, moving the table about 46 px mid-board. Here the
      table's title and code take only the room left (cut short with ...), so at 900-1024 px all of it keeps one row. */
   #tableView .topbar :is(#lastTrickBtn, #undoBtn, #claimBtn).hidden { display: inline-block !important; visibility: hidden; }
-  #tableView .topbar :is(.tt, .code) { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tableView .topbar .tt, #tableView .topbar #tCode { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* ux4: on wide screens the practice tools (Lead practice, Your mistakes, System card, Bidding explorer, What do you bid?,
    Deal setup, Counting practice, Played cards) open from More, as a menu under it at the right end of the bar. With them
@@ -448,7 +448,8 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
   .topbar.open .more { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
   /* qa30: at an online table "Code ABCDE" shares the buttons' row; with Last trick, Undo and Claim it wrapped More to a
      third row whenever Undo came and went, moving the table 45 px mid-board. It takes only the room left (with ...) */
-  #tableView .topbar .code { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* qa31: only the table's code: "2 watching" and "Reconnecting…" (also .code) were cut to a few letters or nothing */
+  #tableView .topbar #tCode { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #exLeave, #bpLeave, #fcLeave, #ltLeave, #dailyLeave, #ctLeave, #drLeave, #sqLeave, #dfLeave { margin-left: auto; } /* ux2: the way out of a practice screen sits at the right end, where Options is on home, not between its controls */
 }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

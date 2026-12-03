@@ -500,7 +500,8 @@ function drBidStep() {
       try { s.items = drMerge(s.items, drBidExtract(r, en.table), DR.MAX); } catch (e) { console.error(e); }
       s.bscanned[r.id] = DR.BV; changed = true;
       if (!DR.bw && Date.now() - t0 > 12) break; // keep the screen responsive: after a slow board, the rest wait for the next step
-    } else if (asked++ < 2) requestDD(r.h.hands, false); else break;
+    } else if (en && en.failed) { s.bscanned[r.id] = DR.BV; changed = true; } // the solver can't do this deal: skip it for good
+    else if (asked++ < 2) requestDD(r.h.hands, false); else break;
   }
   return changed;
 }

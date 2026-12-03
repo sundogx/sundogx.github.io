@@ -57,7 +57,7 @@ function makeWorker() {
   w.job = null;
   w.onmessage = e => {
     const m = e.data, en = DD.cache.get(m.k);
-    if (m.done) { w.job = null; if (en) { en.strainsDone++; if (en.strainsDone === 5) { en.done = true; ddVersion++; } } pumpDD(); }
+    if (m.done) { w.job = null; DD.badRun = 0; if (en) { en.strainsDone++; if (en.strainsDone === 5) { en.done = true; ddVersion++; } } pumpDD(); }
     else if (en) en.table[m.decl][m.st] = m.v;
     if (en) onDDUpdate(m.k);
   };
@@ -65,9 +65,21 @@ function makeWorker() {
     const j = w.job; w.job = null;
     try { w.terminate(); } catch (e) { }
     DD.workers = DD.workers.filter(x => x !== w);
-    if (j && !j.retried) { j.retried = true; DD.queue.unshift(j); pumpDD(); } else ddFail();
+    const jf = j && DD.cache.get(j.k);
+    if (jf && jf.failed) pumpDD(); // its deal already failed on another worker: drop it, don't count it again
+    else if (j && !j.retried) { j.retried = true; DD.queue.unshift(j); pumpDD(); } else if (j) ddDealFail(j.k); else ddFail();
   };
   return w;
+}
+// qa31: a job that fails twice fails its deal only (DDS can't do some deals), so other boards are still analysed; three
+// deals failing in a row with nothing solved between them means the solver itself is broken: ddFail
+function ddDealFail(k) {
+  const en0 = DD.cache.get(k); if (en0 && en0.failed) { pumpDD(); return; } // one deal counts once (several workers)
+  DD.badRun = (DD.badRun || 0) + 1;
+  if (DD.badRun >= 3) { ddFail(); return; }
+  const en = DD.cache.get(k); if (en) en.failed = true; // kept, so it isn't queued again
+  DD.queue = DD.queue.filter(x => x.k !== k);
+  onDDUpdate(k); pumpDD();
 }
 function ddFail() { // give up for now; try again when the connection returns or after two minutes
   DD.failed = true; DD.failedAt = Date.now();
@@ -128,6 +140,7 @@ function ddHTML(h) {
   if (DD.failed) return '<p class="note">Double-dummy analysis isn\'t available in this browser.</p>';
   const en = ddEntry(h.hands);
   if (!en) { requestDD(h.hands, true); return '<p class="note">Starting analysis…</p>'; }
+  if (en.failed) return '<p class="note">Double-dummy analysis isn\'t available for this deal.</p>';
   if (!en.done && openRecord !== null && T.history[openRecord] === h) requestDD(h.hands, true);
   const cols = ['N', 'S', 'H', 'D', 'C'];
   const rows = ['N', 'S', 'E', 'W'].map(d => `<tr><th>${d}</th>${cols.map(c => { const v = en.table[d][c]; return `<td class="${v >= 7 ? 'mk' : ''}">${v === undefined ? '…' : v >= 7 ? v - 6 : '–'}</td>`; }).join('')}</tr>`).join('');
