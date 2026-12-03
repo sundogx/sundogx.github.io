@@ -141,6 +141,9 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off j4m       -                  reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off jumpshift -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
+//   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
+//   off kclo      -                  kcAskMeaning               r29 ctlmin29 12-03: the control ask shows slam values (points from SP_ less partner's expected)
+//   off kcstep    -                  rkcbTable,kcAskMeaning     r29 ctlmin29 12-03: answer to the control ask: a step below 4NT with the control (asker keeps asking)
 //   off kcx       -                  kcPlaced                   r29 kcslam29 12-03: after the key-card asker placed the contract, our side bids no more (even over their double of the signoff)
 //   off leb       -                  ntSystem                   4a4abe4 11-18: competitive bidding
 //   off lebb      -                  compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
@@ -495,6 +498,7 @@ function natMean(ctx, call) {
     return MM(lo, 37, { nt: true, stop: ctx.oppSuits });
   }
   const cm = ctlBidMeaning(ctx, call); if (cm) return cm;
+  const km = kcAskMeaning(ctx, call); if (km) return km;
   const pShown = P.mn[st] >= 3;
   // game forcing, a cheap raise of partner's major when game was there to bid: slam interest (fast arrival)
   if (pShown && (MAJ(st) || (lv >= 3 && !BID_OFF('slowm'))) && !BID_OFF('slow') && ctx.quiet && ctx.gf && !ourGame(ctx) && lv === ctx.cheap(st) && lv < gameLevel(st) && ctx.ok(gameLevel(st) + st) && !ctx.ours.some(x => x.m && x.m.agree === st) && pBid)
@@ -1809,6 +1813,15 @@ function rkcbTable(ctx) {
     return [T_('6' + t2, h => h.has[t2].includes('Q') || h.L[t2] >= 5, MM(0, 37, { art: false, a: `Has the ${SNAME[t2]} queen`, t: 'qr' })), T_(ctx.cheap(t2) + t2, () => true, MM(0, 37, { a: `No ${SNAME[t2]} queen`, t: 'qr' }))];
   }
   if (pl.m.tag === 'place') return [T_('P', () => true, ANY())];
+  if (pl.m.tag === 'kcask') { // answer the control ask: 4NT key cards with the control, else sign off
+    const t2 = pl.m.trump, s = pl.m.askS, so = kcAskSignoff(pl.call, t2), c = h => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
+    const step = BID_OFF('kcstep') ? null : kcAskStep(pl.call, t2);
+    return [step ? T_(step, c, MM(0, 37, { t: 'kcok', trump: t2, art: true, f: 1, a: `Control in ${SNAME[s]} (ace, king, singleton or void); partner asks for key cards next` }))
+      : T_('4N', c, MM(0, 37, { t: 'rkcb', trump: t2, art: true, f: 1, a: `Control in ${SNAME[s]} (ace, king, singleton or void); Roman Key Card Blackwood (1430) for ${SNAME[t2]}: asks for key cards` })),
+      T_(so, () => true, MM(0, 37, { t: 'signoff', agree: t2, a: `No control in ${SNAME[s]} (no ace, king, singleton or void): signoff` }))];
+  }
+  if (ml && ml.m && ml.m.tag === 'kcask' && pl.m.tag === 'signoff') return [T_('P', () => true, ANY())];
+  if (ml && ml.m && ml.m.tag === 'kcask' && pl.m.tag === 'kcok') return [T_('4N', () => true, MM(0, 37, { t: 'rkcb', trump: tr, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king)` }))];
   if (pl.m.tag === 'kask') { // answer the grand slam try
     const t2 = pl.m.trump, sk = h => SUITS.filter(s => s !== t2 && h.has[s].includes('K')).length;
     return [T_('7' + t2, h => sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5), MM(0, 37, { t: 'place' })), T_('6' + t2, () => true, MM(0, 37, { t: 'place' }))];
@@ -1905,6 +1918,41 @@ function slamCtl(ctx, h, T, call) {
   const ctl = s => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
   const cues = SUITS.filter(s => s !== tr && ctl(s)).map(s => ctx.cheap(s) + s).filter(c => ctx.ok(c) && !(T && T.some(d => d.c === c)) && ctlBidMeaning(ctx, c)).sort((a, b) => bidValue(a) - bidValue(b));
   return cues[0] || null;
+}
+// round 29 (kcask): control ask before key cards. A robot about to ask with RKCB 4NT for a suit while holding exactly one
+// side suit of 2+ cards without the ace or king (that partner has not bid or shown short) bids that suit at the four
+// level instead, where the auction gives the bid no other meaning (no table rule for it, no other control bid):
+// partner bids 4NT (key cards, partner asks) with the ace, king, singleton or void there, else signs off in the cheapest
+// game or five of the trump suit, and the asker passes. Before, slams one key card short with that suit open opposite
+// no control made 0% double dummy, while the asker could not stop on its own hand (most such slams are good).
+function kcAskSignoff(call, tr) { return MAJ(tr) && bidValue(call) < bidValue('4' + tr) ? '4' + tr : '5' + tr; } // a minor never signs off at the four level (r29 review)
+function kcAskStep(call, tr) { // partner's answer with the control: the cheapest suit other than trumps below 4NT (then the asker asks), else 4NT itself
+  for (const s of SUITS.slice().reverse()) { const c = '4' + s; if (s !== tr && bidValue(c) > bidValue(call) && bidValue(c) < bidValue(kcAskSignoff(call, tr))) return c; }
+  return null;
+}
+function kcAskMeaning(ctx, call) {
+  if (BID_OFF('kcask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || call[1] === 'N') return null;
+  const st = call[1];
+  if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|quant5|rkr|qask|place|ctl|kcask|gerber)$/.test(x.m.tag)))) return null;
+  if (ctx.P.mn[st] >= 4 || ctx.Me.mn[st] >= 4 || ctx.P.mx[st] <= 1 || ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art))) return null;
+  const m4 = meaningIn(ctx, tablesFor(ctx), '4N');
+  if (!m4 || m4.tag !== 'rkcb' || !m4.trump || m4.trump === 'N' || m4.trump === st) return null;
+  const tr = m4.trump;
+  if (Math.max(ctx.Me.mn[tr], ctx.Me.bal ? 2 : 0) + Math.max(ctx.P.mn[tr], ctx.P.bal ? 2 : 0) < 8) return null; // (a balanced hand has 2+)
+  const so = kcAskSignoff(call, tr);
+  const step = BID_OFF('kcstep') ? null : kcAskStep(call, tr), lo = BID_OFF('kclo') ? ctx.Me.lo : Math.max(ctx.Me.lo, SP_() - Math.round(pExp(ctx)));
+  return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step || '4NT (key cards)'}, without one ${so} (signoff)`, t: 'kcask' }), { askS: st });
+}
+function kcAsk(ctx, h, T, call) {
+  if (call !== '4N' || BID_OFF('kcask')) return null;
+  const m = meaningIn(ctx, T, '4N');
+  if (!m || m.tag !== 'rkcb' || !m.trump || m.trump === 'N') return null;
+  const tr = m.trump, open = SUITS.filter(s => s !== tr && h.L[s] >= 2 && !h.has[s].includes('A') && !h.has[s].includes('K') && ctx.P.mn[s] < 4 && ctx.P.mx[s] > 1);
+  if (open.length !== 1) return null;
+  const c = '4' + open[0];
+  if (!ctx.ok(c) || (T && T.some(d => d.c === c))) return null;
+  const km = meaningIn(ctx, T, c);
+  return km && km.tag === 'kcask' ? c : null;
 }
 function slamAsk(ctx, h, T, call) { // the call chosen stops below slam, but a fit and slam values say: ask for key cards
   if (BID_OFF('slamask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || !ctx.ok('4N')) return null;
@@ -2508,6 +2556,7 @@ function chooseCall(hand, seat, auction, vul) {
   callSrc = call ? 'table' : T ? 'natural' : 'none';
   if (!call) call = natural(ctx, h, new Set(T ? T.filter(d => d.c).map(d => d.c) : []));
   call = slamAsk(ctx, h, T, call) || slamCtl(ctx, h, T, call) || natRescue(ctx, h, T, call) || call;
+  call = kcAsk(ctx, h, T, call) || call;
   if (kcPlaced(ctx, call)) call = 'P';
   let why = null; // a judgement double says why: the defence it expects
   const jx = extra => { if (!judgeX(ctx, h, extra)) return false; why = penaltyWhy(judgeX.last); return true; };
