@@ -207,7 +207,14 @@ function botPlay(t, seat, want) {
 // NC 3 / 300 cards gain only +0.07 (declarer, first seed: the solve is most of the gain); ROLL_DD 4 (cheaper) +0.12, 6 costs ~1200 nodes a solve. Main-thread CPU at
 // rollout leads (tests/r23-warmcmp.mjs CPU=thread): p95 1.6 -> 2.5 ms, max 2.3 -> 4.0 ms; all robot steps (perfsim
 // WARM=1 CPU=thread) p95 ~2.6 ms, 0 over 10 ms.
-const ROLL_K = 3, ROLL_CARDS = 300, ROLL_POOL = 32, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 2;
+// (round 31 roll31) With the CPU round 30 freed (no __name wrappers, faster heuristic and engine), declarer's leads use
+// 6 layouts (ROLL_K) within 600 cards (ROLL_CARDS) from a pool of 64 (ROLL_POOL). tests/r19-stim.js vs K 3 / 300 / 32,
+// declarer IMPs a board: K 4/400/64 +0.049 +- 0.026; K 5/500/64 +0.088 +- 0.030, +0.087 +- 0.027 (s31a 8k, s31b 10k);
+// K 5/500/32 +0.064 +- 0.029; K 6/600/64 +0.154 +- 0.031, +0.109 +- 0.029; K 7/700/64 +0.125 +- 0.032 (s31a), but
+// per-step CPU p99 ~5 ms and max 8-11 ms (tests/perfsim.mjs WARM=1 CPU=thread): too close to the 10 ms limit.
+// Not better: another card of the heuristic's suit as a candidate (-0.008 +- 0.025), ROLL_DD 6 (+0.031 +- 0.034 at
+// ~+80% rollout CPU), follow rollouts at 500 cards (ROLL_CARDSF: +0.007 +- 0.010). See HANDOFF-r31-roll31.md.
+const ROLL_K = 6, ROLL_CARDS = 600, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 2;
 // (round 29 defroll29) The defenders' switches (two hidden hands, declarer's among them) gain from more layouts: ROLL_KD 5
 // layouts within ROLL_CARDSD 500 cards from a pool of ROLL_POOLD 64 (declarer's leads keep K 3 / 300 / 32). tests/r19-stim.js
 // SIDE=def against 3 / 300 / 32: +0.058 / +0.083 / +0.055 / +0.065 IMPs a board (+- 0.023, 4 seeds of 8-10k boards; pool 32:
@@ -417,7 +424,10 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
 // 25000 a further +0.03 / +0.04. CPU per robot card, fresh processes with src/warm.js (tests/r23-warmcmp.mjs ORD=all,
 // 6 x 30 boards, min of 3, all threads): 15000 p95 2.6 ms, max 9.7, 0 over 10 ms; 20000 p95 3.4 but 8-12 over 10 ms
 // (mostly the first endgame decisions in a new isolate). END_TRICKS 8 (20000 nodes) lost to 7 (declarer -0.03 +- 0.02).
-const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 15000, END_NODES_PAGE = 30000, END_POOL = 96;
+// (round 31 roll31) END_NODES 15000 -> 25000 (CPU freed in round 30). tests/r19-stim.js vs 15000 (declarer / defenders):
+// 20000 +0.044 +- 0.010 / +0.016 +- 0.009 (s31a 8k), +0.011 +- 0.009 / +0.017 +- 0.008 (s31b 10k); 25000 +0.064 +- 0.012 /
+// +0.044 +- 0.011 (s31a); 30000 +0.084 +- 0.014 / +0.057 +- 0.013 (s31a) but per-step CPU p99 ~5 ms. src/warm.js warms at the same budget.
+const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 25000, END_NODES_PAGE = 30000, END_POOL = 96;
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24; // (round 12) the page's limits (globals END_PT, END_PN, END_PL: harness knobs)
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
 // What a hidden hand's calls showed, as limits for the endgame's layouts: js/ddplay.js ddAuctionLimits (shown() from

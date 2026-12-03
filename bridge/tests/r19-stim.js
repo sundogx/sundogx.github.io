@@ -66,7 +66,7 @@ if (isMainThread) {
   const NEWB = require(process.env.NEW ? path.resolve(process.env.NEW) : '../js/bots.js');
   const OLDB = require(process.env.BASE ? path.resolve(process.env.BASE) : './fixtures/basebots5.js');
   const D = require('../js/ddplay.js');
-  for (const k of Object.keys(process.env)) if (/^ROLL_/.test(k)) globalThis[k] = process.env[k];
+  for (const k of Object.keys(process.env)) if (/^(ROLL_|END_)/.test(k)) globalThis[k] = process.env[k]; // (round 31: END_* too, botEndgame's knobs)
   const NEWOFF = process.env.NEWOFF != null ? process.env.NEWOFF.split(',').filter(Boolean) : undefined;
   const NEWEXP = (process.env.NEWEXP || '').split(',').filter(Boolean); // experiment switches (globalThis.BOT_EXP)
   let newMs = 0, newMax = 0, newN = 0;
@@ -74,7 +74,7 @@ if (isMainThread) {
   const OLDEXP = (process.env.OLDEXP || '').split(',').filter(Boolean); // experiments for the old heuristic (with BASE=js/bots.js)
   const OLDOFF = process.env.OLDOFF != null ? process.env.OLDOFF.split(',').filter(Boolean) : undefined; // BOT_OFF for the old heuristic
   // (round 22) OLDROLL_X=v: the old side's rollout knob ROLL_X (e.g. OLDROLL_CARDS=150 against ROLL_CARDS=200 for the new side)
-  const OLDROLL = Object.keys(process.env).filter(k => /^OLDROLL_/.test(k)).map(k => [k.slice(3), process.env[k]]);
+  const OLDROLL = Object.keys(process.env).filter(k => /^OLD(ROLL|END)_/.test(k)).map(k => [k.slice(3), process.env[k]]); // (round 31: OLDEND_X too)
   const oldPlay = (t, s) => {
     globalThis.BOT_OFF = OLDOFF; globalThis.BOT_EXP = OLDEXP;
     const sv = OLDROLL.map(([k, v]) => { const o = [k, k in globalThis, globalThis[k]]; globalThis[k] = v; return o; });
