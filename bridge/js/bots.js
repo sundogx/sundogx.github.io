@@ -353,12 +353,13 @@ function botRollout(t, seat, rc) {
   // leadCards: top of a sequence, fourth best ...) costs ROLL_LPEN points of misfit (botEndgame: ROLL_ELPEN)
   const lpen = lims ? (globalThis.ROLL_LPEN != null ? +globalThis.ROLL_LPEN : ROLL_LPEN) : 0, ol = play.tricks[0].cards[0], olj = hidden.indexOf(ol.seat);
   const lc = lpen && olj >= 0 ? leadCards : null;
+  let lpm = 0; if (lc) for (const x of playedBy[ol.seat]) if (x[0] === ol.card[0]) lpm |= 1 << rankOf(x); // (the opening leader's played cards of the led suit, a rank mask)
   for (let k = 0; k < P; k++) {
     const h = deal1(); if (!h) return null;
     for (let i = 0; i < 5; i++) { a0[i] = base[0][i]; a1[i] = base[1][i]; }
     { const hh = h[hidden[0]]; for (let q = 0; q < hh.length; q++) { const x = hh[q], v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; } }
     let pn = lims ? pen1(lims[0], a0[4], a0) + pen1(lims[1], a1[4], a1) : 0;
-    if (lc) { const f = playedBy[ol.seat].concat(h[ol.seat]); if (!lc(f, c.strain).includes(ol.card)) pn += lpen; }
+    if (lc) { const su = ol.card[0], f = h[ol.seat]; let m = lpm; for (let q = 0; q < f.length; q++) if (f[q][0] === su) m |= 1 << rankOf(f[q]); if (!bpLeadOk(m, c.strain, ol.card)) pn += lpen; } // (= !lc(playedBy[ol.seat].concat(h[ol.seat]), c.strain).includes(ol.card))
     lays.push(h); pens.push(pn);
   }
   lays = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]).slice(0, K).map(i => lays[i]);
@@ -450,6 +451,17 @@ function endLimits0(auction, seat, vul) { // js/ddplay.js is loaded with this fi
 // hidden hand's suit masks (LM[4k ...]; the second hand holds the rest of the pool), with its penalty from card indices.
 // base: each hidden hand's points and suit lengths before the layout's cards; lims: their auction limits. Returns
 // { lays: layout indices, best fit first, LM } or null if the shown-out suits can't be dealt.
+// (round 31 perf33) = leadCards(h, strain).includes(card) (js/leads.js) where h is card's suit's cards as a rank mask m
+// (bit r: rank r). leadCardOf reads only the ranks and whether strain is 'N', so its rank is kept per mask and NT/suit
+// (made at the first use of each; speed: the layout pools ask this for every layout)
+const BP_LEADR = new Int8Array(16384).fill(-2);
+function bpLeadOk(m, strain, card) {
+  if (!m) return false;
+  const k = (strain === 'N' ? 8192 : 0) | m;
+  let r = BP_LEADR[k];
+  if (r === -2) { const h = []; for (let q = 12; q >= 0; q--) if (m & (1 << q)) h.push('S' + RANKS[q]); r = BP_LEADR[k] = rankOf(leadCardOf(h, strain)); }
+  return r === rankOf(card);
+}
 function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld) { // ld: the opening lead check (botEndgame, ROLL_ELPEN)
   const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT;
   // (a hand's penalty: js/ddplay.js ddSeatPen's terms in the same order; the limits copied into arrays first, for speed)
@@ -493,9 +505,8 @@ function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld) { // ld: th
     }
     pens[k] = pen0(a0[4], a0) + pen1(a1[4], a1);
     if (ld) {
-      const m = ld.pm | (ld.j === 0 ? LM[4 * k + ld.s] : ld.poolS ^ LM[4 * k + ld.s]), h = [];
-      for (let r = 12; r >= 0; r--) if (m & (1 << r)) h.push(ld.su + RANKS[r]);
-      if (!ld.f(h, ld.strain).includes(ld.card)) pens[k] += ld.pen;
+      const m = ld.pm | (ld.j === 0 ? LM[4 * k + ld.s] : ld.poolS ^ LM[4 * k + ld.s]);
+      if (!bpLeadOk(m, ld.strain, ld.card)) pens[k] += ld.pen; // (= !ld.f(the cards of mask m, ld.strain).includes(ld.card))
     }
   }
   // the layouts by penalty, equal ones in the dealt order (as a stable sort): one number each, penalty * 1024 + index,

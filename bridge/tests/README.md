@@ -199,6 +199,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `perfsim.mjs` | **Canonical** server CPU per robot step + decision hash (`[game.mjs] [seed] [boards]`) | 0.2 s for `src/game.js p 5` (default 30 boards) |
 | `perfsimab.mjs` | perfsim as in-process A/B of two bundles (`CPU=thread`: main-thread CPU) | minutes |
 | `heurab.mjs` | botPlayH (heuristic card choice) A/B of two bundles: identical card, rule and features on recorded table and rollout positions, then µs a call (`a.mjs b.mjs [seeds] [boards] [every] [rounds]`) | ~1 min |
+| `leadokeq.mjs` | bpLeadOk (the layout pools' opening-lead check, kept per rank mask) = leadCards(...).includes(card) on every strain, suit, mask and card (`[game.mjs]`) | ~5 s |
 | `engineab.js` | js/engine.js A/B of two copies: every helper compared on 200,000 random and odd inputs (bad cards and seats, holes), then ns a call of the hot helpers (`old-engine.js [new=js/engine.js] [cases] [rounds]`) | ~1 min |
 | `r22-rollcpu.mjs` | **Canonical** cold-process CPU per robot card (rollout budget) | ~30 s |
 | `r23-warmcmp.mjs` | Compares rollcpu configs, min over REP processes | minutes |
