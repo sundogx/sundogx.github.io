@@ -14,7 +14,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [, , seed = 'c1', N = '30'] = process.argv;
-for (const k of ['ROLL_CARDS', 'ROLL_K', 'ROLL_NC', 'ROLL_WARM', 'ROLL_MAXLEFT', 'ROLL_POOL', 'ROLL_RAMP']) if (process.env[k] != null) globalThis[k] = +process.env[k];
+for (const k of Object.keys(process.env)) if (/^ROLL_/.test(k)) globalThis[k] = +process.env[k]; // (round 29: every ROLL_* knob, e.g. ROLL_DD)
 if (process.env.BOT_OFF != null) globalThis.BOT_OFF = process.env.BOT_OFF.split(',').filter(Boolean);
 const G = await import(pathToFileURL(resolve(root, process.env.GAME || 'src/game.js')).href); // GAME=path: another bundle (round 24: budget variants)
 const cpu = process.env.CPU === 'thread' ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1e3; } : () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };

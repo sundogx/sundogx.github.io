@@ -194,7 +194,19 @@ function botPlay(t, seat, want) {
 // (round 23) src/warm.js now plays 4 boards' rollout leads at full budget when the isolate starts (ROLL_WARMUP: not
 // counted), so ROLL_WARM and ROLL_RAMP are 0: full rollouts from an isolate's first try. tests/r23-warmcmp.mjs, 12 seeds
 // x 30 boards, fresh processes, min of 3: rollout leads p95 ~3.0 ms, max ~6 ms, 0 over 10 (6 / 24 with the old warm-up: p95 ~3.4).
-const ROLL_K = 3, ROLL_CARDS = 200, ROLL_POOL = 32, ROLL_NC = 2, ROLL_M = 0.5, ROLL_MD = 2;
+// (round 29) ROLL_DD: a play-out stops at the first trick with ROLL_DD cards left in each hand and the rest is solved double
+// dummy (claimSolver, all four hands of the layout; up to ROLL_DDN nodes a solve and ROLL_DDT a decision, past them the
+// heuristic plays it out). With 5 cards a solve costs ~300 nodes (~50 microseconds, ROLL_DDC = 6 heuristic cards in the
+// budget) instead of ~19 heuristic cards, and the last tricks are played as the robots' endgame search plays them.
+// The CPU saved buys a third candidate suit (ROLL_NC 2 -> 3) and ROLL_CARDS 200 -> 300 (2-3 layouts; 12-card leads too).
+// tests/r19-stim.js against main's settings, 5,000 boards a seed, IMPs a board: declarer +0.27 / +0.16 / +0.33 (+-0.05),
+// defenders +0.03 / +0.08 (+-0.04); tests/heurstim.js END=1 vs main: declarer +0.27 +- 0.05, defenders +0.07 +- 0.04;
+// against DD-sampling opponents (tests/r19-vsdd.js): see HANDOFF-r29-roll29.md. Without the solve (ROLL_DD 0) the same
+// NC 3 / 300 cards gain only +0.07 (declarer, first seed: the solve is most of the gain); ROLL_DD 4 (cheaper) +0.12, 6 costs ~1200 nodes a solve. Main-thread CPU at
+// rollout leads (tests/r23-warmcmp.mjs CPU=thread): p95 1.6 -> 2.5 ms, max 2.3 -> 4.0 ms; all robot steps (perfsim
+// WARM=1 CPU=thread) p95 ~2.6 ms, 0 over 10 ms.
+const ROLL_K = 3, ROLL_CARDS = 300, ROLL_POOL = 32, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 2;
+const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
 const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 0, ROLL_RAMP = 0, ROLL_COLD = 150;
 let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
 const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -249,7 +261,8 @@ function botRollout(t, seat, rc) {
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
   const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
-  const per = cands.length * (4 * left - 1), lay = ROLL_LAY;
+  const E = globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : ROLL_DD;
+  const per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1), lay = ROLL_LAY;
   const K = warm ? 1 : Math.min(+globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (K < (warm ? 1 : 2)) return null;
   // the layouts that fit what each hidden hand's calls showed best first (as botEndgame's eauc), as many as the budget
@@ -292,15 +305,25 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
   const tm0 = bpNow();
   const U = globalThis.ROLL_U || 'imp', ri = cands.indexOf(rc);
   const val = cands.map(() => 0);
+  const E = globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : ROLL_DD, ENODES = +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = +globalThis.ROLL_DDT || ROLL_DDT;
+  let nd = 0; // (nodes so far)
   for (const h of lays) {
     const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
     const res = cands.map(x => {
       const p2 = { tricks: play.tricks.map(tr => ({ leader: tr.leader, cards: tr.cards.slice() })) };
       const t2 = { hands: H, auction: t.auction, contract: c, vul: t.vul, play: p2 };
       applyPlay(p2, c, seat, x);
-      for (let j = 4 * left - 1; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); }
-      if (!wu) botRollStats.cards += 4 * left - 1;
-      const d = tricksWon(p2, c).decl;
+      let j = 4 * left - 1, d = -1;
+      if (E > 0 && E < left && ETOT - nd >= 200) {
+        for (let q = 4 * (left - E) - 1; q > 0; q--, j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); }
+        const rh = {}; for (const s of SEATS) rh[s] = remainingHand(H, p2, s);
+        const S = claimSolver(claimPos({ play: p2, contract: c }, rh), dside, Math.min(ENODES, ETOT - nd), tts), v = S.value();
+        nd += S.nodes();
+        if (!wu) { botRollStats.nodes = (botRollStats.nodes || 0) + S.nodes(); botRollStats.solves = (botRollStats.solves || 0) + 1; }
+        if (v !== null) d = tricksWon(p2, c).decl + v;
+      }
+      if (d < 0) { for (; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); } d = tricksWon(p2, c).decl; }
+      if (!wu) botRollStats.cards += 4 * left - 1 - j;
       return U === 'tricks' ? (onDecl ? d : 13 - d) : (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
     });
     for (let i = 0; i < cands.length; i++) val[i] += U === 'imp' ? toImps(res[i] - res[ri]) : res[i] - res[ri];

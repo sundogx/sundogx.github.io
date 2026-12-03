@@ -28,7 +28,7 @@ says what each one is for, how long it takes and which one to use.
 | Robots partnering people | `bidhuman.js`, `bidoverbid.js` | Need the `bidddsim.js` DD cache. For a rare deviation, `bidhuman.js 300000 seed --types=q4n --lazy` solves only the deals where it fires (round 27). |
 | Heuristic card play (bots.js botPlay) | `heurstim.js` | Against the frozen previous heuristic (`fixtures/basebots5.js`) or `BASE=`; `END=1` for the server's endgame search + rollouts; `leak` mode. |
 | A defence feature (BOT_OFF key) | `defsim.js` | Paired, declarer = shipped robot. |
-| Rollouts (bots.js botRollout) | `r19-stim.js` (vs heuristic), `r19-vsdd.js` (vs double-dummy-sampling opponents) | Round 19-22 copies of heurstim with ROLL_* knobs. |
+| Rollouts (bots.js botRollout) | `r19-stim.js` (vs heuristic), `r19-vsdd.js` (vs double-dummy-sampling opponents) | Round 19-22 copies of heurstim with ROLL_* knobs. `r29-rollan.js`: DD loss at rollout leads. |
 | Page robot (double-dummy sampling, ddplay.js) | `ddacc.js` (per decision, cheap), `playsim.js` (whole boards) | `simcache.js` keeps solver results on disk. |
 | Opening leads | `leadsim.js` | gen once, then score/fit. |
 | Server CPU per robot step | `perfsim.mjs` (one bundle, decision hash), `perfsimab.mjs` (in-process A/B) | Cold-process rollout CPU: `r22-rollcpu.mjs`, compared across configs by `r23-warmcmp.mjs`. Bidding cold CPU: `r23-bidcpu.mjs`. |
@@ -168,6 +168,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `leadsim.js` | Opening leads: gen data set, then score/fit/tune | gen slow, score fast |
 | `heurfit.js` | Fit heuristic suit-choice weights to DD/rollout targets | minutes |
 | `r19-stim.js` | Rollouts on/off (ROLL_* knobs) against the heuristic; used by roll22 | as heurstim |
+| `r29-rollan.js` | Double-dummy loss at rollout leads (8-12 cards): heuristic card, played card, best of the top-2/top-3 suits; ROLL_* env knobs | ~30 s at 1,500 boards |
 | `r19-vsdd.js` | Rollouts against DD-sampling opponents | slow |
 | `r19-ddacc.js` | Rollouts' changed decisions scored DD on the real deal | minutes |
 | `r26-ddacc-x.js` | Round 26: decisions on page-like play (all seats sampling, as round 24's r24-ddacc-dd.js), `XONLY=1` doubled boards only, `ODD=1` | ~4 s a played board, 4 workers |
