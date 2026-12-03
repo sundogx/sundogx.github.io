@@ -2,7 +2,7 @@
 // has arrived still opens the screen once it has, exactly once. Each file is held back 2 s by the test server.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/lazyload.pw.mjs
 import { chromium, serve, checks, sleep } from './lib/pw.mjs';
-const LATE = /\/js\/min\/(card|flashcards|counting|scoring|defence|declarer)\.js$/;
+const LATE = /\/js\/min\/(card|flashcards|counting|scoring|defence|declarer|conventions|progress|bidreview)\.js$/;
 const srv = await serve({ delay: p => LATE.test(p) ? 2000 : 0 }), BASE = srv.base;
 const browser = await chromium.launch({ channel: 'chrome' });
 const C = checks(), { check } = C;
@@ -18,6 +18,27 @@ for (const [btn, id, fn, state] of [['countingBtn', 'counting', 'startCounting',
   check(await page.evaluate(s => eval(`typeof ${s} !== 'undefined' && ${s}.on`), state), `${id}: running`);
   await page.waitForLoadState('load'); await sleep(300);
   check(!errs.length, `${id}: no page errors ${errs.join(' | ')}`);
+  await ctx.close();
+}
+// round 29: conventions.js, bidreview.js and progress.js load after the load event (each held back 2 s here too): the
+// load event doesn't wait for them, the home count is there at DOMContentLoaded (js/stats.js), an early tap on
+// Conventions or Your progress loads that file at once and opens it once
+for (const [btn, check1, name] of [['convBtn', () => typeof BP !== 'undefined' && BP.on && !!BP.conv, 'conventions'], ['progBtn', () => !!document.querySelector('.pgbox'), 'progress']]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [], asked = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  page.on('request', r => { const m = /js\/min\/(conventions|progress|bidreview)\.js/.exec(r.url()); if (m) asked.push(m[1]); });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  check(await page.evaluate(() => /^\d+\/\d+$/.test(document.querySelector('#progBtn .pc-n').textContent)), `${name}: home count filled at DOMContentLoaded (${await page.evaluate(() => document.querySelector('#progBtn .pc-n').textContent)})`);
+  check(!asked.length, `${name}: the three late files not asked for before the tap (${asked.join(',')})`);
+  await page.evaluate(b => document.getElementById(b).click(), btn);
+  await sleep(100);
+  check(asked.length === 1 && asked[0] === name, `${name}: the tap asks for its file at once (${asked.join(',')})`);
+  await page.waitForFunction(check1, null, { timeout: 15000 }).catch(() => { });
+  check(await page.evaluate(check1), `${name}: an early tap opens it once loaded`);
+  await page.waitForLoadState('load'); await sleep(2600);
+  check(await page.evaluate(() => typeof Conv !== 'undefined' && typeof BidReview !== 'undefined' && typeof Progress !== 'undefined'), `${name}: all three loaded after the load event`);
+  check(!errs.length, `${name}: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }
 await browser.close(); await srv.close();

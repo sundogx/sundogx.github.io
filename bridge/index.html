@@ -175,7 +175,7 @@
 <script>/* feature: perf15 */
 // The practice screens below (features: card, explorer's flashcards, counting, scoring, defence, declarer) aren't needed for the home page, so they
 // load after it works: inserted here they don't hold up the page's other scripts (on a slow phone the buttons work 0.6 s
-// sooner on a first visit), but they still all load at once, in this order, before the page's load event, and
+// sooner on a first visit), but they still all load at once, in this order, before the page's load event (round 29: the last three just after it), and
 // sw.js keeps them for offline use (CORE). A tap on one of their buttons before its file has run opens the screen when it has.
 (() => {
   const L = [['js/min/card.js', '[data-syscard]', 'showSystemCard'],
@@ -183,14 +183,20 @@
     ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer'],
     ['js/min/conventions.js', '[data-conv]', 'startConventions'], ['js/min/bidreview.js', '[data-bidreview]', ''],
     ['js/min/progress.js', '[data-progress]', 'showProgress']]; // features: conventions, bidreview (no button: the hand record calls it), progress
-  const ready = {}; let want = null;
-  // a tap on another button meanwhile (a table, another screen) cancels the wait, so a late file doesn't open over it
-  document.addEventListener('click', e => { if (!e.target.closest) return; let hit = null; for (const [src, sel, fn] of L) if (!ready[src] && e.target.closest(sel)) hit = [src, fn]; if (hit) want = hit; else if (e.target.closest('button, a, [role="button"]')) want = null; }, true);
-  for (const [src] of L) {
-    const s = document.createElement('script'); s.src = src; s.async = false;
+  // round 29: the last three (26 kB) load once the page has (its load event), not with the screens: a slow first visit's
+  // load is no longer held up by them; a tap on Conventions or Your progress before then loads that file at once.
+  const LATER = 6, ready = {}, added = {}; let want = null;
+  const add = (src, i) => {
+    if (added[src]) return; added[src] = 1;
+    const s = document.createElement('script'); s.src = src; s.async = i >= LATER; // the screens in order; the last three as each arrives
     s.onload = () => { ready[src] = 1; if (want && want[0] === src) { const fn = want[1]; want = null; if (typeof window[fn] === 'function') window[fn](); } };
     document.body.appendChild(s);
-  }
+  };
+  // a tap on another button meanwhile (a table, another screen) cancels the wait, so a late file doesn't open over it
+  document.addEventListener('click', e => { if (!e.target.closest) return; let hit = null; L.forEach(([src, sel, fn], i) => { if (!ready[src] && e.target.closest(sel)) hit = [src, fn, i]; }); if (hit) { want = hit; add(hit[0], hit[2]); } else if (e.target.closest('button, a, [role="button"]')) want = null; }, true);
+  L.slice(0, LATER).forEach(([src], i) => add(src, i));
+  const rest = () => setTimeout(() => L.slice(LATER).forEach(([src], i) => add(src, LATER + i)), 0);
+  if (document.readyState === 'complete') rest(); else addEventListener('load', rest, { once: true });
 })();
 </script>
 </body>

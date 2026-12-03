@@ -143,15 +143,29 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (!BP.done && !BP.auction.some(a => a.by === 'S')) { bpNext(); if (typeof bpFocusBox === 'function') bpFocusBox(); }
     });
   };
-  // Bidding practice's next deal (bpDeal): null for "Any deal" or when nothing turned up in time
+  // Bidding practice's deal object for a find result r (null: nothing in time, a random deal marked so bpNext says so)
+  Conv.bpFound = function (board, dealer, vul, r, id, hands) {
+    if (!r) { if (!hands) return { convMiss: Conv.name(id) }; if (typeof requestDD === 'function') requestDD(hands, true); return { board, hands, dealer, vul, convMiss: Conv.name(id) }; }
+    if (typeof requestDD === 'function') requestDD(r.hands, true);
+    return { board, hands: r.hands, dealer, vul, unc: r.unc, conv: { id, auction: r.auction, at: r.at, counted: false } };
+  };
+  // Bidding practice's next deal (bpDeal): null for "Any deal"; { convMiss } when nothing turned up in time.
+  // The one found ahead as the auction ends (bpFinish) is asked of the worker: a stand-in { cvq } that bpNext swaps for
+  // the answer (Conv.settle). Otherwise (the Deals menu, Uncontested, no worker) it is found here.
   Conv.bpDeal = function (board) {
     if (!Conv.id) return null;
-    const dealer = boardDealer(board), vul = boardVul(board);
-    const r = Conv.find(Conv.id, dealer, vul, { unc: typeof BP !== 'undefined' && BP.uncontested });
-    // nothing in time: a random deal, marked so bpNext says so when it is shown (it is usually found ahead, under the result)
-    if (!r) return { convMiss: Conv.name(Conv.id) };
-    if (typeof requestDD === 'function') requestDD(r.hands, true);
-    return { board, hands: r.hands, dealer, vul, unc: r.unc, conv: { id: Conv.id, auction: r.auction, at: r.at, counted: false } };
+    const dealer = boardDealer(board), vul = boardVul(board), unc = typeof BP !== 'undefined' && BP.uncontested;
+    if (Conv.ahead) {
+      const q = Conv.ask(Conv.id, dealer, vul, unc);
+      if (q) { const p = { board, hands: deal(), dealer, vul, cvq: q }; q.cb = () => { if (typeof BP !== 'undefined' && BP.next === p) BP.next = Conv.settle(p); }; return p; } // swapped in (its analysis started) as the answer comes
+    }
+    return Conv.bpFound(board, dealer, vul, Conv.find(Conv.id, dealer, vul, { unc }), Conv.id);
+  };
+  // the stand-in's deal: the worker's answer, or (not answered yet, or the worker failed) found here as before
+  Conv.settle = function (p) {
+    const q = p.cvq;
+    const r = q.done && q.r !== undefined ? q.r : (q.cb = null, Conv.find(q.id, p.dealer, p.vul, { unc: q.unc }));
+    return Conv.bpFound(p.board, p.dealer, p.vul, r, q.id, p.hands);
   };
   Conv.bpInfo = bp => bp.conv ? ` ${Conv.name(bp.conv.id)} deal.` : '';
   // the part of Bidding practice's result about the convention
@@ -184,8 +198,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const base = practiceDeal;
     practiceDeal = function (t, kind = Prefs.deals, budget) { // eslint-disable-line no-func-assign
       if (kind !== 'conv') return base(t, kind, budget);
-      const id = Conv.get(Prefs.dealConv) ? Prefs.dealConv : 'stayman';
-      const r = Conv.find(id, t.dealer, t.vul);
+      const id = Conv.get(Prefs.dealConv) ? Prefs.dealConv : 'stayman', q = Conv.ppre;
+      // the deal found ahead in the worker for this board (the next board's, asked as the last one was dealt), else found here
+      const r = q && q.done && q.r !== undefined && q.id === id && q.dealer === t.dealer && q.vul === t.vul ? q.r : (q && (q.cb = null), Conv.find(id, t.dealer, t.vul));
+      Conv.ppre = Conv.ask(id, boardDealer(t.board + 1), boardVul(t.board + 1), false);
       if (r) return r.hands;
       if (typeof toast === 'function') toast(`No ${Conv.name(id)} deal turned up in time, so this one is random`);
       return null;
@@ -207,11 +223,93 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     };
   }
 
+  // ----- the search in a worker (js/conv-worker.js, the same Conv.find) /* feature: convworker29 */ -----
+  // The robots' auctions on random deals (35-40 ms at 4x CPU, up to Conv.MS) run off the page's main thread: Bidding
+  // practice's next deal is asked for as the auction ends, the first one as you open it (and already when you point at
+  // or press the button), the next practice board's while you play. Without workers (or after a worker error), or when
+  // the answer hasn't come when the deal is wanted, it is found here as before. A seed gives the same deal as here.
+  Conv.wait = new Map(); Conv.n = 0;
+  Conv.worker = function () {
+    if (Conv.w || Conv.wFail || typeof Worker === 'undefined') return Conv.w;
+    let w;
+    try { w = Conv.w = new Worker('js/conv-worker.js'); } catch (e) { Conv.wFail = true; return null; }
+    // a worker already dropped must not touch the new one
+    w.onmessage = e => { if (Conv.w !== w) return; const m = e.data, q = Conv.wait.get(m.k); if (!q) return; Conv.wait.delete(m.k); if (m.error) console.error(m.error); q.end(m.error ? undefined : m.r); if (!Conv.wait.size) Conv.idle(); };
+    w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); if (Conv.w !== w) return; Conv.wFail = true; Conv.drop(); }; // what it owed is found here
+    return w;
+  };
+  Conv.idle = () => { clearTimeout(Conv.it); Conv.it = setTimeout(() => { if (!Conv.wait.size) Conv.drop(); }, 60e3); }; // the worker goes after a minute unused
+  Conv.drop = function () {
+    const qs = [...Conv.wait.values()]; Conv.wait.clear(); clearTimeout(Conv.it);
+    if (Conv.w) { const w = Conv.w; Conv.w = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after terminate is not a page error */ try { w.terminate(); } catch (e) { } }
+    for (const q of qs) q.end(undefined);
+  };
+  // a search asked of the worker: { id, dealer, vul, unc, done, r, cb } (r: find's result; undefined if the worker failed),
+  // or null without the worker
+  Conv.ask = function (id, dealer, vul, unc, seed) {
+    const c = Conv.get(id); if (!c) return null;
+    if (c[3]) unc = false;
+    const w = Conv.worker(); if (!w) return null;
+    const q = { id, dealer, vul, unc: !!unc, done: false, r: undefined, cb: null, end(r) { if (q.done) return; q.done = true; q.r = r; if (q.cb) q.cb(r); } }, k = ++Conv.n;
+    Conv.wait.set(k, q); clearTimeout(Conv.it);
+    try { w.postMessage({ k, id, dealer, vul, unc: !!unc, ms: Conv.MS, seed }); } catch (e) { Conv.wait.delete(k); return null; }
+    return q;
+  };
+  const same = (q, id, dealer, vul, unc) => q && q.id === id && q.dealer === dealer && q.vul === vul && q.unc === (!!unc && !Conv.get(id)[3]) && (!q.done || q.r !== undefined);
+  // Bidding practice's next deal is asked for as its auction ends (bpFinish calls bpDeal), and swapped in by bpNext
+  if (typeof bpFinish === 'function') {
+    const baseFinish = bpFinish;
+    bpFinish = function () { Conv.ahead = true; try { return baseFinish.apply(this, arguments); } finally { Conv.ahead = false; } }; // eslint-disable-line no-func-assign
+  }
+  if (typeof bpNext === 'function') {
+    const baseNext = bpNext;
+    bpNext = function () { if (BP.next && BP.next.cvq) BP.next = Conv.settle(BP.next); return baseNext.apply(this, arguments); }; // eslint-disable-line no-func-assign
+  }
+  // Opening Bidding practice with a convention chosen: the screen opens when the worker has the first deal (or after
+  // 1.5 s, finding it here); a tap on another button meanwhile cancels the opening
+  const nextQ = () => { const b = BP.board + 1; return [Conv.id || 'stayman', boardDealer(b), boardVul(b), BP.uncontested]; };
+  if (typeof startBidPractice === 'function') {
+    const baseStart = startBidPractice;
+    startBidPractice = function () { // eslint-disable-line no-func-assign
+      if (Conv.opening) return;
+      if (!Conv.id || BP.next || BP.on) return baseStart.apply(this, arguments);
+      const [id, dealer, vul, unc] = nextQ(), board = BP.board + 1;
+      const q = same(Conv.pre, id, dealer, vul, unc) ? Conv.pre : Conv.ask(id, dealer, vul, unc);
+      Conv.pre = null;
+      if (!q) return baseStart.apply(this, arguments);
+      let t = 0;
+      const go = r => {
+        if (Conv.opening !== q) return;
+        Conv.opening = null; clearTimeout(t); q.cb = null;
+        if (r !== undefined) BP.next = Conv.bpFound(board, dealer, vul, r || null, id, r ? null : deal());
+        baseStart();
+        const s = document.getElementById('bpConv'); if (s) s.value = Conv.id;
+      };
+      Conv.opening = q;
+      if (q.done) return go(q.r);
+      q.cb = go; t = setTimeout(() => { if (!q.done) Conv.wFail = true; go(undefined); }, 1500); // a worker that never answers (died without onerror) is not asked again: later opens search here at once
+    };
+    document.addEventListener('click', e => { if (Conv.opening && e.target.closest && !e.target.closest('[data-conv], #bidPracticeBtn') && e.target.closest('button, a, [role="button"]')) { Conv.opening.cb = null; Conv.opening = null; } }, true);
+    // pointing at or pressing the button starts the search, so the deal is often there by the click
+    const warm = e => {
+      const b = e.target.closest && e.target.closest('[data-conv], #bidPracticeBtn'); if (!b || BP.on || BP.next || Conv.opening) return;
+      if (!b.matches('[data-conv]') && !Conv.id) return;
+      const [id, dealer, vul, unc] = nextQ(); if (!same(Conv.pre, id, dealer, vul, unc)) Conv.pre = Conv.ask(id, dealer, vul, unc);
+    };
+    for (const ev of ['pointerdown', 'mouseover', 'focusin']) document.addEventListener(ev, warm, { capture: true, passive: true });
+    // someone who has practised conventions before: the first deal is found in idle time a few seconds after the page loads
+    if (Conv.id) {
+      const idle = () => { if (!BP.on && !BP.next && !Conv.opening && !Conv.pre) { const [id, dealer, vul, unc] = nextQ(); Conv.pre = Conv.ask(id, dealer, vul, unc); } };
+      setTimeout(() => typeof requestIdleCallback === 'function' ? requestIdleCallback(idle, { timeout: 5000 }) : idle(), 3000);
+    }
+  }
+
   // Home page > Convention practice: Bidding practice with the last convention, Stayman the first time
   window.startConventions = function () {
     if (typeof startBidPractice !== 'function') return;
     if (!Conv.id) setId('stayman');
-    if (typeof BP !== 'undefined') BP.next = null;
+    // a deal found for an earlier choice is dropped (one asked for this convention as the last board ended is kept)
+    if (typeof BP !== 'undefined' && !BP.on && !(BP.next && BP.next.cvq && same(BP.next.cvq, Conv.id, BP.next.dealer, BP.next.vul, BP.uncontested))) BP.next = null;
     startBidPractice();
     const s = document.getElementById('bpConv'); if (s) s.value = Conv.id;
   };

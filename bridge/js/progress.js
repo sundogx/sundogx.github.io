@@ -190,15 +190,8 @@ Progress.wire = function (m) {
   });
 };
 
-// the home page's button in the Review group: "Your progress" with today's count against the goal
-Progress.homeChip = function () {
-  const b = document.getElementById('progBtn'); if (!b) return;
-  const d = progData(), n = progCount(progDay(), d), s = b.querySelector('.pc-n');
-  const text = `${Math.min(n, 999)}/${d.goal}`;
-  if (s && s.textContent !== text) s.textContent = text;
-  b.classList.toggle('met', n >= d.goal);
-  b.title = `${n} of ${d.goal} today`;
-};
+// the home page's button in the Review group: "Your progress" with today's count against the goal (js/stats.js draws it)
+Progress.homeChip = () => progHomeChip();
 
 window.showProgress = () => Progress.show();
 document.addEventListener('click', e => {
@@ -211,6 +204,6 @@ document.addEventListener('click', e => {
   closeModal();
   fn();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) Progress.homeChip(); });
-if (typeof Stats !== 'undefined') Stats.open().then(() => Progress.homeChip());
-Progress.homeChip();
+// The session's first date format loads the browser's date data (~29 ms at 4x CPU, perf28): done once in idle time
+// after this file loads, so opening the window doesn't pay it. /* feature: convworker29 */
+setTimeout(() => { const f = () => { try { progFmt().format(0); } catch (e) { } }; if (typeof requestIdleCallback === 'function') requestIdleCallback(f, { timeout: 5000 }); else f(); }, 1500);

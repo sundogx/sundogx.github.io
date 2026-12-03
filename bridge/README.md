@@ -133,6 +133,7 @@ The page's scripts are plain scripts that share globals (no modules, no bundler)
 | `js/dds-worker.js`, `js/wasm/` | The WebAssembly double-dummy solver (DDS) in Web Workers: hand-record tables, the practice robots' cards and leads, claims. `js/wasm/build.sh` rebuilds the wasm. |
 | `js/drbid-worker.js` | Your mistakes' bidding check off the main thread. |
 | `js/ltdeal-worker.js` | Lead practice's deals off the main thread. |
+| `js/conv-worker.js` | Convention practice's deal search (Conv.find) off the main thread. |
 | (blob workers) | The play review and Your mistakes (`js/analysis.js`, `js/drills.js`), tricks per card (`js/learn.js`), Counting / Defence / Declarer practice (made from their own file). |
 
 **The server** (`src/`, ES modules):

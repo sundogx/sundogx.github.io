@@ -129,5 +129,48 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   }
   await ctx.close();
 }
+// round 29: the search runs in js/conv-worker.js. A seed gives the same deal, auction and tries as Conv.find on the page;
+// Bidding practice's next deal comes from the worker; a tap elsewhere while the first deal is looked for cancels the
+// opening; without the worker the deal is found on the page as before
+{
+  console.log('-- worker');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(srv.base, { waitUntil: 'load' });
+  await page.waitForFunction(() => typeof Conv !== 'undefined');
+  const same = await page.evaluate(async () => {
+    const out = []; Conv.MS = 1e9;
+    for (const [id, dealer, vul, unc] of [['stayman', 'N', 'None', false], ['negx', 'E', 'NS', false], ['transfer', 'S', 'All', true], ['leb', 'W', 'EW', false]]) {
+      const here = Conv.find(id, dealer, vul, { unc, ms: 1e9, rand: seededRand('t:' + id) });
+      const there = await new Promise(res => { const q = Conv.ask(id, dealer, vul, unc, 't:' + id); q.cb = res; });
+      out.push(JSON.stringify(here) === JSON.stringify(there) && !!here);
+    }
+    return out;
+  });
+  check(same.every(Boolean), `worker: a seed gives the same deal as on the page (${same.join(' ')})`);
+  await page.evaluate(() => { Conv.MS = 5000; Conv.pre = null; });
+  await page.click('#convBtn');
+  await page.waitForFunction(() => BP.on && BP.conv, null, { timeout: 8000 });
+  // to the end of the auction: the next deal is asked of the worker, and swapped in when it answers
+  await page.evaluate(() => { while (!BP.done) bpCall(botCall(BP.hands.S, 'S', BP.dealer, BP.auction, BP.vul).call); });
+  check(await page.evaluate(() => !!(BP.next && (BP.next.cvq || BP.next.conv))), 'the next deal is asked of the worker as the auction ends');
+  await page.waitForFunction(() => BP.next && BP.next.conv, null, { timeout: 8000 }).catch(() => { });
+  check(await page.evaluate(() => !!(BP.next && BP.next.conv && Conv.at('stayman', BP.next.conv.auction) >= 0)), 'its answer is swapped in: a Stayman deal');
+  await page.keyboard.press('n');
+  check(await page.evaluate(() => !BP.done && BP.conv && BP.conv.id === 'stayman' && Conv.at('stayman', Conv.auction(BP.hands, BP.dealer, BP.vul, BP.unc)) >= 0), 'Next shows it');
+  await page.evaluate(() => document.getElementById('bpLeave').click());
+  // a tap on another button while the first deal is looked for: the opening is cancelled
+  await page.evaluate(() => { BP.next = null; Conv.pre = null; Conv.drop(); document.getElementById('convBtn').click(); document.getElementById('practiceBtn').click(); });
+  await sleep(1800);
+  check(await page.evaluate(() => !BP.on && !Conv.opening), 'a tap elsewhere while the deal is looked for cancels the opening');
+  await page.goto(srv.base, { waitUntil: 'load' });
+  await page.waitForFunction(() => typeof Conv !== 'undefined');
+  await page.evaluate(() => { Conv.drop(); Conv.wFail = true; Conv.MS = 5000; });
+  await page.evaluate(() => document.getElementById('convBtn').click());
+  check(await page.evaluate(() => BP.on && BP.conv && BP.conv.id === 'stayman'), 'without the worker: opens at once, the deal found on the page');
+  check(errs.length === 0, `no page errors (${errs.join(' | ')})`);
+  await ctx.close();
+}
 await browser.close(); await srv.close();
 done();

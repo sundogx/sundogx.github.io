@@ -303,7 +303,7 @@ function progCheckGoal(added) {
   try {
     const d = progData(), n = progCount(progDay(), d);
     if (n >= d.goal && n - added < d.goal && typeof toast === 'function') toast(`Daily goal reached: ${n} today. See Your progress for your streak.`, 3500);
-    if (typeof Progress !== 'undefined') Progress.homeChip();
+    progHomeChip();
   } catch (e) { }
 }
 function progLog(skill, right) {
@@ -315,4 +315,15 @@ function progLog(skill, right) {
     if (!PROG_NOACT[skill]) progCheckGoal(1);
   } catch (e) { console.error(e); }
 }
-Stats.open();
+// the home page's Your progress button: today's count against the goal (here, not in js/progress.js, which loads when
+// the page has: the count is there from the first paint, and the button doesn't widen later) /* feature: convworker29 */
+function progHomeChip() {
+  const b = typeof document !== 'undefined' && typeof Local !== 'undefined' && document.getElementById('progBtn'); if (!b) return; // (Local: js/app.js)
+  const d = progData(), n = progCount(progDay(), d), s = b.querySelector('.pc-n');
+  const text = `${Math.min(n, 999)}/${d.goal}`;
+  if (s && s.textContent !== text) s.textContent = text;
+  b.classList.toggle('met', n >= d.goal);
+  b.title = `${n} of ${d.goal} today`;
+}
+Stats.open().then(() => progHomeChip(), () => { });
+if (typeof document !== 'undefined') { document.addEventListener('DOMContentLoaded', () => progHomeChip()); document.addEventListener('visibilitychange', () => { if (!document.hidden) progHomeChip(); }); }
