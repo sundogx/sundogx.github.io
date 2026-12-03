@@ -8,7 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const [, , fa, fb, seed = 'p', N = '300', R = '6'] = process.argv;
 const Gs = [await import(pathToFileURL(resolve(fa)).href + '?a'), await import(pathToFileURL(resolve(fb)).href + '?b')];
-const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
+// CPU=thread (round 30 perf32): the main thread's CPU only (steadier on a loaded machine), as in perfsim.mjs
+const cpu = process.env.CPU === 'thread' ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1e3; } : () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
 function run(G) {
   G.setMe({ id: 'h', name: 'H' });
   const t = G.newTable({ name: 'perf', priv: false, local: false });

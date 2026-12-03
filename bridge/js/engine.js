@@ -21,7 +21,29 @@ function boardDealer(n) { return SEATS[(((n - 1) % 4) + 4) % 4]; }
 function boardVul(n) { return VUL_TABLE[(((n - 1) % 16) + 16) % 16]; }
 function isVul(vul, seat) { return vul === 'Both' || vul === sideOf(seat); }
 
+// sortHand's order as one number a card: suit (SUITS order, -1 first), then rank high to low, then place (= the stable
+// sort's order for equal cards); the cards are sorted by these numbers (speed: no comparator calls)
+const SORT_SUIT_CC = new Int8Array(128).fill(-1); SUITS.forEach((s, i) => { SORT_SUIT_CC[s.charCodeAt(0)] = i; });
+const sortKeys = new Int32Array(64);
 function sortHand(cards) {
+  const n = cards.length;
+  if (n <= 64 && Array.isArray(cards)) {
+    let ok = true;
+    for (let i = 0; i < n; i++) {
+      const c = cards[i];
+      if (typeof c !== 'string' || c.length < 1) { ok = false; break; }
+      const k0 = c.charCodeAt(0), sa = k0 < 128 ? SORT_SUIT_CC[k0] : -1;
+      const key = ((sa + 1) * 16 + (13 - rankOf(c))) * 64 + i;
+      let j = i - 1; // insertion sort (keys are all different, so this is the one order)
+      while (j >= 0 && sortKeys[j] > key) { sortKeys[j + 1] = sortKeys[j]; j--; }
+      sortKeys[j + 1] = key;
+    }
+    if (ok) {
+      const out = new Array(n);
+      for (let i = 0; i < n; i++) out[i] = cards[sortKeys[i] & 63];
+      return out;
+    }
+  }
   return cards.slice().sort((a, b) => {
     const sa = SUITS.indexOf(suitOf(a)), sb = SUITS.indexOf(suitOf(b));
     return sa !== sb ? sa - sb : rankOf(b) - rankOf(a);
@@ -57,11 +79,29 @@ function deal(rand = Math.random) {
   return hands;
 }
 
-function hcp(cards) {
-  const v = { A: 4, K: 3, Q: 2, J: 1 };
-  return cards.reduce((t, c) => t + (v[c[1]] || 0), 0);
+const HCP_V = { A: 4, K: 3, Q: 2, J: 1 }, HCP_CC = new Int8Array(128); HCP_CC[65] = 4; HCP_CC[75] = 3; HCP_CC[81] = 2; HCP_CC[74] = 1;
+function hcp(cards) { // (speed: one table for all calls, by character code; = cards.reduce((t, c) => t + ({A:4,K:3,Q:2,J:1}[c[1]] || 0), 0))
+  if (!Array.isArray(cards)) return cards.reduce((t, c) => t + (HCP_V[c[1]] || 0), 0);
+  let t = 0;
+  for (let i = 0; i < cards.length; i++) {
+    if (!(i in cards)) continue; // (reduce skips holes)
+    const c = cards[i];
+    if (typeof c === 'string') { const k = c.charCodeAt(1); if (k < 128) t += HCP_CC[k]; } // (NaN for a one-character string: 0)
+    else t += HCP_V[c[1]] || 0;
+  }
+  return t;
 }
-function suitLengths(cards) {
+function suitLengths(cards) { // (speed: counted in locals by character code; anything else, or a hole, the plain way)
+  if (Array.isArray(cards)) {
+    let S = 0, H = 0, D = 0, C = 0, i = 0;
+    for (; i < cards.length; i++) {
+      const c = cards[i];
+      if (typeof c !== 'string') break;
+      const k = c.charCodeAt(0);
+      if (k === 83) S++; else if (k === 72) H++; else if (k === 68) D++; else if (k === 67) C++; else break;
+    }
+    if (i === cards.length) return { S, H, D, C };
+  }
   const L = { S: 0, H: 0, D: 0, C: 0 };
   cards.forEach(c => L[suitOf(c)]++);
   return L;
@@ -71,7 +111,8 @@ function suitLengths(cards) {
 function bidValue(call) { // '1C' -> 0 ... '7N' -> 34; non-bids -> -1
   if (typeof call === 'string') { // (speed: the same as the test below, without a regular expression)
     if (call.length !== 2) return -1;
-    const l = call.charCodeAt(0) - 48, st = STRAINS.indexOf(call[1]);
+    const l = call.charCodeAt(0) - 48, k = call.charCodeAt(1);
+    const st = k === 67 ? 0 : k === 68 ? 1 : k === 72 ? 2 : k === 83 ? 3 : k === 78 ? 4 : -1; // = STRAINS.indexOf(call[1]) (C D H S N)
     return l >= 1 && l <= 7 && st >= 0 ? (l - 1) * 5 + st : -1;
   }
   if (!/^[1-7][CDHSN]$/.test(call)) return -1;
@@ -85,24 +126,24 @@ function lastNonPass(auction) {
   for (let i = auction.length - 1; i >= 0; i--) if (auction[i].call !== 'P') return auction[i];
   return null;
 }
-function auctionTurn(dealer, auction) {
-  let s = dealer;
-  for (let i = 0; i < auction.length; i++) s = nextSeat(s);
-  return s;
+function auctionTurn(dealer, auction) { // = dealer moved on auction.length seats (speed: no loop; a non-seat dealer becomes 'N' after one step as nextSeat does)
+  const n = auction.length;
+  if (!(n > 0)) return dealer;
+  return SEATS[(SEATS.indexOf(dealer) + n) % 4];
 }
 function auctionOver(auction) {
   const n = auction.length;
   if (n < 4) return false;
-  const last3Pass = auction.slice(-3).every(a => a.call === 'P');
-  if (!last3Pass) return false;
-  return n >= 4; // either 4 passes or bid followed by 3 passes
+  // either 4 passes or bid followed by 3 passes (speed: the last three read directly, = auction.slice(-3).every(a => a.call === 'P'))
+  return auction[n - 1].call === 'P' && auction[n - 2].call === 'P' && auction[n - 3].call === 'P';
 }
+const BID_NAME = []; for (let v = 0; v < 35; v++) BID_NAME.push(`${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`); // '1C' ... '7N'
 function legalCalls(dealer, auction) {
   const seat = auctionTurn(dealer, auction);
   const calls = ['P'];
   const lb = lastBid(auction);
   const start = lb ? bidValue(lb.call) + 1 : 0;
-  for (let v = start; v < 35; v++) calls.push(`${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`);
+  for (let v = start; v < 35; v++) calls.push(BID_NAME[v]);
   const lnp = lastNonPass(auction);
   if (lnp && !sameSide(lnp.by, seat)) {
     if (bidValue(lnp.call) >= 0) calls.push('X');
@@ -140,13 +181,13 @@ function callText(call) {
 
 // ---- Play ----
 // play state lives in table.play = { tricks: [{leader, cards:[{seat,card}]}] }
-function trickWinner(trick, strain) {
-  const led = suitOf(trick.cards[0].card);
-  let best = trick.cards[0];
-  for (const pc of trick.cards.slice(1)) {
-    const s = suitOf(pc.card), bs = suitOf(best.card);
-    if (s === bs) { if (rankOf(pc.card) > rankOf(best.card)) best = pc; }
-    else if (strain !== 'N' && s === strain) best = pc;
+function trickWinner(trick, strain) { // (speed: no copy of the cards; the best card's suit and rank kept)
+  const cards = trick.cards;
+  let best = cards[0], bs = suitOf(best.card), br = rankOf(best.card);
+  for (let i = 1; i < cards.length; i++) {
+    const pc = cards[i], s = suitOf(pc.card);
+    if (s === bs) { const r = rankOf(pc.card); if (r > br) { best = pc; br = r; } }
+    else if (strain !== 'N' && s === strain) { best = pc; bs = s; br = rankOf(pc.card); }
   }
   return best.seat;
 }
