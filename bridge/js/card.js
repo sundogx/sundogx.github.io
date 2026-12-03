@@ -41,6 +41,7 @@ const SYSCARD = [
     ['Jacoby 2NT: 4+ trumps, game forcing. Opener: 3 of a new suit = singleton or void, 3M 17+, 3NT 14-16, 4M minimum', 'a', '1S P 2N'],
     ['Splinters: double jumps (1{H}-3{S} / 4{C} / 4{D}, 1{S}-4{C} / 4{D} / 4{H}): 4+ trumps, game values (11-15), a singleton or void', 'a', '1H P 4C'],
     ['Over 1{C} / 1{D}: majors up the line; 1{D}-2{C} game forcing; raises 6-10 and limit (10-12), five clubs over 1{C}; 1NT 6-10, 2NT 11-12, 3NT 13-15', '', '1D P 1H'],
+    ['1{C} / 1{D}-1{H} / 1{S}-2 of the major (4 trumps, 11-15): three of the major invites with 11-12 support points (opener goes on with 13+), four of the major 13+', '', '1D P 1S P 2S P 3S'],
     ['Opener rebids: 1NT 11-14 (10 in third seat) and 2NT 18-19, balanced or 5-4-2-2, reverses 16+ forcing one round, jump shift game forcing', '', '1D P 1S P 1N'],
     ['New minor forcing after 1x-1y-1NT; elsewhere the fourth suit is artificial and game forcing', 'a', '1C P 1H P 1N P 2D'],
     ['Game-forcing auctions: a slow raise shows slam interest', ''],

@@ -76,6 +76,8 @@ const MEAN = [
   M('card', '2NT: invitational, 8 (3NT with 9+)', '1N P 2N', { lo: 8, hi: 8, inv: true }),
   M('card', '1{S}-1NT-3{H}: 4+ hearts, 17+, game forcing', '1S P 1N P 3H', { lo: 17, f: 2, mn: { H: 4 } }),
   M('card', 'a new major at the four level is to play (six cards, 12+)', '2D P 4S', { lo: 12, mn: { S: 6 } }),
+  M('card', 'three of the major invites with 11-12 support points', '1D P 1S P 2S P 3S', { lo: 11, hi: 12, inv: true }),
+  M('card', 'four of the major 13+', '1C P 1H P 2H P 4H', { lo: 13 }),
   M('card', '4{D} / 4{H}: Texas transfers', '1N P 4D', { mn: { H: 6 }, alert: /^Texas/ }),
   M('card', '4{D} / 4{H}: Texas transfers', '1N P 4H', { mn: { S: 6 }, alert: /^Texas/ }),
   M('card', '4NT: quantitative, 16-17', '1N P 4N', { lo: 16, hi: 17, alert: /^Quantitative/ }),
@@ -342,6 +344,8 @@ robot('card', 'A jump shift is read as 17+, game forcing (the robots bid a 2/1 i
 robot('card', 'majors up the line', '1D P', '1S', e => e.L.S >= 4 && (e.L.S > e.L.H || e.L.H < 4 || (e.L.H >= 5 && e.L.S >= 5)));
 robot('card', 'raises 6-10 and limit (10-12), five clubs over 1{C}', '1C P', '2C', all(pts(6, 10), len('C', 5)));
 robot('card', 'raises 6-10 and limit (10-12), five clubs over 1{C}', '1C P', '3C', all(pts(10, 12), len('C', 5)));
+robot('card', 'three of the major invites with 11-12 support points', '1D P 1S P 2S P', '3S', e => supPts(e, 'S') >= 11 && supPts(e, 'S') <= 12, { n: 8 * N, min: 3 });
+robot('card', 'four of the major 13+', '1C P 1H P 2H P', '4H', e => supPts(e, 'H') >= 13, { n: 8 * N, min: 3 });
 robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1D P', '1N', pts(6, 10));
 robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1D P', '2N', pts(11, 12));
 const M1 = 'the catch-all rows of bidding.js resp1m bid 3NT on 11-12 and 16+ (read 13-15) and 1D-2C on 11 (read 12+); bidding what they read as measured -18 ± 106 IMPs / 300,000 deals DD and -167 ± 169 / 600,000 card play (r29 sysfix29 m1ca), so kept';

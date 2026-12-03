@@ -58,6 +58,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   g5m       27                 natural                    r4 1d5776a 11-18: round 4 WIP: five of a minor on 27 combined points
 //   k   g7        (BID_OFF('sl19')?36:35) rkcbTable,rkcbPlace        r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
 //   k   j3h       17                 reb1M1N                    r31 bid32 12-04: 1S-1NT-3H jump shift (4+ hearts, game forcing) from this many HCP (0: off, the old 2H 11-18); cp 17 +229 ± 80 / 100k s1
+//   k   j3hr      1                  reb1M1N                    r31 bid33 12-04: 1S-1NT-2H read 11-(j3h-1) when the 3H jump shift is on (0: 11-18); reading only, cp 200k -11 ± 45, DD +22 ± 31
 //   k   j3n       19                 reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   k   j3n6      11                 resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   k   j4m       19                 reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
@@ -110,8 +111,10 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   q2        0                  resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   k   q5k       1                  rkcbTable                  r30 slam30 12-03: the queen ask after a 2 key card answer (5S hearts, 5H diamonds-4S): seven at once with the queen and the grand try's kings (DD +293 ± 147 / 1.2M; card play +36 ± 84)
 //   k   qm        0                  rkcbTable                  r19 470ecbe 12-01: after 2C and a positive response the cheapest NT shows balanced 22-27;...
+//   k   r21s      0                  reb21                      r31 bid33 12-04: after a 2/1, semi-balanced 15-17 rebids 2NT read 11-17 (1) / 3NT read 15-19 (2) instead of 2M, which then shows 6+ (0: main, 2M 5+). Off by default (coordinator: costs human partners who rebid 2M with five; 3 = best variant, cp +946 ± 503 / 7 x 200k, DD +522/+565). 1 measured cp +1243 ± 548 (7 x 200k), DD +832/+849, but bidhuman -81 (2NT 11-17 misleads after a light opening)
 //   k   r2g       13                 resp1mReb                  r31 bid32 12-04: 1x-1M-2M: responder's 4M from this many support points
 //   k   r2i       12                 resp1mReb                  r31 bid32 12-04: 1x-1M-2M: responder's 3M invitation from this many support points
+//   k   r2l       r2i                resp1mReb                  r31 bid33 12-04: 1m-1M-2M-3M read from this many support points (default r2i - 1 = 11; r2l=12 is main's exactly 12); opener goes on with 13+ instead of 12+
 //   k   r2m       1                  reb1m,resp1mReb            r31 bid32 12-04: 1m-1M-2M/3M: the ranges read follow r2g/r2i/o2i/o2g (0: main's 10-11 / 12+ / 15-18); r2m=0 measured +1207 vs +818 (s4 100k), shipped honest
 //   k   r4o       15                 resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   k   rk1       12                 rkcbPlace                  r29 kcslam29 12-03: test knob, points partner must have shown before 5C (1 or 4) opposite my one key card is read as 4 (was 9)
@@ -653,7 +656,7 @@ function reb1M1N(ctx) {
   if (t === 'H') T.push(T_('2S', h => h.L.S >= 4 && h.H >= 16, MM(16, 21, { mn: { S: 4 }, f: 1, t: 'reverse' })));
   const j3h = BID_K('j3h') ?? 17; // round 31 (j3h): 1S-1NT-3H jump shift, 4+ hearts, 17+, game forcing (was 2H, 11-18, passed out with game on)
   if (t === 'S' && j3h) T.push(T_('3H', h => h.L.H >= 4 && h.H >= j3h, MM(j3h, 21, { mn: { H: 4 }, f: 2, a: 'Jump shift: 4+ hearts, game forcing' })));
-  if (t === 'S') T.push(T_('2H', h => h.L.H >= 4, MM(11, 18, { mn: { H: 4 } })));
+  if (t === 'S') T.push(T_('2H', h => h.L.H >= 4, MM(11, j3h && (BID_K('j3hr') ?? 1) ? j3h - 1 : 18, { mn: { H: 4 } }))); // j3hr: read 2H up to j3h - 1 (the robots jump with j3h+)
   T.push(T_('2' + t, h => h.L[t] >= 6, MM(11, 15, { mn: { [t]: 6 } })));
   if (!forcing) T.push(T_('P', h => h.bal && h.H <= 14, MM(11, 14, { bal: true })));
   T.push(T_('2D', h => h.L.D >= 3 && h.L.D > h.L.C, MM(11, 18, { mn: { D: 3 } })));
@@ -760,11 +763,13 @@ function reb21(ctx) { // opener after 1x - 2y (game forcing)
   for (const s of ['H', 'S', 'D']) if (s !== t && s !== r && bidValue('2' + s) > bidValue(c1)) T.push(T_('2' + s, h => h.L[s] >= 4 && !(MIN(r) && h.L[r] >= 4 && h.L[t] === 5 && !MAJ(s)), MM(11, 21, { mn: { [s]: 4 } })));
   if (MIN(r)) T.push(T_('3' + r, h => h.L[r] >= (r === 'C' ? 5 : 4) || (h.L[r] >= 4 && !h.semi), MM(11, 21, { mn: { [r]: 4 }, agree: r })));
   T.push(T_('2' + t, h => h.L[t] >= 6, MM(11, 21, { mn: { [t]: 6 } })));
-  T.push(T_('2N', h => h.semi && h.H <= 14, MM(11, 14, { nt: true })));
-  T.push(T_('3N', h => h.semi && h.H >= 18, MM(18, 19, { nt: true })));
+  const r21s = BID_K('r21s') ?? 0; // r21s: semi-balanced 15-17 rebids 2NT (1: read 11-17) or 3NT (2: read 15-19) instead of 2M (3: 3NT, 4: 2NT only where it rebid 2M), so 2M shows 6+ (was 5+: responder never raised with a doubleton)
+  T.push(T_('2N', h => h.semi && h.H <= (r21s === 1 ? 17 : 14), MM(11, r21s === 1 ? 17 : 14, { nt: true })));
+  T.push(T_('3N', h => h.semi && h.H >= (r21s === 2 ? 15 : 18), MM(r21s === 2 ? 15 : 18, 19, { nt: true })));
   for (const s of ['C', 'D', 'H']) if (s !== t && s !== r && bidValue('3' + s) > bidValue(c1) && !(bidValue('2' + s) > bidValue(c1))) T.push(T_('3' + s, h => h.L[s] >= 4, MM(11, 21, { mn: { [s]: 4 } })));
   if (MIN(r)) T.push(T_('3' + r, h => h.L[r] >= 3 && !h.semi, MM(11, 21, { mn: { [r]: 3 }, agree: r })));
-  T.push(T_('2' + t, () => true, MM(11, 21, { mn: { [t]: 5 } })));
+  if (r21s >= 3) T.push(T_(r21s === 3 ? '3N' : '2N', h => h.semi && h.H >= 15 && h.H <= 17, MM(15, 17, { nt: true }))); // 3, 4: only the hands that rebid 2M (5332 15-17), after the 3-level suits
+  T.push(T_('2' + t, () => true, MM(11, 21, { mn: { [t]: r21s ? 6 : 5 } })));
   return T;
 }
 function reb1m(ctx) { // opener after 1m - response
@@ -855,7 +860,7 @@ function resp1mReb(ctx) { // responder's second call after 1m - 1x - rebid (oppo
     T.push(T_('4N', h => supPts(h, r) + 12 >= 33 - SD() && openSuits(ctx, h, r) === 0, MM(19, 37, { t: 'rkcb', trump: r, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[r]}: asks for key cards (4 aces and the trump king)` })));
     const r2g = BID_K('r2g') ?? 13, r2i = BID_K('r2i') ?? 12, r2m = (BID_K('r2m') ?? 1) ? 1 : 0; // round 31: 3M invitation 12, 4M 13+ (was 10-11 / 12+); r2m: the ranges read follow r2g/r2i
     T.push(T_('4' + r, h => supPts(h, r) >= r2g, MM(r2m ? r2g : 12, 18)));
-    T.push(T_('3' + r, h => supPts(h, r) >= r2i, MM(r2m ? r2i : 10, r2m ? r2g - 1 : 11, { inv: true, a: 'Invites game' })));
+    T.push(T_('3' + r, h => supPts(h, r) >= r2i, MM(r2m ? (BID_K('r2l') ?? r2i - 1) : 10, r2m ? r2g - 1 : 11, { inv: true, a: 'Invites game' }))); // r2l: low end of the 3M reading
     T.push(T_('P', () => true, MM(6, 9)));
     return T;
   }
