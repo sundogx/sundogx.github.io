@@ -1051,6 +1051,15 @@ select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-vis
 @media (min-width: 900px) { /* the Review row has two buttons: this one takes the third of its four slots */
   .modes .mgrp > .pchip { top: 0; bottom: 0; right: auto; left: calc(138px + 2 * ((100% - 138px - 24px) / 4 + 8px)); margin: auto 0; height: 40px; width: calc((100% - 138px - 24px) / 4); font-size: inherit; padding: 7px 8px; }
 }
+
+/* ---------- Hand evaluation (feature: handeval, js/handeval.js) ---------- */
+/* home: a button in the Card play group, out of its grid: on a phone at the right of the heading line (like Your progress),
+   on wide screens in the empty third slot of the group's second row (Card play has six buttons in four columns) */
+.modes .mgrp:has(> .hechip) { position: relative; }
+.modes .mgrp > .hechip { position: absolute; top: -3px; right: 0; min-height: 0; height: 26px; padding: 0 9px; font-size: 13px; }
+@media (min-width: 900px) {
+  .modes .mgrp > .hechip { top: auto; bottom: 0; right: auto; left: calc(138px + 2 * ((100% - 138px - 24px) / 4 + 8px)); height: 40px; width: calc((100% - 138px - 24px) / 4); font-size: inherit; padding: 7px 8px; }
+}
 .pgbox { max-width: 640px; }
 .pghead { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; margin: 4px 0 6px; }
 .pgtoday { flex: 1 1 220px; }

@@ -24,7 +24,7 @@ const Progress = {
     ['fc', 'What do you bid?', ['startFlashcards']], ['mist', 'Your mistakes', ['startDrills']],
     ['lead', 'Lead practice', ['startLeadTrainer']], ['count', 'Counting practice', ['startCounting']],
     ['def', 'Defence practice', ['startDefence']], ['decl', 'Declarer practice', ['startDeclarer']],
-    ['score', 'Scoring', ['startScoring']],
+    ['score', 'Scoring', ['startScoring']], ['eval', 'Hand evaluation', ['startHandEval']], // feature: handeval
   ],
 };
 
