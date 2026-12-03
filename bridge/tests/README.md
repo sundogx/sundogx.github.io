@@ -69,6 +69,7 @@ knobs cleared).
 | `countingtest.js` | Counting practice answers recomputed from the hands | `node tests/countingtest.js` | 0.4 s | npm |
 | `bidreviewtest.js` | Your bidding against the robots' (hand record): rows, robots' calls and continuations re-bid | `node tests/bidreviewtest.js [boards]` | 0.3 s | npm (from round 25) |
 | `convtest.js` | Convention practice: every convention found, robots' auctions re-bid, key call, judging | `node tests/convtest.js [n]` | 2.5 s | npm (from round 25) |
+| `syscardtest.js` | System card (js/card.js) and Convention practice notes (js/conventions.js) checked against bidding.js: each claim's auction read by auctionMetas / describeCall, and robot hands that make the call; `known` = the system itself looks wrong (printed, not failing) | `node tests/syscardtest.js [hands]` | 10 s | npm (from round 29) |
 | `progresstest.js` | Your progress: the practice log, the day's count and goal toast, streaks, calendar, weekly buckets from History boards, trend, 400-day cap | `node tests/progresstest.js` | 0.1 s | npm (from round 27) |
 | `scoringtest.js` | Scoring practice (hand-worked and recomputed scores, IMPs, MPs, LTC) | `node tests/scoringtest.js` | 0.2 s | npm |
 | `defencetest.js` | Defence practice problems checked independently | `node tests/defencetest.js 15` | 3.4 s | npm |

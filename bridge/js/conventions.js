@@ -13,7 +13,7 @@
 const CONVS = [ // id, name, the robots' explanation it starts with, needs opponents who bid, a quick test a deal must pass
   // (hands' cvInfo by seat; only deals that pass are bid, which makes rare conventions about 5x quicker to find), the note
   ['stayman', 'Stayman', /^Stayman/, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.S >= 4 || i.L.H >= 4),
-    'Over partner\'s 1NT (15-17) or 2NT, 2♣ (3♣) asks for a four-card major: 2♦ none, 2♥ hearts (may also hold spades), 2♠ spades without four hearts. Bid it with game or invitational values and a four-card major. With 5-4 in the majors and game values, after 2♦ jump in the four-card major (Smolen); 2♥/2♠ over 2♦ is 5-4 and invitational. After 2♥/2♠ with no fit, 4NT is quantitative (invites 6NT); with a fit and slam values the other major is an artificial slam try (partner bids four of the agreed major, then 4NT asks for key cards).'],
+    'Over partner\'s 1NT (15-17) or 2NT, 2♣ (3♣) asks for a four-card major: 2♦ none, 2♥ hearts (may also hold spades), 2♠ spades without four hearts. Bid it with game or invitational values and a four-card major (or weak with both majors and a club shortage, to pass the answer). With 5-4 in the majors and game values, after 2♦ jump in the four-card major (Smolen); 2♥/2♠ over 2♦ is 5-4 and invitational. After 2♥/2♠ with no fit, 4NT is quantitative (invites 6NT); with a fit and slam values the other major is an artificial slam try (partner bids four of the agreed major, then 4NT asks for key cards).'],
   ['transfer', 'Jacoby and Texas transfers', /^(Transfer|Texas transfer): \d+\+ (hearts|spades)/, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.S >= 5 || i.L.H >= 5),
     'Over 1NT, 2♦ shows 5+ hearts and 2♥ 5+ spades, at any strength; opener completes the transfer (with four trumps and a maximum, a super-accept at the three level). Then responder passes when weak, bids 2NT or three of the major to invite, 3NT to offer a choice of games. 4♦/4♥ (Texas) transfer to game with a six-card major.'],
   ['minor', 'Minor-suit transfer', /^Transfer to /, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.C >= 6 || i.L.D >= 6),
@@ -43,13 +43,13 @@ const CONVS = [ // id, name, the robots' explanation it starts with, needs oppon
   ['supx', 'Support doubles', /^Support (re)?double/, true, h => cvFit(h, (o, r, M) => o.L[M] === 3 && o.hcp >= 11 && r.L[M] >= 4),
     'After 1x-1♥/1♠ and an overcall up to 2♥ (or a double), opener doubles (redoubles) to show exactly three-card support; a raise shows four.'],
   ['wjo', 'Weak jump overcalls', /^Weak jump overcall/, true, h => cvAny(h, i => i.long >= 6),
-    'A jump overcall is weak: a six-card suit at the two level, seven at the three level, little in high cards. It takes the opponents\' room away.'],
+    'A jump overcall is weak, 5-10 points: a six-card suit at the two level, seven at the three level (a good six-card minor when not vulnerable). It takes the opponents\' room away.'],
   ['twosuit', 'Michaels and Unusual 2NT', /^(Michaels|Unusual )/, true, h => cvAny(h, i => i.two5),
     'Two-suited overcalls. A cue bid of their minor shows both majors; of their major, the other major and a minor (advancer bids 2NT to ask which). A jump to 2NT shows the two lowest unbid suits, 5-5 or better.'],
   ['cue', 'Cue-bid raises', /^Cue bid: \d+\+ (spades|hearts|diamonds|clubs), limit raise/, true, null,
-    'After they overcall, a cue bid of their suit by partner of the opener or of the overcaller shows a limit raise or better in partner\'s suit; a jump raise is preemptive.'],
+    'After they overcall, a cue bid of their suit by partner of the opener or of the overcaller shows a limit raise or better in partner\'s suit (in a major: 3+ trumps and 10+ points counting shortness, 13+ at the three level; in a minor: 4+ trumps, 11+); a jump raise is preemptive.'],
   ['leb', 'Lebensohl', /^Lebensohl/, true, h => cvAny(h, i => i.hcp >= 15 && i.bal) || h.E.long >= 6 || h.W.long >= 6,
-    'After they overcall our 1NT at the two level: a new suit at two is to play, at three forces to game, double is penalty; 2NT asks opener for 3♣, then responder passes or signs off, invites, or shows game values with a stopper; bid directly, the cue bid and 3NT deny a stopper ("fast denies"). After partner doubles their weak two, 2NT is weak and asks for 3♣; a three-level suit shows 8-11.'],
+    'After they overcall our 1NT at the two level: a new suit at two is to play, at three forces to game, double is penalty; 2NT asks opener for 3♣, then responder passes or signs off, invites, or shows game values with a stopper; bid directly, the cue bid and 3NT deny a stopper ("fast denies"). After partner doubles their weak two, 2NT is weak (0-5 points) and asks for 3♣; a three-level suit shows 6-11.'],
 ];
 const cvInfo = cards => { // high-card points, suit lengths, balanced, longest and shortest suit, two 5+ suits
   const L = { S: 0, H: 0, D: 0, C: 0 }; let p = 0;

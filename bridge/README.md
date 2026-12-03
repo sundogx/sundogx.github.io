@@ -461,7 +461,7 @@ Home page > **New practice** chooses the game and the scoring for a fresh practi
 
 ## The robots' system card
 
-`js/card.js` (lazy), from More > System card, Options, or by tapping a robot's name plate. The robots' 2/1 Game Forcing system laid out like the ACBL convention card (general, openings, 1NT and 2NT, responses, competitive bidding, slams, leads and carding, not played), alerts in red and announcements in blue. Many items have an **Example**: random hands are dealt (up to 1.5 s) until `botCall` makes that call in that auction, and the hand is shown with the robot's explanation. The card's text is written by hand, so a bidding change that alters a meaning should update it too.
+`js/card.js` (lazy), from More > System card, Options, or by tapping a robot's name plate. The robots' 2/1 Game Forcing system laid out like the ACBL convention card (general, openings, 1NT and 2NT, responses, competitive bidding, slams, leads and carding, not played), alerts in red and announcements in blue. Many items have an **Example**: random hands are dealt (up to 1.5 s) until `botCall` makes that call in that auction, and the hand is shown with the robot's explanation. The card's text is written by hand, so a bidding change that alters a meaning should update it too: `tests/syscardtest.js` (in npm test) checks each checkable claim on the card and in the Convention practice notes against `js/bidding.js` (the auction's meaning, and robot hands that make the call), and fails when they disagree or when a claim's card text was edited.
 
 ## Bidding explorer and "What do you bid?"
 
