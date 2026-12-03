@@ -138,7 +138,7 @@ function bpRenderResult() {
   else {
     const par = parScore(en.table, BP.vul), you = bpScoreOf(c, en.table), rob = bpScoreOf(rc, en.table);
     const imp = toImps(you.ns - par.scoreNS), rimp = toImps(rob.ns - par.scoreNS);
-    if (!BP.scored) { BP.scored = true; BP.deals++; BP.total += imp; bpEl('bpScore').textContent = `${BP.deals} deal${BP.deals === 1 ? '' : 's'}, ${bpImps(BP.total)}`; }
+    if (!BP.scored) { if (typeof progLog === 'function') progLog('bid', imp >= Math.min(0, rimp)); /* feature: progress */ BP.scored = true; BP.deals++; BP.total += imp; bpEl('bpScore').textContent = `${BP.deals} deal${BP.deals === 1 ? '' : 's'}, ${bpImps(BP.total)}`; }
     const line = (cc, r) => cc ? `${contractHTML(cc)}, ${r.tricks} tricks (${resultText(cc, r.tricks)}), N-S ${bpSign(r.ns)}` : 'Passed out, N-S 0';
     head = `<p><b>You:</b> ${line(c, you)}. <b>${bpImps(imp)}</b> against par.</p>
       <p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${bpSign(par.scoreNS)}.</p>

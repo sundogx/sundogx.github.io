@@ -729,6 +729,7 @@ function dcChoose(card) {
   if (due) {
     st.n++; if (right) { st.good++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
     if (typeof Local !== 'undefined') Local.set('bridge-dc', st);
+    if (typeof progLog === 'function') progLog('decl', right); // feature: progress
   }
   // missed problems: a wrong new one is saved; a saved one moves up a box (when due) or back to box 0
   if (DC.rev) {

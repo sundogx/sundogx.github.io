@@ -280,6 +280,7 @@ function ltScore(rows) {
   st.n++; st.cost += mine.cost;
   if (good) { st.good++; st.streak++; st.bestStreak = Math.max(st.bestStreak, st.streak); } else st.streak = 0;
   Local.set('bridge-lt', st);
+  if (typeof progLog === 'function') progLog('lead', good); // feature: progress
 }
 
 // ---- Drawing ----

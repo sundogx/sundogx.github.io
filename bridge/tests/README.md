@@ -69,6 +69,7 @@ knobs cleared).
 | `countingtest.js` | Counting practice answers recomputed from the hands | `node tests/countingtest.js` | 0.4 s | npm |
 | `bidreviewtest.js` | Your bidding against the robots' (hand record): rows, robots' calls and continuations re-bid | `node tests/bidreviewtest.js [boards]` | 0.3 s | npm (from round 25) |
 | `convtest.js` | Convention practice: every convention found, robots' auctions re-bid, key call, judging | `node tests/convtest.js [n]` | 2.5 s | npm (from round 25) |
+| `progresstest.js` | Your progress: the practice log, the day's count and goal toast, streaks, calendar, weekly buckets from History boards, trend, 400-day cap | `node tests/progresstest.js` | 0.1 s | npm (from round 27) |
 | `scoringtest.js` | Scoring practice (hand-worked and recomputed scores, IMPs, MPs, LTC) | `node tests/scoringtest.js` | 0.2 s | npm |
 | `defencetest.js` | Defence practice problems checked independently | `node tests/defencetest.js 15` | 3.4 s | npm |
 | `declarertest.js` | Declarer practice problems checked independently | `node tests/declarertest.js 15` | 5.2 s | npm |
@@ -119,7 +120,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `ui-stab.pw.mjs` | Round 16 checks: API timeout toast, offline, CLS | ~1 min |
 | `soak.pw.mjs` | Long random soak of practice screens (`--mode`, `--vp`) | as long as asked |
 | `monkey.pw.mjs` | Seeded random UI fuzzer over every screen (`--seeds`, `--vp=both`, `--replay`/`--shrink` an action log, `--regress` for the bug repros); table invariants, stuck screens, errors | ~25 s per 150-step run |
-| `bidreview.pw.mjs`, `conventions.pw.mjs`, `counting.pw.mjs`, `dealgen.pw.mjs`, `declarer.pw.mjs`, `defence.pw.mjs`, `drills.pw.mjs`, `drillbid.pw.mjs`, `scoring.pw.mjs`, `missed.pw.mjs` | One practice screen each at 390 and 1280 px (some light and dark): flow, keys, focus, answers | 8-26 s each (dealgen 26, drills 20) |
+| `bidreview.pw.mjs`, `conventions.pw.mjs`, `counting.pw.mjs`, `dealgen.pw.mjs`, `declarer.pw.mjs`, `defence.pw.mjs`, `drills.pw.mjs`, `drillbid.pw.mjs`, `scoring.pw.mjs`, `missed.pw.mjs`, `progress.pw.mjs` | One practice screen each at 390 and 1280 px (some light and dark): flow, keys, focus, answers | 8-26 s each (dealgen 26, drills 20) |
 | `a11y.pw.mjs` | Accessibility: axe-core (serious/critical fail) on home, every practice screen, the table in auction/play/end, hand record, Options, system card (390/1280, light/dark/high contrast); a keyboard-only practice board (focus, live region, dialogs). Needs `npm i axe-core` next to playwright-core (`--only=axe|kbd`, `--vp`, `--themes`) | kbd ~1 min, axe ~6 min |
 | `polish26.pw.mjs` | Round-26 small fixes, no server: a table full of onlookers is tried once (one toast, back home), bidding-box labels "1 heart", four-colour clubs 4.5:1+ in dark mode, banner and dialog titles h2 at the same size | ~2 min |
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |

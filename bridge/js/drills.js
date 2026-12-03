@@ -376,7 +376,7 @@ function drChoose(card) {
     const s = drS(), live = s.items.find(x => x.k === it.k) || it;
     drGrade(live, right, Date.now());
     s.st.n++; if (right) { s.st.good++; s.st.streak++; s.st.bestStreak = Math.max(s.st.bestStreak, s.st.streak); } else s.st.streak = 0;
-    drSave();
+    drSave(); if (typeof progLog === 'function') progLog('mist', right); // feature: progress
   };
   if (DR.sol || DR.solErr) { grade(); drRender(); drFocus(); return; }
   drRender();
@@ -583,7 +583,7 @@ function drBidChoose(call) {
   const s = drS(), live = s.items.find(x => x.k === it.k) || it;
   drGrade(live, right, Date.now());
   s.st.n++; if (right) { s.st.good++; s.st.streak++; s.st.bestStreak = Math.max(s.st.bestStreak, s.st.streak); } else s.st.streak = 0;
-  drSave();
+  drSave(); if (typeof progLog === 'function') progLog('mist', right); // feature: progress
   drRender(); drFocus();
 }
 function drBidResultHTML(it, r) {

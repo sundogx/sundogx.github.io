@@ -62,6 +62,7 @@ Stats.note = function (t) {
   Stats.open().then(() => {
     if (Stats.list.some(x => x.id === id)) return; // already loaded from the database
     Stats.list.push(r); Stats.put(r);
+    progCheckGoal(1); /* feature: progress */
     while (Stats.list.length > Stats.MAX) { const old = Stats.list.shift(); Stats.keys.delete(old.id); Stats.store(s => s.delete(old.id)); }
   });
 };
@@ -137,7 +138,7 @@ Stats.show = async function () {
   const sel = (k, opts) => `<select data-histf="${k}">${opts.map(([v, l]) => `<option value="${v}" ${f[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const has = Stats.list.length, any = rs.length ? '' : 'disabled';
   const m = modal(`<h3>History and statistics</h3>
-    <div class="row" style="margin-bottom:10px">${sel('date', [['all', 'All dates'], ['today', 'Today'], ['week', 'Last 7 days'], ['month', 'Last 30 days']])}${sel('role', [['all', 'All boards'], ['declarer', 'Declaring'], ['defender', 'Defending'], ['dummy', 'Dummy']])}<label class="hflagf"><input type="checkbox" data-histflagf="1" ${f.flag ? 'checked' : ''}> Flagged</label>${'' /* feature: history */}</div>
+    <div class="row" style="margin-bottom:10px">${sel('date', [['all', 'All dates'], ['today', 'Today'], ['week', 'Last 7 days'], ['month', 'Last 30 days']])}${sel('role', [['all', 'All boards'], ['declarer', 'Declaring'], ['defender', 'Defending'], ['dummy', 'Dummy']])}<label class="hflagf"><input type="checkbox" data-histflagf="1" ${f.flag ? 'checked' : ''}> Flagged</label>${'' /* feature: history */}<button class="btn small" data-progress="1">Your progress</button>${'' /* feature: progress */}</div>
     ${has ? redSym(statsSummaryHTML(rs) + (typeof Leaks !== 'undefined' && rs.length ? `<div id="leakBox">${Leaks.sectionHTML(rs)}</div>` : '') /* feature: history */ + (rs.length ? statsRowsHTML(rs) : '<p class="empty">No boards match.</p>')) : '<p class="empty">Boards you finish appear here.</p>'}
     <p class="note">Kept in this browser only, newest ${Stats.MAX}. IMPs are against the robot table in practice, against par online.</p>
     <div class="row"><button class="btn small" id="histPBN" ${any}>PBN file</button><button class="btn small" id="histPrint" ${any}>Print recap</button><button class="btn small" id="histPick" ${any} aria-pressed="${Stats.picked ? 'true' : 'false'}">${Stats.picked ? 'Done selecting' : 'Select'}</button>${'' /* feature: history */}<button class="btn small" id="histExport" ${has ? '' : 'disabled'}>Export</button><button class="btn small" id="histClear" ${has ? '' : 'disabled'}>Clear all</button></div>
@@ -279,4 +280,39 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.histrec && !e.target.closest('input')) { e.preventDefault(); Stats.record(e.target.dataset.histrec); }
 });
+// ---------- (feature: progress) the practice log behind Your progress (js/progress.js draws it) ----------
+// Each practice screen calls progLog(skill, right) once per answer; the answers are counted per day in
+// localStorage (bridge-prog: { v, goal, days: { 'YYYY-MM-DD': { skill: [right, answered] } } }, newest 400 days).
+// Boards come from History (Stats.list). Here so it is always loaded: js/progress.js loads later, with the screens.
+const PROG_KEY = 'bridge-prog';
+const progDay = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function progData() {
+  const s = Local.get(PROG_KEY), ok = s && typeof s === 'object' && s.days && typeof s.days === 'object';
+  return { v: 1, goal: ok && s.goal > 0 ? s.goal | 0 : 10, days: ok ? s.days : {} };
+}
+const PROG_NOACT = { conv: 1 }; // counted in its own row, but not again towards the day's goal (Bidding practice counts the deal)
+// what a day counts towards the goal: answers in the practice screens plus boards finished (any table)
+function progCount(day, d = progData()) {
+  let n = 0; const e = d.days[day];
+  if (e) for (const k in e) if (!PROG_NOACT[k] && Array.isArray(e[k])) n += e[k][1] | 0;
+  for (let i = Stats.list.length - 1; i >= 0 && i >= Stats.list.length - 400; i--) if (progDay(Stats.list[i].date) === day) n++;
+  return n;
+}
+// a toast the moment today's count reaches the goal (added: what was just counted)
+function progCheckGoal(added) {
+  try {
+    const d = progData(), n = progCount(progDay(), d);
+    if (n >= d.goal && n - added < d.goal && typeof toast === 'function') toast(`Daily goal reached: ${n} today. See Your progress for your streak.`, 3500);
+    if (typeof Progress !== 'undefined') Progress.homeChip();
+  } catch (e) { }
+}
+function progLog(skill, right) {
+  try {
+    const d = progData(), day = progDay(), e = d.days[day] || (d.days[day] = {}), c = e[skill] || (e[skill] = [0, 0]);
+    c[1]++; if (right) c[0]++;
+    const ks = Object.keys(d.days).sort(); while (ks.length > 400) delete d.days[ks.shift()];
+    Local.set(PROG_KEY, d);
+    if (!PROG_NOACT[skill]) progCheckGoal(1);
+  } catch (e) { console.error(e); }
+}
 Stats.open();

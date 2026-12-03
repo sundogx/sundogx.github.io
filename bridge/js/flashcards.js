@@ -163,7 +163,7 @@ function fcAnswer(call) {
   FC.right = fcSame(c.prefix, call, c.call, c.vul);
   const st = FC.stats, t = st.t[c.topic];
   t[1]++; if (FC.right) { t[0]++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
-  fcStore(); fcRender();
+  fcStore(); if (typeof progLog === 'function') progLog('fc', FC.right); /* feature: progress */ fcRender();
   const nb = bxEl('fcResult').querySelector('[data-fcnext]'); if (nb) nb.focus({ preventScroll: true });
   // the next card is made while you read this one
   setTimeout(() => { if (FC.on && FC.answer && !FC.next) FC.next = fcGenerate(fcPickTopic(), 500); }, 60);

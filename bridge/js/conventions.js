@@ -161,7 +161,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const au = bp.robotAuction && bp.robotAuction.length ? bp.robotAuction : cv.auction;
     let at = Conv.at(cv.id, au); if (at < 0) return ''; // (the robots' auction is the same as when the deal was found)
     const key = Conv.key(au, at), j = Conv.judge(bp.auction, au, key), a = au[at];
-    if (j && !cv.counted) { cv.counted = true; Conv.tally(cv.id, j.right); }
+    if (j && !cv.counted) { cv.counted = true; Conv.tally(cv.id, j.right); if (typeof progLog === 'function') progLog('conv', j.right); /* feature: progress */ }
     const who = a.by === 'S' ? 'South (the robot in your seat)' : 'North (your partner)';
     const kc = au[key];
     let verdict;

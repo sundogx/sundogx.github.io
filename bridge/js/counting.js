@@ -308,6 +308,7 @@ function ctAnswer(v) {
   if (CT.phase !== 'ask') return;
   const q = CT.qs[CT.qi]; q.got = v;
   const st = ctStats(); st.n++; if (v === q.ans) st.good++;
+  if (typeof progLog === 'function') progLog('count', v === q.ans); // feature: progress
   if (++CT.qi >= CT.qs.length) {
     CT.phase = 'done'; st.deals++;
     if (CT.qs.every(x => x.got === x.ans)) { st.perfect++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;

@@ -346,6 +346,7 @@ function sqSubmit() {
   const st = sqStats(), ok = Math.abs(v - q.ans) < 1e-9, k = st.k[q.kind] || (st.k[q.kind] = { n: 0, good: 0 });
   k.n++; if (ok) { k.good++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
   if (typeof Local !== 'undefined') Local.set('bridge-sq', st);
+  if (typeof progLog === 'function') progLog('score', ok); // feature: progress
   if (++SQ.qi >= SQ.p.qs.length) SQ.phase = 'done';
   sqRender(); sqFocus();
 }

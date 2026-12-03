@@ -1017,3 +1017,44 @@ select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-vis
   .dg-side { flex: 1 1 100%; }
 }
 @media (max-width: 560px) { #dgLeave { margin-left: auto; } #dealGen .topbar .tt { flex-basis: auto; margin-right: auto; } } /* like the other practice screens: Leave at the right end, here on the title's line */
+
+/* ---------- Your progress (feature: progress, js/progress.js) ---------- */
+/* home: a button in the Review group; on a phone it sits at the right of the group's heading line, out of the grid */
+.modes .pchip .pc-n { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.modes .pchip.met .pc-n { color: var(--pass); font-weight: 600; }
+.modes .pchip .pc-n:empty { display: none; }
+.modes .mgrp:has(> .pchip) { position: relative; }
+.modes .mgrp > .pchip { position: absolute; top: -3px; right: 0; min-height: 0; height: 26px; padding: 0 9px; font-size: 13px; }
+@media (max-width: 339px) { .modes .mgrp > .pchip .pc-n { display: none; } } /* 320 px phones: the count would push the chip over the heading text */
+@media (min-width: 900px) { /* the Review row has two buttons: this one takes the third of its four slots */
+  .modes .mgrp > .pchip { top: 0; bottom: 0; right: auto; left: calc(138px + 2 * ((100% - 138px - 24px) / 4 + 8px)); margin: auto 0; height: 40px; width: calc((100% - 138px - 24px) / 4); font-size: inherit; padding: 7px 8px; }
+}
+.pgbox { max-width: 640px; }
+.pghead { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; margin: 4px 0 6px; }
+.pgtoday { flex: 1 1 220px; }
+.pgmeter { height: 10px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; margin: 6px 0 4px; max-width: 280px; }
+.pgmeter > span { display: block; height: 100%; background: var(--felt); }
+.pgcal { display: grid; grid-template-columns: repeat(7, 16px); gap: 3px; margin-top: 4px; }
+.pgc { display: block; width: 16px; height: 16px; border-radius: 3px; border: 1px solid var(--line); background: var(--panel-2); box-sizing: border-box; }
+.pgc.pad { visibility: hidden; }
+.pgc.some { background: color-mix(in srgb, var(--felt) 35%, var(--panel)); }
+.pgc.met { background: var(--felt); border-color: var(--felt-edge); }
+.pgc.now { outline: 2px solid var(--brass); outline-offset: 0; }
+.pgh { margin: 14px 0 2px; font-size: 15px; }
+.pgtab th[scope="row"] { font-weight: 400; color: var(--ink); }
+.pgtab td, .pgtab th { vertical-align: middle; }
+.pgtab { table-layout: fixed; } /* both tables' columns line up */
+.pgtab tr:first-child > :nth-child(1) { width: 34%; } .pgtab tr:first-child > :nth-child(2) { width: 96px; }
+.pgtab tr:first-child > :nth-child(3) { width: 21%; } .pgtab tr:first-child > :nth-child(4) { width: 15%; } .pgtab tr:first-child > :nth-child(5) { width: 76px; }
+.pgtab .num { text-align: right; padding-right: 10px; }
+.pgbars { display: block; }
+.pgbars .pg-bar { fill: color-mix(in srgb, var(--felt) 55%, var(--panel)); }
+.pgbars .pg-now { fill: var(--felt); }
+.pgbars .pg-none { fill: var(--line); }
+.pg-up { color: var(--pass); white-space: nowrap; }
+.pg-down { color: var(--vul); white-space: nowrap; }
+@media (prefers-color-scheme: dark) { .pg-up, .modes .pchip.met .pc-n { color: #5fcf85; } }
+@media (max-width: 420px) { /* 340 px of table: the answer counts go (they stay in the bars' labels) */
+  .pgtab th:first-child, .pgtab th[scope="row"] { font-size: 13px; } .pgtab .pgbars { width: 62px; height: 22px; } .pgtab .pg-n { display: none; }
+  .pgtab tr:first-child > :nth-child(1) { width: 30%; } .pgtab tr:first-child > :nth-child(2) { width: 66px; } .pgtab tr:first-child > :nth-child(3) { width: 19%; }
+  .pgtab tr:first-child > :nth-child(4) { width: 13%; } .pgtab tr:first-child > :nth-child(5) { width: 64px; } .pgtab .num { padding-right: 4px; } .pgtab .lnk { padding: 0 4px; } }
