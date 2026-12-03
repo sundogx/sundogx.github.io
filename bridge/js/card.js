@@ -65,7 +65,7 @@ const SYSCARD = [
   ]],
   ['Slams', [
     ['Roman Key Card Blackwood 1430: 5{C} 1/4, 5{D} 0/3/5, 5{H} 2 no queen, 5{S} 2 with it; next step asks for the queen; 5NT grand slam try', '', '1S P 2N P 3N P 4N'],
-    ['Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there (ace, king, singleton or void): with one partner bids the next step (then 4NT), without one signs off. Also with spades as trumps where the call has no other meaning (not a control bid); it can take over a natural new suit at the four level', 'a'],
+    ['Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there (ace, king, singleton or void): with one partner bids the next step (then 4NT), without one signs off. Also with spades as trumps where the call has no other meaning (not a control bid); it can take over a natural new suit at the four level. With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3, 5{D} 2), without it 5{H}', 'a', '1N P 4D P 4H P 4S'],
     ['Control bids (first or second round) cheapest first once a major is agreed in a game-forcing auction', ''],
     ['Gerber 4{C} over 1NT / 2NT is answered from a human partner, never used by the robots', ''],
     ['Quantitative 4NT when no suit is agreed and partner last bid notrump', ''],

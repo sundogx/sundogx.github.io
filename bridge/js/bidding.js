@@ -142,6 +142,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off jumpshift -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
+//   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
 //   off kclo      -                  kcAskMeaning               r29 ctlmin29 12-03: the control ask shows slam values (points from SP_ less partner's expected)
 //   off kcstep    -                  rkcbTable,kcAskMeaning     r29 ctlmin29 12-03: answer to the control ask: a step below 4NT with the control (asker keeps asking)
 //   off kcx       -                  kcPlaced                   r29 kcslam29 12-03: after the key-card asker placed the contract, our side bids no more (even over their double of the signoff)
@@ -1815,7 +1816,14 @@ function rkcbTable(ctx) {
   if (pl.m.tag === 'place') return [T_('P', () => true, ANY())];
   if (pl.m.tag === 'kcask') { // answer the control ask: 4NT key cards with the control, else sign off
     const t2 = pl.m.trump, s = pl.m.askS, so = kcAskSignoff(pl.call, t2), c = h => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
-    const step = BID_OFF('kcstep') ? null : kcAskStep(pl.call, t2);
+    const step = BID_OFF('kcstep') ? null : kcAskStep(pl.call, t2), dir = step ? null : kcAskDirect(pl.call, t2);
+    if (dir) { // round 29 (kcdir): no step below 4NT: show key cards at once, the asker keeps asking and places the contract
+      const kc = h => keycards(h, t2), q = h => h.has[t2].includes('Q'), A = (a, m) => MM(0, 37, Object.assign({ art: true, t: 'rkr', trump: t2, a: `Control in ${SNAME[s]} (ace, king, singleton or void) and ${a}` }, m));
+      return [T_(dir[0], h => c(h) && (kc(h) === 1 || kc(h) === 4), A('1 or 4 key cards', { kc: [1, 4] })),
+        T_(dir[1], h => c(h) && (kc(h) === 0 || kc(h) === 3 || kc(h) === 5), A('0, 3 or 5 key cards', { kc: [0, 3, 5] })),
+        T_(dir[2], c, A('2 key cards', { kc: [2] })),
+        T_(so, () => true, MM(0, 37, { t: 'signoff', agree: t2, a: `No control in ${SNAME[s]} (no ace, king, singleton or void): signoff` }))];
+    }
     return [step ? T_(step, c, MM(0, 37, { t: 'kcok', trump: t2, art: true, f: 1, a: `Control in ${SNAME[s]} (ace, king, singleton or void); partner asks for key cards next` }))
       : T_('4N', c, MM(0, 37, { t: 'rkcb', trump: t2, art: true, f: 1, a: `Control in ${SNAME[s]} (ace, king, singleton or void); Roman Key Card Blackwood (1430) for ${SNAME[t2]}: asks for key cards` })),
       T_(so, () => true, MM(0, 37, { t: 'signoff', agree: t2, a: `No control in ${SNAME[s]} (no ace, king, singleton or void): signoff` }))];
@@ -1826,7 +1834,7 @@ function rkcbTable(ctx) {
     const t2 = pl.m.trump, sk = h => SUITS.filter(s => s !== t2 && h.has[s].includes('K')).length;
     return [T_('7' + t2, h => sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5), MM(0, 37, { t: 'place' })), T_('6' + t2, () => true, MM(0, 37, { t: 'place' }))];
   }
-  if (ml && ml.m && ml.m.tag === 'rkcb' && pl.m.tag === 'rkr') return rkcbPlace(ctx, pl, tr);
+  if (ml && ml.m && (ml.m.tag === 'rkcb' || ml.m.tag === 'kcask') && pl.m.tag === 'rkr') return rkcbPlace(ctx, pl, tr);
   if (ml && ml.m && ml.m.tag === 'qask' && pl.m.tag === 'qr') {
     const hasQ = +pl.call[0] === 6;
     return [
@@ -1930,6 +1938,12 @@ function kcAskStep(call, tr) { // partner's answer with the control: the cheapes
   for (const s of SUITS.slice().reverse()) { const c = '4' + s; if (s !== tr && bidValue(c) > bidValue(call) && bidValue(c) < bidValue(kcAskSignoff(call, tr))) return c; }
   return null;
 }
+function kcAskDirect(call, tr) { // round 29 (kcdir): with no step, three key-card answers below the signoff (only 4S with hearts trumps: 4NT 5C 5D), else null
+  if (BID_OFF('kcdir')) return null;
+  const so = kcAskSignoff(call, tr), r = [];
+  for (let v = bidValue(call) + 1; v < bidValue(so) && r.length < 3; v++) r.push(`${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`);
+  return r.length === 3 ? r : null;
+}
 function kcAskMeaning(ctx, call) {
   if (BID_OFF('kcask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || call[1] === 'N') return null;
   const st = call[1];
@@ -1940,8 +1954,8 @@ function kcAskMeaning(ctx, call) {
   const tr = m4.trump;
   if (Math.max(ctx.Me.mn[tr], ctx.Me.bal ? 2 : 0) + Math.max(ctx.P.mn[tr], ctx.P.bal ? 2 : 0) < 8) return null; // (a balanced hand has 2+)
   const so = kcAskSignoff(call, tr);
-  const step = BID_OFF('kcstep') ? null : kcAskStep(call, tr), lo = BID_OFF('kclo') ? ctx.Me.lo : Math.max(ctx.Me.lo, SP_() - Math.round(pExp(ctx)));
-  return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step || '4NT (key cards)'}, without one ${so} (signoff)`, t: 'kcask' }), { askS: st });
+  const step = BID_OFF('kcstep') ? null : kcAskStep(call, tr), dir = step ? null : kcAskDirect(call, tr), lo = BID_OFF('kclo') ? ctx.Me.lo : Math.max(ctx.Me.lo, SP_() - Math.round(pExp(ctx)));
+  return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step || (dir ? `key cards (${dir[0].replace('N', 'NT')} 1 or 4, ${dir[1]} 0 or 3, ${dir[2]} 2)` : '4NT (key cards)')}, without one ${so} (signoff)`, t: 'kcask' }), { askS: st });
 }
 function kcAsk(ctx, h, T, call) {
   if (call !== '4N' || BID_OFF('kcask')) return null;
