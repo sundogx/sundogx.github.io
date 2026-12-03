@@ -10,6 +10,7 @@
 // everything after that works from the view alone.
 if (typeof require !== 'undefined' && typeof SEATS === 'undefined') Object.assign(globalThis, require('./engine.js'));
 if (typeof require !== 'undefined' && typeof botPlay === 'undefined') globalThis.botPlay = require('./bots.js').botPlay;
+if (typeof require !== 'undefined' && typeof botCall === 'undefined') globalThis.botCall = require('./bots.js').botCall;
 
 // What a seat's calls say about its hand: HCP range and suit lengths, as soft limits for the sampler.
 // Uses shown() from js/bidding.js when it is loaded (what the robots' own system says each call shows: the
@@ -581,11 +582,13 @@ function ddDeals(view, opts, t0 = ddNow()) {
   // (opts.exactK: solve the best exactK of them, default all)
   let pens = [], pool = opts.exact ? ddEnumerate(view, opts.exact, pens, opts) : null;
   if (pool) {
-    const ws = pool.map((h, i) => ddConsistency(view, h, opts) * Math.pow(opts.penBase != null ? opts.penBase : 0.7, pens[i]));
+    const xf = ddXcheck(view, opts, pool);
+    const ws = pool.map((h, i) => ddConsistency(view, h, opts) * Math.pow(opts.penBase != null ? opts.penBase : 0.7, pens[i]) * (xf ? xf(h) : 1));
     const order = pool.map((h, i) => i).sort((a, b) => ws[b] - ws[a]).slice(0, opts.exactK || pool.length);
     return { deals: order.map(i => pool[i]), weights: order.map(i => ws[i]), exact: true };
   }
   pens = []; pool = ddSample(view, opts.pool, rand, 0, pens, opts);
+  const xf = ddXcheck(view, opts, pool);
   // the play check costs time on every layout: on a slow device score only as many as fit in a share of the budget
   const consMs = opts.consMs != null ? opts.consMs : budget * 0.3, pb = opts.penBase != null ? opts.penBase : 0.7;
   // late in the play the same layout is often dealt several times: its check is done once (opts.memo false: every time)
@@ -594,7 +597,8 @@ function ddDeals(view, opts, t0 = ddNow()) {
   const ws = [], memo = opts.memo === false ? null : new Map(), top = [], cut = opts.floor !== false && !opts.exact;
   for (let i = 0; i < pool.length; i++) {
     if (i >= k && ddNow() - t0 > consMs) { pool.length = i; break; }
-    const key = memo && ddKey(pool[i]), pf = Math.pow(pb, pens[i] || 0);
+    const p0 = Math.pow(pb, pens[i] || 0), key = memo && ddKey(pool[i]);
+    const pf = p0 * (xf ? xf(pool[i], cut && top.length >= k ? top[k - 1] / p0 : 0) : 1);
     const floor = cut && top.length >= k ? top[k - 1] / pf : 0;
     let w = memo ? memo.get(key) : undefined;
     if (w === undefined) { w = ddConsistency(view, pool[i], opts, floor); if (memo) memo.set(key, w); }
@@ -607,6 +611,58 @@ function ddDeals(view, opts, t0 = ddNow()) {
   }
   const order = pool.map((h, i) => i).sort((a, b) => ws[b] - ws[a]); // stable: ties keep the sampler's order
   return { deals: order.slice(0, k).map(i => pool[i]), weights: opts.weigh ? order.slice(0, k).map(i => ws[i]) : null };
+}
+// The double (and redouble) of the final contract, read by the robots' own bidding (round 26): a layout in which a hidden
+// player who doubled or redoubled the final contract would not have made that call with its hand there (js/bidding.js
+// botCall on the auction before it) has its weight multiplied by opts.wX (default DD_WX; 1 = off). shown() reads little
+// from the robots' judgement doubles (ddXpenLimit above), but botCall reproduces them: on robot auctions only ~44% of the
+// layouts the sampler deals would have doubled. Returns h -> factor, or null when there is nothing to check.
+const DD_WX = 1;
+// opts.wA (default DD_WA; 1 = off): the same for every other call of every hidden player, in doubled contracts;
+// opts.wAU: the same in undoubled contracts (test knob, default off).
+const DD_WA = 1;
+function ddXcheck(view, opts, pool = null) {
+  const dbl = !!view.contract.doubled, a = view.auction;
+  const wx = opts.wX != null ? opts.wX : DD_WX, wa = dbl ? (opts.wA != null ? opts.wA : DD_WA) : opts.wAU != null ? opts.wAU : 1;
+  if (!(wa < 1 || (dbl && wx < 1)) || typeof botCall !== 'function' || !a || !a.length) return null;
+  let lb = -1;
+  a.forEach((q, i) => { if (bidValue(q.call) >= 0) lb = i; });
+  const checks = [], fac = {};
+  for (let i = 0; i < a.length; i++) {
+    if (view.known[a[i].by]) continue;
+    const x = i > lb && (a[i].call === 'X' || a[i].call === 'XX') ? wx : wa;
+    if (x < 1) { checks.push(i); fac[i] = x; }
+  }
+  if (!checks.length) return null;
+  const { playedBy } = ddUnseen(view), dealer = a[0].by, memo = new Map();
+  const fits = (h, i) => {
+    const s = a[i].by, full = sortHand(h[s].concat(playedBy[s])), key = i + ':' + full.join('');
+    let ok = memo.get(key);
+    if (ok === undefined) {
+      try { ok = botCall(full, s, dealer, a.slice(0, i), view.vul).call === a[i].call; } catch (e) { ok = true; }
+      memo.set(key, ok);
+    }
+    return ok;
+  };
+  // opts.xRelax (layouts, e.g. 32): a hidden player whose calls none of the first xRelax layouts of pool fits (a human, or a
+  // robot of another strength) is left out: its calls don't read like the robots'.
+  if (opts.xRelax && pool && pool.length) {
+    const head = pool.slice(0, opts.xRelax);
+    for (const s of new Set(checks.map(i => a[i].by))) {
+      const mine = checks.filter(i => a[i].by === s);
+      if (!head.some(h => mine.every(i => fits(h, i)))) for (const i of mine) checks.splice(checks.indexOf(i), 1);
+    }
+    if (!checks.length) return null;
+  }
+  checks.sort((i, j) => fac[i] - fac[j]); // the double first: it rules out the most layouts
+  return (h, floor = 0) => { // floor: stop once the factor is below it (the layout can't be among the k solved; see ddDeals)
+    let f = 1;
+    for (const i of checks) {
+      if (f < floor) break;
+      if (!fits(h, i)) f *= fac[i];
+    }
+    return f;
+  };
 }
 function ddKey(h) { return SEATS.map(s => h[s].slice().sort().join('')).join('|'); }
 // Solves the layouts in order until the budget: stops before a solve that would probably end past opts.ms, once it
@@ -649,4 +705,4 @@ function ddDecide(view, results, weights, opts) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { DD_LIMX, ddEndXpen, ddEnumerate, ddSeatPen, ddConsistency, ddAuctionLimits, ddView, ddLegal, ddClasses, ddLeadCards, ddSample, ddPBN, ddJob, ddRun, ddSolveRaw, ddTableRaw, ddInstance, ddSolver, ddPick, ddWorthIt, ddChoose, ddOpts, ddDeals, ddSolveDeals, ddDecide };
+if (typeof module !== 'undefined') module.exports = { ddXcheck, DD_LIMX, ddEndXpen, ddEnumerate, ddSeatPen, ddConsistency, ddAuctionLimits, ddView, ddLegal, ddClasses, ddLeadCards, ddSample, ddPBN, ddJob, ddRun, ddSolveRaw, ddTableRaw, ddInstance, ddSolver, ddPick, ddWorthIt, ddChoose, ddOpts, ddDeals, ddSolveDeals, ddDecide };

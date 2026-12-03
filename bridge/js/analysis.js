@@ -358,8 +358,10 @@ function downloadText(name, text, type = 'text/plain') {
 // js/ddplay.js ddConsistency): 96 layouts are dealt and the K that best fit the play so far are solved, weighted by fit.
 // relax/stop (ddSample): a player whose auction limits almost no layout meets (a human's odd bid) has them dropped, and
 // dealing stops early when few layouts fit.
+// wX/wA (declarer only, doubled contracts; js/ddplay.js ddXcheck, round 26): a layout in which a defender would not have
+// made its calls by the robots' own bidding (botCall) weighs less: x0.1 for the double of the final contract, x0.5 for each other call.
 const RobotDD = { w: null, n: 0, wait: new Map(), fails: 0, K: 24, MIN_K: 8, BUDGET_MS: 1500, LEADS: true, LEAD_TOL: 30, SPLIT_TRICKS: 2,
-  DECL: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1 }, DEF: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
+  DECL: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1, wX: 0.25, wA: 0.7 }, DEF: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
 function robotDDWorker() {
   if (RobotDD.w) return RobotDD.w;
   const w = RobotDD.w = ddNewWorker();

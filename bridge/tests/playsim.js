@@ -17,6 +17,7 @@
 // (an X of {"heur":1} is the heuristic robot, botPlay/botLead: the Beginner strength in js/learn.js)
 // The base ("current") settings are the page's (RobotDD in js/analysis.js, without its time budget); CUR_JSON replaces
 // them, e.g. CUR_JSON='{…,"limits":"min"}' for the earlier auction limits. Options of X apply to the side's own settings too.
+// XONLY=1: only the boards whose auction ended doubled or redoubled (the rest are skipped and count as no board).
 // W (4th argument) workers; seed (5th): use a fresh seed for held-out numbers.
 // Reports, for the side whose play changed: IMPs per board and tricks per board (mean ± standard error),
 // how many boards changed, and the time per sampled decision.
@@ -105,8 +106,8 @@ if (isMainThread) {
     const ct = finalContract(auction);
     if (ct && process.env.DBL && !ct.doubled) ct.doubled = +process.env.DBL;
     const res = {};
-    if (ct) {
-      const base = (await playOut(hands, auction, ct, vul, () => false)).decl;
+    if (ct && !(process.env.XONLY && !ct.doubled)) { // XONLY=1: only boards whose auction ended doubled (round 26)
+      const heurOnly = variants.some(v => !/^n/.test(v)), base = heurOnly ? (await playOut(hands, auction, ct, vul, () => false)).decl : 0;
       const baseScore = scoreContract(ct, base, vul);
       const decl = s => sameSide(s, ct.declarer);
       const sel = {

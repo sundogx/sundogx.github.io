@@ -159,13 +159,15 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 |---|---|---|
 | `heurstim.js` | **Canonical** heuristic card play vs previous heuristic (cmp / leak) | 2.3 s for `100 cmp heurstim 2` |
 | `defsim.js` | **Canonical** defence feature, paired | ~1 min a 600 boards (est.) |
-| `playsim.js` | DD-sampling robot vs heuristic, whole boards | slow: ~0.2-0.3 s a decision |
+| `playsim.js` | DD-sampling robot vs heuristic, whole boards (`XONLY=1`: doubled boards only) | slow: ~0.2-0.3 s a decision |
 | `ddacc.js` | DD-sampling decisions scored DD (current vs NEW options) | minutes a 200 boards |
 | `leadsim.js` | Opening leads: gen data set, then score/fit/tune | gen slow, score fast |
 | `heurfit.js` | Fit heuristic suit-choice weights to DD/rollout targets | minutes |
 | `r19-stim.js` | Rollouts on/off (ROLL_* knobs) against the heuristic; used by roll22 | as heurstim |
 | `r19-vsdd.js` | Rollouts against DD-sampling opponents | slow |
 | `r19-ddacc.js` | Rollouts' changed decisions scored DD on the real deal | minutes |
+| `r26-ddacc-x.js` | Round 26: decisions on page-like play (all seats sampling, as round 24's r24-ddacc-dd.js), `XONLY=1` doubled boards only, `ODD=1` | ~4 s a played board, 4 workers |
+| `r26-ddtime.js` | Round 26: page-budget time per decision, current vs NEW, `SLOW=4` phone, `XONLY=1` | minutes for 10 boards |
 | `ddacc-lim.js` | Round 13-14 copy of ddacc.js with LVF/LIMF filters (auction limit work) | superseded by ddacc.js except for LIMF |
 | `r18-stim.js` | Superseded by r19-stim.js (round 18 copy of heurstim, SIDE=) | |
 | `r18-clsacc.js` | Obsolete: round 18 ddClasses fix check (copy of ddacc) | |
