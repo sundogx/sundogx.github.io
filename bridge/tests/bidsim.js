@@ -30,13 +30,23 @@ for(const x of featAll.filter(x=>x.startsWith('k:'))){const[k,v]=x.slice(2).spli
 const BO=process.env.BOTOFF, offAll=BO==='old'?['fin','hold','second','trlead','balance','pendbl']:BO?BO.split(','):undefined, offVar=offAll;
 const SEED=process.argv[4]||'99', LCG=!!process.env.LCG, END=!!process.env.END;
 const W=Math.max(1,Math.min(N,+process.argv[5]||Math.max(1,os.cpus().length-2)));
-function bid(hands,dealer,vul,varSide){const auction=[];
+// Round 29: every call is read with the knobs of the side that made it (globalThis.BID_SIDES, js/bidding.js
+// auctionMetas), in the bidding and in the card play's reading of the auction (shown(), endgame limits), so the side
+// without the feature reads the feature side's artificial calls by the feature side's system, as an opponent told the
+// system would. Before round 29 the off side read the whole auction with its own knobs, and the card play read every
+// auction with all features on: OLDREAD=1 restores that for exact reproduction of older numbers.
+const OR=process.env.OLDREAD||'',OLDREAD=OR==='1',OLDBID=OLDREAD||OR==='bid',OLDPLAY=OLDREAD||OR==='play'; // OLDREAD=bid / =play: the old reading in the bidding / the play only (diagnosis)
+const sidesFor=varSide=>{const on={off:[],k:hasK?KN:undefined},off={off:feat};return{NS:varSide==='NS'?on:off,EW:varSide==='EW'?on:off}};
+const sidesMark=varSide=>({_sides:varSide||'-'}); // only in the play's memo keys (js/bots.js endLimits, js/ddplay.js ddMetas read [BID_OFF, BID_K])
+function bid(hands,dealer,vul,varSide){const auction=[];if(!OLDBID)globalThis.BID_SIDES=sidesFor(varSide);
  while(!auctionOver(auction)){const s=auctionTurn(dealer,auction);const v=varSide&&sideOf(s)===varSide;globalThis.BOT_OFF=v?offVar:offAll;globalThis.BID_OFF=v?[]:feat;globalThis.BID_K=v&&hasK?KN:undefined;
   const r=B.botCall(hands[s],s,dealer,auction,vul);auction.push(r.alert?{call:r.call,by:s,alert:r.alert}:{call:r.call,by:s});if(auction.length>60)break}
- globalThis.BOT_OFF=offAll;globalThis.BID_OFF=undefined;globalThis.BID_K=undefined;return{auction,key:auction.map(a=>a.call).join(' ')}}
+ globalThis.BOT_OFF=offAll;globalThis.BID_OFF=undefined;globalThis.BID_K=undefined;globalThis.BID_SIDES=undefined;return{auction,key:auction.map(a=>a.call).join(' '),varSide}}
 // the score of a bid board, played by the heuristic robots (deterministic: played only when an auction changed)
 function play(hands,vul,b){const ct=finalContract(b.auction);if(!ct)return 0;
+ if(!OLDPLAY){globalThis.BID_SIDES=sidesFor(b.varSide);globalThis.BID_K=sidesMark(b.varSide)}
  const t={hands,auction:b.auction,contract:ct,play:{tricks:[]}};if(END){t.phase='play';t.vul=vul}for(let i=0;i<52;i++){const s=playTurn(t.play,ct);applyPlay(t.play,ct,s,B.botPlay(t,s))}
+ globalThis.BID_SIDES=undefined;globalThis.BID_K=undefined;
  return scoreNS(ct,tricksWon(t.play,ct).decl,vul)}
 function dealer(){if(!LCG)return seededRand((process.env.BIDSIM_PREFIX||'bidsim-')+SEED);
  let seed=+SEED;return()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}} // the old LCG (LCG=1)
@@ -52,7 +62,7 @@ function rows(w){const rnd=dealer();const out=[];
 function report(all){let imps=0,sq=0,n=0,changed=0,nd=0,dsq=0;const sw=[];
  all.sort((a,b)=>a[0]-b[0]);for(const[g,r]of all){let d=0;for(const[im,ch,k]of r){if(ch){changed++;sw.push([im,g+1,k])}imps+=im;sq+=im*im;n++;d+=im}nd++;dsq+=d*d}
  const mean=imps/n,se=Math.sqrt((sq/n-mean*mean)/n),seSum=Math.sqrt(Math.max(0,dsq-imps*imps/nd));
- console.log(`SUM ${featAll.join('+')} seed ${SEED}${LCG?' (old LCG deals)':''}: changed ${changed}, sum ${imps} ± ${seSum.toFixed(0)} IMPs over ${n} trials (${nd} deals; ${(imps/n).toFixed(5)} a board)`);
+ console.log(`SUM ${featAll.join('+')} seed ${SEED}${LCG?' (old LCG deals)':''}${OR?' (OLDREAD='+OR+')':''}: changed ${changed}, sum ${imps} ± ${seSum.toFixed(0)} IMPs over ${n} trials (${nd} deals; ${(imps/n).toFixed(5)} a board)`);
  const S=+(process.env.SHOW||0);if(S){sw.sort((a,b)=>Math.abs(b[0])-Math.abs(a[0]));for(const x of sw.slice(0,S))console.log(x[0],'board',x[1],x[2])}
  console.log(`${featAll.join('+')}: ${n} trials, auctions changed ${changed}, ${mean.toFixed(3)} ± ${se.toFixed(3)} IMPs per board for the side using it`)}
 if(!isMainThread)parentPort.postMessage(rows(workerData.w));

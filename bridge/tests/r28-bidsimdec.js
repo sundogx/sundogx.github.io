@@ -10,9 +10,10 @@ if(isMainThread){const all=[];let live=W;for(let w=0;w<W;w++){const wk=new Worke
   for(const k in g){const a=g[k],m=a.s/a.n;console.log(k.padEnd(28),a.n,'sum',a.s,'±',Math.sqrt(a.n*(a.s2/a.n-m*m)).toFixed(0))}}}
 else{Object.assign(globalThis,require(R+'js/engine.js'));const B=require(R+'js/bots.js');
  const feat=['sq4r'],KN={sq4q:0};
- function bid(hands,dealer,vul,varSide){const auction=[];while(!auctionOver(auction)){const s=auctionTurn(dealer,auction);const v=varSide&&sideOf(s)===varSide;globalThis.BID_OFF=v?[]:feat;globalThis.BID_K=v?KN:undefined;const r=B.botCall(hands[s],s,dealer,auction,vul);auction.push(r.alert?{call:r.call,by:s,alert:r.alert}:{call:r.call,by:s});if(auction.length>60)break}globalThis.BID_OFF=undefined;globalThis.BID_K=undefined;return auction}
- function play(hands,vul,auction,lead){const ct=finalContract(auction);if(!ct)return{sc:0};const t={hands,auction,contract:ct,play:{tricks:[]},phase:'play',vul};let ld=null;
-  for(let i=0;i<52;i++){const s=playTurn(t.play,ct);const c=(i===0&&lead)?lead:B.botPlay(t,s);if(i===0)ld=c;applyPlay(t.play,ct,s,c)}const tr=tricksWon(t.play,ct).decl;return{sc:scoreNS(ct,tr,vul),ld,tr,ct}}
+ const OLDREAD=!!process.env.OLDREAD,sidesFor=v=>{const on={off:[],k:KN},off={off:feat};return{NS:v==='NS'?on:off,EW:v==='EW'?on:off}}; // round 29: calls read with their side's knobs, in bidding and play (OLDREAD=1: as in round 28)
+ function bid(hands,dealer,vul,varSide){const auction=[];if(!OLDREAD)globalThis.BID_SIDES=sidesFor(varSide);while(!auctionOver(auction)){const s=auctionTurn(dealer,auction);const v=varSide&&sideOf(s)===varSide;globalThis.BID_OFF=v?[]:feat;globalThis.BID_K=v?KN:undefined;const r=B.botCall(hands[s],s,dealer,auction,vul);auction.push(r.alert?{call:r.call,by:s,alert:r.alert}:{call:r.call,by:s});if(auction.length>60)break}globalThis.BID_OFF=undefined;globalThis.BID_K=undefined;globalThis.BID_SIDES=undefined;auction.varSide=varSide;return auction}
+ function play(hands,vul,auction,lead){const ct=finalContract(auction);if(!ct)return{sc:0};if(!OLDREAD){globalThis.BID_SIDES=sidesFor(auction.varSide);globalThis.BID_K={_sides:auction.varSide||'-'}}const t={hands,auction,contract:ct,play:{tricks:[]},phase:'play',vul};let ld=null;
+  for(let i=0;i<52;i++){const s=playTurn(t.play,ct);const c=(i===0&&lead)?lead:B.botPlay(t,s);if(i===0)ld=c;applyPlay(t.play,ct,s,c)}globalThis.BID_SIDES=undefined;globalThis.BID_K=undefined;const tr=tricksWon(t.play,ct).decl;return{sc:scoreNS(ct,tr,vul),ld,tr,ct}}
  const rnd=seededRand('bidsim-'+SEED);const out=[];
  for(let g=0;g<N;g++){const hands=deal(rnd);if(g%W!==workerData.w)continue;const bn=g+1,dl=boardDealer(bn),vul=boardVul(bn);
   const a0=bid(hands,dl,vul,null),k0=a0.map(a=>a.call).join(' ');let p0=null;

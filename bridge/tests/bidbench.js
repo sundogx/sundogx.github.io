@@ -11,6 +11,9 @@ const B=require(path.resolve(process.argv[2]||path.join(__dirname,'../js/bidding
 const N=+process.argv[3]||20000, OUT=process.argv[4]||'-', MODE=process.argv[5]||'both';
 if(process.argv[6]&&process.argv[6]!=='-')globalThis.BID_OFF=process.argv[6].split(',');
 if(process.argv[7]){const K={};for(const x of process.argv[7].split(',')){const[k,v]=x.split('=');K[k]=+v}globalThis.BID_K=K}
+// SIDES=1 (round 29): the same knobs again as BID_SIDES for both sides (the harness hook that reads each call with its
+// maker's knobs): the output must be identical to the run without it.
+if(process.env.SIDES){const x={off:globalThis.BID_OFF,k:globalThis.BID_K};globalThis.BID_SIDES={NS:x,EW:x}}
 const rnd=seededRand('auditbid-1');const lines=[];let calls=0;
 const t0=process.hrtime.bigint();let tb=0n;
 for(let g=0;g<N;g++){const hands=deal(rnd),bn=g+1,dl=boardDealer(bn),vul=boardVul(bn);const auction=[];

@@ -1965,11 +1965,22 @@ function mId(m) {
   if (id === undefined) { const k = JSON.stringify(m, numRep); id = mIdOf.get(k); if (id === undefined) mIdOf.set(k, id = mIdOf.size); mIds.set(m, id); }
   return id;
 }
+// (harness speed) BID_SIDES swaps the knobs call by call: keep the memos of the last few knob sets instead of
+// starting over at every swap (one knob set in the page: only the first call lands here)
+const tblSets = new Map();
+function tblSwap(knobs) {
+  tblSets.set(tblKnobs, { tblMemo, mIds, mIdOf });
+  const o = tblSets.get(knobs);
+  if (o) { tblSets.delete(knobs); ({ tblMemo, mIds, mIdOf } = o); } else { tblMemo = new Map(); mIds = new WeakMap(); mIdOf = new Map(); }
+  tblKnobs = knobs;
+  while (tblSets.size > 4) tblSets.delete(tblSets.keys().next().value);
+}
 function freezeM(m) { if (m && typeof m === 'object' && !Object.isFrozen(m)) { for (const k in m) if (m[k] && typeof m[k] === 'object') Object.freeze(m[k]); Object.freeze(m); } }
 function tablesFor(ctx) {
   if (ctx.see || ctx.items.length > TBL_N) return tablesFor0(ctx);
   const o = globalThis.BID_OFF, k = globalThis.BID_K, knobs = !o && !k ? '[null,null]' : JSON.stringify([o || null, k || null], numRep);
-  if (knobs !== tblKnobs || mIdOf.size > MID_KEEP) { tblMemo = new Map(); mIds = new WeakMap(); mIdOf = new Map(); tblKnobs = knobs; }
+  if (knobs !== tblKnobs) tblSwap(knobs);
+  if (mIdOf.size > MID_KEEP) { tblMemo = new Map(); mIds = new WeakMap(); mIdOf = new Map(); }
   let key = ctx.seat + ctx.vul;
   for (const x of ctx.items) key += '|' + x.by + x.call + ':' + mId(x.m);
   const T0 = tblMemo.get(key);
@@ -2393,11 +2404,23 @@ function convertX(ctx, h) {
 // starts with the same calls as one of them (the usual case: the next robot call, shown(), the play; the drills'
 // check alternates between branches of one auction) reuses them and explains only the new calls.
 // A call's meaning depends only on the calls before it (call and seat), vul and the test knobs BID_OFF/BID_K.
+// Harness only (round 29): globalThis.BID_SIDES = { NS: { off: [...], k: {...} }, EW: {...} } reads every call with the
+// knobs of the side that made it (as BID_OFF / BID_K while that call is explained), so a comparison side that bids
+// without a feature still reads the feature side's calls by the feature side's system (full disclosure). The caller's
+// own BID_OFF / BID_K are ignored: botCall too bids with its seat's side's knobs. Unset in the page and the server (all four seats play one system):
+// nothing below changes then.
 const METAS_KEEP = 6;
 let metasMemos = [];
 const metasKnobs = () => { const o = globalThis.BID_OFF, k = globalThis.BID_K; return !o && !k ? '[null,null]' : JSON.stringify([o || null, k || null]); };
+const sideKnobs = (S, by) => { const x = S[by === 'N' || by === 'S' ? 'NS' : 'EW'] || {}; return [x.off && x.off.length ? x.off : undefined, x.k && Object.keys(x.k).length ? x.k : undefined]; };
+const sidesKey = S => 'sides' + JSON.stringify([sideKnobs(S, 'N'), sideKnobs(S, 'E')].map(([o, k]) => [o || null, k || null]));
+function explainBySide(S, prefix, by, call, metas, vul) { // explainCall with the knobs of by's side
+  const o0 = globalThis.BID_OFF, k0 = globalThis.BID_K, [o, k] = sideKnobs(S, by);
+  globalThis.BID_OFF = o; globalThis.BID_K = k;
+  try { return explainCall(prefix, by, call, metas, vul); } finally { globalThis.BID_OFF = o0; globalThis.BID_K = k0; }
+}
 function auctionMetas(auction, vul) { // what every call so far means, by the system
-  const knobs = metasKnobs();
+  const S = globalThis.BID_SIDES, knobs = S ? sidesKey(S) : metasKnobs();
   let c = null, n = -1;
   for (const x of metasMemos) {
     if (x.vul !== vul || x.knobs !== knobs) continue;
@@ -2410,7 +2433,7 @@ function auctionMetas(auction, vul) { // what every call so far means, by the sy
     const r = c.metas.slice(0, n); c.ret = r; c.retA = auction; return r;
   }
   const metas = c ? c.metas.slice(0, n) : [];
-  for (let i = metas.length; i < auction.length; i++) metas.push(explainCall(auction.slice(0, i), auction[i].by, auction[i].call, metas, vul));
+  for (let i = metas.length; i < auction.length; i++) metas.push(S ? explainBySide(S, auction.slice(0, i), auction[i].by, auction[i].call, metas, vul) : explainCall(auction.slice(0, i), auction[i].by, auction[i].call, metas, vul));
   const m = { vul, knobs, calls: auction.map(a => a.call), bys: auction.map(a => a.by), metas: metas.slice(), ret: metas, retA: auction };
   // the new memo replaces one it extends
   metasMemos = [m].concat(metasMemos.filter(x => !(x === c && n === c.calls.length))).slice(0, METAS_KEEP);
@@ -2422,7 +2445,10 @@ function auctionMetas(auction, vul) { // what every call so far means, by the sy
 function metasAdd(auction, vul, metas, by, call, m) {
   const c = metasMemos[0], n = auction.length;
   if (!c || c.ret !== metas || c.retA !== auction || c.vul !== vul || metas.length !== n || c.calls.length < n) return;
-  if (c.knobs !== metasKnobs()) return;
+  const S = globalThis.BID_SIDES;
+  if (c.knobs !== (S ? sidesKey(S) : metasKnobs())) return;
+  if (S) { const [o, k] = sideKnobs(S, by), o0 = globalThis.BID_OFF, k0 = globalThis.BID_K; // m was read with the caller's knobs: keep it only when they are by's side's
+    if (JSON.stringify([o || null, k || null]) !== JSON.stringify([o0 && o0.length ? o0 : null, k0 && Object.keys(k0).length ? k0 : null])) return; }
   c.ret = c.retA = null;
   if (c.calls.length === n) { c.calls.push(call); c.bys.push(by); c.metas.push(m); return; }
   if (c.calls[n] === call && c.bys[n] === by) return; // the memo has this call already
@@ -2492,7 +2518,9 @@ function penaltyWhy(j) {
 // vul ('None', 'NS', 'EW', 'Both') is optional: without it the robots bid as if nobody were vulnerable.
 function botCall(hand, seat, dealer, auction, vul) {
   let r = null;
-  try { r = chooseCall(hand, seat, auction, vul); } catch (e) { r = null; if (globalThis.BID_DEBUG) throw e; }
+  const S = globalThis.BID_SIDES, o0 = globalThis.BID_OFF, k0 = globalThis.BID_K; // harness only: seat's side's knobs (see auctionMetas)
+  if (S) [globalThis.BID_OFF, globalThis.BID_K] = sideKnobs(S, seat);
+  try { r = chooseCall(hand, seat, auction, vul); } catch (e) { r = null; if (globalThis.BID_DEBUG) throw e; } finally { if (S) { globalThis.BID_OFF = o0; globalThis.BID_K = k0; } }
   if (!r) return { call: 'P' };
   // (speed) = legalCalls(dealer, auction).includes(r.call), without building the list
   const lb = lastBid(auction), lnp = lastNonPass(auction), xOK = !!lnp && !sameSide(lnp.by, auctionTurn(dealer, auction));

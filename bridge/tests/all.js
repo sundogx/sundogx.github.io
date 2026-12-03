@@ -4,7 +4,7 @@
 const { spawn } = require('child_process');
 const os = require('os'), path = require('path');
 const TESTS = [
-  ['test.js'], ['rubbertest.js'], ['minitest.js', '200'], ['ddtest.js', '200'], ['bidfuzz.js', '1000'], ['describe.js', '500'], ['bidknobs.js'],
+  ['test.js'], ['rubbertest.js'], ['minitest.js', '200'], ['ddtest.js', '200'], ['bidfuzz.js', '1000'], ['describe.js', '500'], ['bidknobs.js'], ['bidsides.js'],
   ['rulesfuzz.js', '600'], ['sharetest.js'], ['dealgentest.js'], ['countingtest.js'], ['progresstest.js'], ['scoringtest.js'], ['defencetest.js', '15'], ['declarertest.js', '15'], ['missedtest.js'], ['drilltest.js'], ['drillbidtest.js'], ['flashcards.js'], ['convtest.js'], ['syscardtest.js'], ['bidreviewtest.js'], ['playfromtest.js'], ['workerbuild.js'], ['sim.js', { last: true }],
 ];
 // js/min/ (the minified copies the page loads) is committed, and later steps regenerate it, so check it first: a stale copy would ship old code.

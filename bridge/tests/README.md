@@ -21,7 +21,7 @@ says what each one is for, how long it takes and which one to use.
 
 | Question | Canonical | Notes |
 |---|---|---|
-| Does a bidding change gain? (card play) | `bidsim.js` | Paired, BID_OFF key or `k:knob=value`; heuristic card play. Deals `seededRand('bidsim-'+seed)`. |
+| Does a bidding change gain? (card play) | `bidsim.js` | Paired, BID_OFF key or `k:knob=value`; heuristic card play. Deals `seededRand('bidsim-'+seed)`. Since round 29 each call is read with its maker's side's knobs (`BID_SIDES`), in bidding and play; `OLDREAD=1` = the old caller-knob reading (also bidslam19, r28-bidsimdec). |
 | Does a bidding change gain? (double dummy) | `bidslam19.js` | Owner rule (2026-12-01): judge slam bidding by double dummy. Solves only deals whose auction changed, so 100,000s of deals are cheap. |
 | Where does the bidding lose? | `bidpar.js`, `bidloss.js` | Need the DD cache from `bidddsim.js` for the seed first. |
 | Where do strong / slam auctions lose? (double dummy) | `slamleak26.js` | Uncontested auctions after 2C, 2NT or 29+ HCP, grouped by auction prefix vs the best making contract; solves its own DD cache (300,000 deals ~25 min). |
@@ -191,6 +191,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `endbench.mjs` | botEndgame decisions + node counts (identical-decision check) | ~1 min |
 | `solverbench.mjs` | Claim solver node counts + hash (identical-result check) | 1.7 s (600 positions) |
 | `bidbench.js` | **Canonical** robot bidding speed + every call (identity) | ~20 s at 20,000 deals |
+| `bidsides.js` | Round 29: `BID_SIDES` harness hook (each call read with its side's knobs) works and restores knobs; in npm test | <1 s |
 | `drbidbench.js` | drBidExtract speed + identity | ~10 s |
 | `serverbench.mjs` | Worker bench (see server tests) | 2 s |
 

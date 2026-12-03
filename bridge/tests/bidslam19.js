@@ -36,8 +36,11 @@ const parseSpec = spec => {
 if (!isMainThread && workerData.kind === 'bid') {
   const BID = require('../js/bidding.js');
   const { N, spec, seed, w, W } = workerData, { T, B } = parseSpec(spec), MINH = +(process.env.MINHCP || 0);
+  // round 29: each call is read with its side's knobs (BID_SIDES, js/bidding.js auctionMetas); OLDREAD=1: the caller's knobs read the whole auction (before round 29)
+  const OLDREAD = !!process.env.OLDREAD;
   const bidOnce = (hands, dealer, vul, testSide) => {
     const auction = [];
+    globalThis.BID_SIDES = OLDREAD ? undefined : { NS: testSide === 'NS' ? T : B, EW: testSide === 'EW' ? T : B };
     while (!auctionOver(auction)) {
       const s = auctionTurn(dealer, auction), t = testSide && sideOf(s) === testSide ? T : B;
       globalThis.BID_OFF = t.off; globalThis.BID_K = t.k;
@@ -45,6 +48,7 @@ if (!isMainThread && workerData.kind === 'bid') {
       auction.push(r.alert ? { call: r.call, by: s, alert: r.alert } : { call: r.call, by: s });
       if (auction.length > 60) break;
     }
+    globalThis.BID_SIDES = undefined;
     const ct = finalContract(auction);
     return { ct, key: auction.map(a => a.call).join(' ') };
   };
@@ -102,7 +106,7 @@ async function solve(seed, list) {
       for (const [b, sgn, side] of [[x.b1, 1, 'NS'], [x.b2, -1, 'EW']]) if (b.key !== x.b0.key) { C++; sw.push([sgn * toImps(sc(b) - s0), seed, x.g + 1, side, x.b0.key, b.key]); }
       S += d; Q += d * d;
     }
-    console.log(`${SPEC} seed ${seed}: ${N} deals, auctions changed ${C}, sum ${S >= 0 ? '+' : ''}${S} ± ${Math.sqrt(Q).toFixed(0)} IMPs (DD)`);
+    console.log(`${SPEC} seed ${seed}${process.env.OLDREAD ? ' (OLDREAD)' : ''}: ${N} deals, auctions changed ${C}, sum ${S >= 0 ? '+' : ''}${S} ± ${Math.sqrt(Q).toFixed(0)} IMPs (DD)`);
     gS += S; gQ += Q; gC += C; gN += N;
   }
   if (SEEDS.length > 1) console.log(`TOTAL ${SPEC}: ${gN} deals, changed ${gC}, sum ${gS >= 0 ? '+' : ''}${gS} ± ${Math.sqrt(gQ).toFixed(0)} IMPs (DD)`);
