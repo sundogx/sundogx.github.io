@@ -385,9 +385,9 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
         const S = claimSolver(claimPos({ play: p2, contract: c }, rh), dside, Math.min(ENODES, ETOT - nd), tts), v = S.value();
         nd += S.nodes();
         if (!wu) { botRollStats.nodes = (botRollStats.nodes || 0) + S.nodes(); botRollStats.solves = (botRollStats.solves || 0) + 1; }
-        if (v !== null) d = tricksWon(p2, c).decl + v;
+        if (v !== null) d = bpTricksWon(p2, c).decl + v;
       }
-      if (d < 0) { for (; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); } d = tricksWon(p2, c).decl; }
+      if (d < 0) { for (; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); } d = bpTricksWon(p2, c).decl; }
       if (!wu) botRollStats.cards += 4 * left - 1 - pos - j;
       return U === 'tricks' ? (onDecl ? d : 13 - d) : (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
     });
@@ -645,38 +645,90 @@ function bpOf(arr, s) { const out = []; for (let i = 0; i < arr.length; i++) if 
 const bpRankDesc = (a, b) => rankOf(b) - rankOf(a);
 function bpSortDesc(arr) { for (let i = 1; i < arr.length; i++) if (rankOf(arr[i - 1]) < rankOf(arr[i])) return arr.sort(bpRankDesc); return arr; }
 function bpOfN(arr, s) { let n = 0; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) n++; return n; }
-// = remainingHand for a hand when mk marks the played cards (bit 1): the same cards in the same order
-function bpRem(hand, mk) { const out = []; for (let i = 0; i < hand.length; i++) { const x = hand[i]; if (!(mk[BP_IX(x)] & 1)) out.push(x); } return out; }
+// = tricksWon(play, contract) (js/engine.js) with trickWinner's rule written in (no completedTricks or slice lists; speed)
+function bpTricksWon(play, contract) {
+  let decl = 0, def = 0;
+  const tr = play.tricks, st = contract.strain;
+  for (let i = 0; i < tr.length; i++) {
+    const cs = tr[i].cards;
+    if (cs.length !== 4) continue;
+    let best = cs[0];
+    for (let j = 1; j < 4; j++) {
+      const pc = cs[j], su = pc.card[0], bs = best.card[0];
+      if (su === bs) { if (rankOf(pc.card) > rankOf(best.card)) best = pc; } else if (st !== 'N' && su === st) best = pc;
+    }
+    if (sameSide(best.seat, contract.declarer)) decl++; else def++;
+  }
+  return { decl, def };
+}
+// = hcp([card]) and hcp(cards) (js/engine.js) without its table object (speed)
+const BP_HV = x => { const c = x[1]; return c === 'A' ? 4 : c === 'K' ? 3 : c === 'Q' ? 2 : c === 'J' ? 1 : 0; };
+function bpHcp(cards) { let n = 0; for (let i = 0; i < cards.length; i++) n += BP_HV(cards[i]); return n; }
+// botPlayH0's follow groups (BOT_FOLLOW_W keys) by side, position 1-3 and trumps, as written strings (speed)
+const BP_FG = ['def1n', 'def1s', 'def2n', 'def2s', 'def3n', 'def3s', 'decl1n', 'decl1s', 'decl2n', 'decl2s', 'decl3n', 'decl3s'];
+// suitCount's scratch rank lists (it never runs inside itself)
+const BP_SCA = new Int8Array(13), BP_SCB = new Int8Array(13), BP_SCO = new Int8Array(13);
+// isMaster's table: per suit the highest rank with neither mark 1 (played) nor 2 (ours), -1 when there is none
+function bpMtop(mk) {
+  const m = new Int8Array(4);
+  for (let si = 0; si < 4; si++) { let top = -1; for (let r = 12; r >= 0; r--) if (!(mk[si * 13 + r] & 3)) { top = r; break; } m[si] = top; }
+  return m;
+}
+// the suits each seat has shown out of (bit BP_SB[suit] of v[seat]), from every trick so far; false when a trick has no cards
+const BP_SB = { S: 1, H: 2, D: 4, C: 8 };
+function bpVoids(tricks) {
+  const v = { N: 0, E: 0, S: 0, W: 0 };
+  for (let i = 0; i < tricks.length; i++) {
+    const cs = tricks[i].cards;
+    if (!cs.length) return false;
+    const ls = cs[0].card[0];
+    for (let j = 1; j < cs.length; j++) { const pc = cs[j]; if (pc.card[0] !== ls) v[pc.seat] |= BP_SB[ls]; }
+  }
+  return v;
+}
+// = remainingHand for a hand when mk marks the played cards (bit 1): the same cards in the same order; each card kept
+// gets the marks `bits` (never bit 1)
+function bpRem(hand, mk, bits) { const out = []; for (let i = 0; i < hand.length; i++) { const x = hand[i], j = BP_IX(x); if (!(mk[j] & 1)) { out.push(x); mk[j] |= bits; } } return out; }
 function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the features of a decision instead of a card
   const c = t.contract, play = t.play, hands = t.hands;
   const trump = c.strain === 'N' ? null : c.strain;
   // every card by index (suit * 13 + rank, BP_IX): 1 played, 2 ours (this hand, and partner's on the declaring side),
   // 4 known (played or seen), 8 dummy's, 16 this hand's, 32 partner's (pCards); a table instead of Sets (speed).
   // The played cards are marked first, and the hands left (= remainingHand) read from the table.
-  for (const tr of play.tricks) for (const pc of tr.cards) mk[BP_IX(pc.card)] |= 5;
-  const my = bpRem(hands[seat], mk);
+  const tricks = play.tricks;
+  for (let i = 0; i < tricks.length; i++) { const cs = tricks[i].cards; for (let j = 0; j < cs.length; j++) mk[BP_IX(cs[j].card)] |= 5; }
+  const my = bpRem(hands[seat], mk, 22);
   let legal = my; // = legalPlays (follow suit if we can)
-  { const tr0 = currentTrick(play); if (tr0 && tr0.cards.length) { const f = my.filter(x => suitOf(x) === suitOf(tr0.cards[0].card)); if (f.length) legal = f; } }
+  { const tr0 = currentTrick(play); if (tr0 && tr0.cards.length) { const f = bpOf(my, tr0.cards[0].card[0]); if (f.length) legal = f; } }
   if (legal.length === 1) return want ? null : R('L5', legal[0]);
   const decl = c.declarer, dummy = partnerOf(decl);
   const partner = partnerOf(seat);
   const onDeclSide = sameSide(seat, decl);
   const dummyUp = play.tricks.length > 0 && play.tricks[0].cards.length > 0;
-  const dummyCards = dummyUp ? bpRem(hands[dummy], mk) : [];
-  const pCards = onDeclSide ? bpRem(hands[partner], mk) : (seat === dummy ? [] : (partner === dummy ? dummyCards : []));
-  for (const x of my) mk[BP_IX(x)] |= 22;
-  for (const x of dummyCards) mk[BP_IX(x)] |= 12;
-  for (const x of pCards) mk[BP_IX(x)] |= onDeclSide ? 38 : 36;
+  // (round 31) bpRem marks the cards it keeps as it goes (none of these marks is bit 1, the only one it reads; speed)
+  const dummyCards = dummyUp ? bpRem(hands[dummy], mk, 12) : [];
+  const pCards = onDeclSide ? bpRem(hands[partner], mk, 38) : (seat === dummy ? [] : (partner === dummy ? dummyCards : []));
+  if (!onDeclSide) for (const x of pCards) mk[BP_IX(x)] |= 36;
   const low = bpLow, high = bpHigh, of = bpOf, ofN = bpOfN; // (module-level helpers: no closures made per call, speed)
   const unseenAbove = card => { // unseen cards higher than `card` in its suit
     const s = suitOf(card), b = BP_SUIT_IX[s] * 13, out = [];
     for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 4)) out.push(BP_CARD[b + r]);
     return out;
   };
+  // (round 31) mtop: per suit the highest rank neither played nor ours (-1: none), made at the first question (the marks
+  // don't change after the top of the call): a card is a master when no such rank is above it; speed
+  let mtop = null;
+  const unseenAboveN = card => { // = unseenAbove(card).length (no list made; speed)
+    const b = BP_SUIT_IX[suitOf(card)] * 13;
+    let n = 0; for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 4)) n++;
+    return n;
+  };
+  const nMaster = arr => { let n = 0; for (let i = 0; i < arr.length; i++) if (isMaster(arr[i])) n++; return n; }; // = arr.filter(isMaster).length
   const isMaster = card => { // no higher card outside our side
-    const b = BP_SUIT_IX[card[0]] * 13;
-    for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 3)) return false;
-    return true;
+    const si = BP_SUIT_IX[card[0]];
+    if (si === undefined) { const b = NaN; for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 3)) return false; return true; }
+    if (mtop === null) mtop = bpMtop(mk);
+    return mtop[si] <= rankOf(card);
   };
   const oppTrumpsLeft = () => {
     if (!trump) return 0;
@@ -696,7 +748,15 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   }
   const trick = currentTrick(play);
   // known voids: a seat that failed to follow suit is void in it
-  const voidIn = (who, su) => play.tricks.some(tr => suitOf(tr.cards[0].card) === su && tr.cards.some(pc => pc.seat === who && suitOf(pc.card) !== su));
+  // (round 31: one pass over the tricks per call, made at the first question, = play.tricks.some(tr => suitOf(tr.cards[0].card)
+  // === su && tr.cards.some(pc => pc.seat === who && suitOf(pc.card) !== su)); speed. A trick without cards (never made by
+  // applyPlay) keeps the original's scan.)
+  let voidT = null;
+  const voidIn = (who, su) => {
+    if (voidT === null) voidT = bpVoids(tricks);
+    if (voidT === false) return tricks.some(tr => suitOf(tr.cards[0].card) === su && tr.cards.some(pc => pc.seat === who && suitOf(pc.card) !== su));
+    return ((voidT[who] | 0) & (BP_SB[su] | 0)) !== 0;
+  };
 
   // the declaring side's estimate of a defender's share of the opponents' unseen high cards, from the auction
   // (shown() in js/bidding.js; a hand that passed when it could open has at most 11) less the high cards it has played
@@ -704,7 +764,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   const oppShare = who => {
     if (!oppSh) {
       const a = t.auction || [], L = nextSeat(decl), Rh = partnerOf(L);
-      const ourH = hcp(hands[decl]) + hcp(hands[dummy]);
+      const ourH = bpHcp(hands[decl]) + bpHcp(hands[dummy]);
       const T = 40 - ourH;
       const rng = w => {
         let lo = 0, hi = 37;
@@ -716,7 +776,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       const [l1, h1] = rng(L), [l2, h2] = rng(Rh);
       let e1 = (T + (l1 + h1) / 2 - (l2 + h2) / 2) / 2;
       e1 = Math.max(l1, Math.min(h1, Math.max(T - h2, Math.min(T - l2, e1))));
-      const pl = w => { let n = 0; for (const tr of play.tricks) for (const pc of tr.cards) if (pc.seat === w) n += hcp([pc.card]); return n; };
+      const pl = w => { let n = 0; for (const tr of play.tricks) for (const pc of tr.cards) if (pc.seat === w) n += BP_HV(pc.card); return n; };
       const r1 = Math.max(0, e1 - pl(L)), r2 = Math.max(0, T - e1 - pl(Rh));
       oppSh = { [L]: r1 + r2 ? r1 / (r1 + r2) : 0.5, [Rh]: r1 + r2 ? r2 / (r1 + r2) : 0.5 };
     }
@@ -735,21 +795,27 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const info = {};
     let sure = 0;
     for (let si = 0; si < 4; si++) {
-      const s = SUITS[si], A = [], B = [], O = [], a = [], b = [], o = []; // (a, b, o: their ranks, = A.map(rankOf) ...)
-      for (let r = 12; r >= 0; r--) { const m = mk[si * 13 + r], x = BP_CARD[si * 13 + r]; if (m & 16) { A.push(x); a.push(r); } if (m & 32) { B.push(x); b.push(r); } if (!(m & 3)) { O.push(x); o.push(r); } }
-      const L = Math.max(A.length, B.length), oTop = O.length ? rankOf(O[0]) : -1;
-      const mast = A.filter(x => rankOf(x) > oTop).length + B.filter(x => rankOf(x) > oTop).length;
-      const sr = !O.length || mast >= O.length ? L : Math.min(mast, L);
-      let won = 0, lost = 0;
+      // a, b, o: the ranks of A, B, O (high to low) in scratch tables, each list's live part from its head h* to its tail t*
+      // (round 31: = rank arrays with shift() taking the top and pop() the bottom; no lists made; speed)
+      const s = SUITS[si], A = [], B = [], O = [], a = BP_SCA, b = BP_SCB, o = BP_SCO;
+      let na = 0, nb = 0, no = 0;
+      for (let r = 12; r >= 0; r--) { const m = mk[si * 13 + r], x = BP_CARD[si * 13 + r]; if (m & 16) { A.push(x); a[na++] = r; } if (m & 32) { B.push(x); b[nb++] = r; } if (!(m & 3)) { O.push(x); o[no++] = r; } }
+      const L = Math.max(na, nb), oTop = no ? o[0] : -1;
+      let mast = 0; for (let i = 0; i < na; i++) if (a[i] > oTop) mast++; for (let i = 0; i < nb; i++) if (b[i] > oTop) mast++;
+      const sr = !no || mast >= no ? L : Math.min(mast, L);
+      let won = 0, lost = 0, ha = 0, ta0 = na - 1, hb = 0, tb0 = nb - 1, ho = 0, to0 = no - 1;
       for (let r = 0; r < L; r++) {
-        const ta = a.length ? a[0] : -1, tb = b.length ? b[0] : -1, their = o.length ? o[0] : -1;
-        if (Math.max(ta, tb) > their) { won++; if (ta >= tb) { a.shift(); b.pop(); } else { b.shift(); a.pop(); } o.pop(); o.pop(); }
-        else { lost++; a.pop(); b.pop(); o.shift(); o.pop(); }
+        const ta = ha <= ta0 ? a[ha] : -1, tb = hb <= tb0 ? b[hb] : -1, their = ho <= to0 ? o[ho] : -1;
+        if (Math.max(ta, tb) > their) {
+          won++;
+          if (ta >= tb) { if (ha <= ta0) ha++; if (hb <= tb0) tb0--; } else { if (hb <= tb0) hb++; if (ha <= ta0) ta0--; }
+          if (ho <= to0) to0--; if (ho <= to0) to0--;
+        } else { lost++; if (ha <= ta0) ta0--; if (hb <= tb0) tb0--; if (ho <= to0) ho++; if (ho <= to0) to0--; }
       }
       info[s] = { A, B, O, L, sure: sr, dev: won, lost };
       sure += s === trump && O.length ? Math.min(sr, L) : sr;
     }
-    return (scMemo = { info, sure, need: c.level + 6 - tricksWon(play, c).decl });
+    return (scMemo = { info, sure, need: c.level + 6 - bpTricksWon(play, c).decl });
   };
   // a card that forces out higher cards without losing to lower ones: we hold a lower card with no opponents' card between
   const solid = x => {
@@ -833,7 +899,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
             for (const s of SUITS) if (s !== trump && ofN(other, s) === 0 && ofN(my, s) && !of(my, s).every(isMaster)) return R('ruffShort', low(of(my, s)));
           }
           // draw trumps, unless every trump the opponents hold beats all of ours (they take those anyway)
-          const ourTopT = Math.max(-1, ...of(my, trump).map(rankOf), ...of(other, trump).map(rankOf));
+          let ourTopT = -1; // (= Math.max(-1, ...of(my, trump).map(rankOf), ...of(other, trump).map(rankOf)); speed)
+          for (let i = 0; i < my.length; i++) if (my[i][0] === trump && rankOf(my[i]) > ourTopT) ourTopT = rankOf(my[i]);
+          for (let i = 0; i < other.length; i++) if (other[i][0] === trump && rankOf(other[i]) > ourTopT) ourTopT = rankOf(other[i]);
           let allHigh = !OFF('leaveT2');
           for (let r = 0, b = BP_SUIT_IX[trump] * 13; r <= ourTopT && allHigh; r++) if (!(mk[b + r] & 3)) allHigh = false;
           if (opp && myT && !allHigh) { const tm = of(legal, trump); const m = tm.filter(isMaster); return R('drawTrump', m.length ? cashIn(high(m)) : low(tm)); }
@@ -854,12 +922,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         }
         // finesse: lead low toward a tenace in the other hand (e.g. AQ, KJ)
         if (!OFF('fin')) for (const s of SUITS) {
-          const mine = of(my, s), oth = of(other, s).sort((a, b) => rankOf(b) - rankOf(a));
-          if (!mine.length || oth.length < 2) continue;
+          if (!ofN(my, s) || ofN(other, s) < 2) continue; // (round 31: counted before the lists are made; speed)
+          const oth = bpSortDesc(of(other, s)); // (= .sort((a, b) => rankOf(b) - rankOf(a)), stable)
           const top = oth[0];
           if (isMaster(top)) {
-            const gap = unseenAbove(oth[1]);
-            if (gap.length === 1 && rankOf(oth[1]) >= 8) return R('L82', low(mine)); // missing exactly one card between: finesse
+            if (unseenAboveN(oth[1]) === 1 && rankOf(oth[1]) >= 8) return R('L82', low(of(my, s))); // missing exactly one card between: finesse
           }
         }
         if (masters.length) return R('L85', cashIn(high(masters)));
@@ -906,9 +973,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         const oppT = trump ? info[trump].O.length : 0, myT = trump ? info[trump].A.length : 0, pT = trump ? info[trump].B.length : 0;
         const lho = nextSeat(seat), rho = partnerOf(lho);
         const card = s === suitOf(rc) ? rc : declCardIn(s);
-        const oth = I.B, mineM = I.A.filter(isMaster).length, othM = I.B.filter(isMaster).length;
-        const ten = oth.length >= 2 && isMaster(oth[0]) && unseenAbove(oth[1]).length === 1;
-        return [
+        const oth = I.B, mineM = nMaster(I.A), othM = nMaster(I.B);
+        const ten = oth.length >= 2 && isMaster(oth[0]) && unseenAboveN(oth[1]) === 1;
+        const f = [
           s === suitOf(rc) ? 1 : 0, s === trump ? 1 : 0, s === trump && oppT ? 1 : 0, s === trump && !oppT ? 1 : 0,
           side && !oth.length && pT ? 1 : 0, side && !oth.length && pT && pT < myT ? 1 : 0,
           side && oppT && ((voidIn(lho, s) && !voidIn(lho, trump)) || (voidIn(rho, s) && !voidIn(rho, trump))) ? 1 : 0,
@@ -919,13 +986,17 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           othM && !mineM ? 1 : 0, s === trump && sure < need ? 1 : 0,
           !isMaster(card) && !solid(card) && !(oth.length && rankOf(oth[0]) > rankOf(card)) ? 1 : 0,
           othM, s === trump && oppT && myT + pT >= 2 * oppT ? 1 : 0,
-          ...(trump ? [
-            s === trump && lc.kill ? 1 : 0, side && lc.ruffs[s] ? Math.min(lc.ruffs[s], 2) : 0,
-            side && oppT && lc.dev && I.dev > I.sure ? 1 : 0,
-            s === trump && oppT && lc.losTot - lc.ruffTot <= lc.allowed ? 1 : 0,
-            side ? lc.los[s] : 0, s === trump && oppT && lc.dev ? 1 : 0,
-          ] : [0, 0, 0, 0, 0, 0]),
+          // (the suit-contract features, set below: round 31, not spread from a second array; speed)
+          0, 0, 0, 0, 0, 0,
         ];
+        if (trump) {
+          const n = f.length - 6;
+          f[n] = s === trump && lc.kill ? 1 : 0; f[n + 1] = side && lc.ruffs[s] ? Math.min(lc.ruffs[s], 2) : 0;
+          f[n + 2] = side && oppT && lc.dev && I.dev > I.sure ? 1 : 0;
+          f[n + 3] = s === trump && oppT && lc.losTot - lc.ruffTot <= lc.allowed ? 1 : 0;
+          f[n + 4] = side ? lc.los[s] : 0; f[n + 5] = s === trump && oppT && lc.dev ? 1 : 0;
+        }
+        return f;
       };
       const rc = declRule(), rwhy = botWhy;
       const cand = SUITS.filter(s => ofN(legal, s));
@@ -946,7 +1017,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // in a doubled contract (we play for the biggest penalty), cashing early mostly sets up declarer's cards instead:
     // the switch below chooses (measured with tests/heurstim.js, OVER=0..2).
     if (!OFF('setcash') && !c.doubled) {
-      const tw = tricksWon(play, c);
+      const tw = bpTricksWon(play, c);
       const toSet = 13 - (c.level + 6) + 1 - tw.def;
       const sure = legal.filter(defSure);
       if (toSet > 0 && sure.length === toSet) return want ? null : R('L103', high(sure));
@@ -982,7 +1053,12 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const bidBy = (who, s) => { const a = t.auction || []; if (!natB) natB = OFF('artsw') ? a.map(x => /^[1-7][CDHS]$/.test(x.call) ? x.call[1] : '') : leadNatural(a, t.vul); return a.some((x, i) => x.by === who && natB[i].includes(s)); };
     // dummy has a long suit it can run (discards for declarer's losers)
     const dmMaster = x => { for (let r = rankOf(x) + 1; r < 13; r++) { if (!(mk[BP_SUIT_IX[x[0]] * 13 + r] & 9)) return false; } return true; };
-    const dummyRun = s0 => SUITS.some(x => x !== s0 && x !== trump && ofN(dummyCards, x) >= 4 && of(dummyCards, x).filter(dmMaster).length >= 2);
+    // (round 31) dmRun[x]: the test for suit x, the same whatever s0 is: worked out once per call; speed
+    let dmRun = null;
+    const dummyRun = s0 => {
+      if (!dmRun) { dmRun = {}; for (const x of SUITS) dmRun[x] = x !== trump && ofN(dummyCards, x) >= 4 && of(dummyCards, x).filter(dmMaster).length >= 2; }
+      return SUITS.some(x => x !== s0 && dmRun[x]);
+    };
     // dummy holds a tenace (two honours with exactly one unseen card between them)
     const dmTenace = dm => { const h = dm.filter(x => rankOf(x) >= 9).sort((a, b) => rankOf(b) - rankOf(a)); for (let i = 0; i + 1 < h.length; i++) { const gap = unseenAbove(h[i + 1]).filter(u => rankOf(u) < rankOf(h[i])).length; if (gap === 1 && isMaster(h[i])) return true; } return false; };
     const myTenace = srt => { for (let i = 0; i + 1 < srt.length; i++) if (rankOf(srt[i + 1]) >= 9 && rankOf(srt[i]) - rankOf(srt[i + 1]) === 2 && !(mk[BP_SUIT_IX[srt[0][0]] * 13 + rankOf(srt[i]) - 1] & 4)) return true; return false; };
@@ -990,25 +1066,35 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const swF = s => {
       const dm = of(dummyCards, s), mine = of(my, s), dT = trump ? ofN(dummyCards, trump) : 0, myT = trump ? ofN(my, trump) : 0;
       const srt = mine.slice().sort((a, b) => rankOf(b) - rankOf(a)), side = trump && s !== trump;
-      const has = r => mine.some(x => x[1] === r);
+      // (round 31) one pass over each list for what the features ask of it (= has(r), some, every, filter(isMaster).length; speed)
+      let hA = false, hK = false, hQ = false, mM = 0, mHiNM = false, mAllLo = true, dHiNM = false, dAllLo = true, dM = 0, d10 = false, dK = false;
+      for (let i = 0; i < mine.length; i++) {
+        const x = mine[i], ch = x[1], r = rankOf(x), m = isMaster(x);
+        if (ch === 'A') hA = true; else if (ch === 'K') hK = true; else if (ch === 'Q') hQ = true;
+        if (m) mM++; if (r >= 9 && !m) mHiNM = true; if (!(r < 9)) mAllLo = false;
+      }
+      for (let i = 0; i < dm.length; i++) {
+        const x = dm[i], r = rankOf(x), m = isMaster(x);
+        if (m) dM++; if (r >= 9 && !m) dHiNM = true; if (!(r < 9)) dAllLo = false; if (r >= 10) d10 = true; if (x[1] === 'K') dK = true;
+      }
       return [
         signals[s] === 1 ? 1 : 0, signals[s] === -1 ? 1 : 0,
         firstLead.seat === partner && suitOf(firstLead.card) === s ? 1 : 0, firstLead.seat === seat && suitOf(firstLead.card) === s ? 1 : 0,
         s === trump ? 1 : 0,
-        dummyLeft && dm.some(x => rankOf(x) >= 9 && !isMaster(x)) ? 1 : 0, !dummyLeft && dm.length && dm.every(x => rankOf(x) < 9) ? 1 : 0,
+        dummyLeft && dHiNM ? 1 : 0, !dummyLeft && dm.length && dAllLo ? 1 : 0,
         side && !dm.length && dT ? 1 : 0, side && !dm.length && voidIn(decl, s) && dT ? 1 : 0,
-        has('K') && !has('A') ? 1 : 0, has('Q') && !has('K') && !has('A') ? 1 : 0, mine.some(isMaster) ? 1 : 0,
+        hK && !hA ? 1 : 0, hQ && !hK && !hA ? 1 : 0, mM > 0 ? 1 : 0,
         mine.length, dm.length,
         srt.length >= 2 && rankOf(srt[0]) >= 8 && rankOf(srt[0]) - rankOf(srt[1]) === 1 ? 1 : 0,
         side && myT && mine.length === 2 ? 1 : 0, side && myT && mine.length === 1 ? 1 : 0,
         bidBy(decl, s) ? 1 : 0, bidBy(dummy, s) ? 1 : 0, bidBy(partner, s) ? 1 : 0,
-        dm.filter(isMaster).length, dm.length >= 4 && dm.some(x => rankOf(x) >= 10) ? 1 : 0,
+        dM, dm.length >= 4 && d10 ? 1 : 0,
         side && voidIn(partner, s) && !voidIn(partner, trump) ? 1 : 0, voidIn(decl, s) ? 1 : 0,
-        has('A') && !has('K') && !dm.some(x => x[1] === 'K') && !(mk[BP_SUIT_IX[s] * 13 + 11] & 1) ? 1 : 0, Math.min(2, mine.filter(isMaster).length) === 2 ? 1 : 0,
-        s === trump && !mine.some(x => rankOf(x) >= 9 && !isMaster(x)) ? 1 : 0,
+        hA && !hK && !dK && !(mk[BP_SUIT_IX[s] * 13 + 11] & 1) ? 1 : 0, Math.min(2, mM) === 2 ? 1 : 0,
+        s === trump && !mHiNM ? 1 : 0,
         side && voidIn(decl, s) && !voidIn(decl, trump) ? 1 : 0,
-        mine.some(isMaster) && dummyRun(s) ? 1 : 0,
-        !dummyLeft && dmTenace(dm) ? 1 : 0, mine.every(x => rankOf(x) < 9) ? 1 : 0, myTenace(srt) ? 1 : 0,
+        mM > 0 && dummyRun(s) ? 1 : 0,
+        !dummyLeft && dmTenace(dm) ? 1 : 0, mAllLo ? 1 : 0, myTenace(srt) ? 1 : 0,
         unseenN(s) / 4,
       ];
     };
@@ -1049,7 +1135,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const lhoNext = nextSeat(seat);
     const lhoCards = lhoNext === dummy && dummyUp ? dummyCards : (onDeclSide && lhoNext === partner ? pCards : null);
     if (lhoCards) { const f = of(lhoCards, led); const cand = f.length ? f : (trump ? of(lhoCards, trump) : []); return !cand.some(x => (suitOf(x) === suitOf(winCard) && rankOf(x) > rankOf(winCard)) || (trump && suitOf(x) === trump && suitOf(winCard) !== trump)); }
-    return isMaster(winCard) || unseenAbove(winCard).length === 0;
+    return isMaster(winCard) || unseenAboveN(winCard) === 0;
   };
   const follow = of(legal, led);
   if (follow.length) {
@@ -1073,25 +1159,37 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       return sure < need;
     };
     // features of following with card x (weights fitted by tests/heurfit.js, kind follow)
-    const later = [1, 2, 3].filter(i => i > pos).map(i => SEATS[(SEATS.indexOf(trick.cards[0].seat) + i) % 4]);
+    const later = []; // (= [1, 2, 3].filter(i => i > pos).map(i => SEATS[(SEATS.indexOf(trick.cards[0].seat) + i) % 4]); speed)
+    for (let i = 1, l0 = SEATS.indexOf(trick.cards[0].seat); i <= 3; i++) if (i > pos) later.push(SEATS[(l0 + i) % 4]);
     const visibleOf = who => who === seat ? my : (who === dummy && dummyUp) ? dummyCards : (onDeclSide && who === partner) ? pCards : null;
-    const canBeat = (who, x) => { const v = visibleOf(who); if (!v) return null; const f = of(v, led); if (f.length) return f.some(y => rankOf(y) > rankOf(x)); return !!trump && led !== trump && ofN(v, trump) > 0; };
-    const sureWin = x => beats(x) && later.every(w => sameSide(w, seat) || (canBeat(w, x) === null ? unseenAbove(x).length === 0 && !(trump && led !== trump && voidIn(w, led) && !voidIn(w, trump)) : !canBeat(w, x)));
+    const canBeat = (who, x) => { // (round 31: = of(v, led) and some higher, without making the list; speed)
+      const v = visibleOf(who); if (!v) return null;
+      let has = false; const rx = rankOf(x);
+      for (let i = 0; i < v.length; i++) { const y = v[i]; if (y[0] === led) { has = true; if (rankOf(y) > rx) return true; } }
+      if (has) return false;
+      return !!trump && led !== trump && ofN(v, trump) > 0;
+    };
+    const sureWin = x => beats(x) && later.every(w => sameSide(w, seat) || (canBeat(w, x) === null ? unseenAboveN(x) === 0 && !(trump && led !== trump && voidIn(w, led) && !voidIn(w, trump)) : !canBeat(w, x)));
     let toSetF = null;
+    // (round 31) what flF reads that is the same for every card, worked out at its first call; speed
+    let flI = false, ledHon, nextOpp, mineL, othL, left, oppN, lowF, highF, sameLed;
     const flF = (x, rc, sureW) => {
-      const b = beats(x), k = unseenAbove(x).length, ledHon = rankOf(trick.cards[0].card) >= 9;
-      if (toSetF === null) toSetF = onDeclSide ? 0 : 13 - (c.level + 6) + 1 - tricksWon(play, c).def - my.filter(y => suitOf(y) !== led && defSure(y)).length;
-      const nextOpp = later.find(w => !sameSide(w, seat)), nb = nextOpp ? canBeat(nextOpp, x) : null;
-      const mineL = ofN(my, led), othL = onDeclSide ? ofN(pCards, led) : 0;
-      const left = 13 - play.tricks.length + 1;
-      let oppN = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 4)) oppN++;
+      if (!flI) {
+        flI = true; ledHon = rankOf(trick.cards[0].card) >= 9; nextOpp = later.find(w => !sameSide(w, seat));
+        mineL = ofN(my, led); othL = onDeclSide ? ofN(pCards, led) : 0; left = 13 - play.tricks.length + 1;
+        oppN = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 4)) oppN++;
+        lowF = low(follow); highF = high(follow); sameLed = sameSide(trick.cards[0].seat, seat);
+      }
+      const b = beats(x), k = unseenAboveN(x);
+      if (toSetF === null) toSetF = onDeclSide ? 0 : 13 - (c.level + 6) + 1 - bpTricksWon(play, c).def - my.filter(y => suitOf(y) !== led && defSure(y)).length;
+      const nb = nextOpp ? canBeat(nextOpp, x) : null;
       return [
-        x === rc ? 1 : 0, x === low(follow) ? 1 : 0, b ? 1 : 0, sureW.includes(x) ? 1 : 0, partnerWinning && b ? 1 : 0,
+        x === rc ? 1 : 0, x === lowF ? 1 : 0, b ? 1 : 0, sureW.includes(x) ? 1 : 0, partnerWinning && b ? 1 : 0,
         Math.min(k, 4), rankOf(x) >= 9 ? 1 : 0, Math.max(0, rankOf(x) - 8),
         pos === 1 && ledHon && b ? 1 : 0, sureW.includes(x) && toSetF <= 1 ? 1 : 0,
         nb === true ? 1 : 0, left <= 4 && b ? 1 : 0, onDeclSide && rankOf(x) >= 9 && mineL <= 2 && othL > mineL + 1 ? 1 : 0,
         b && k === 1 ? 1 : 0, pos === 1 && b && !sureW.includes(x) ? 1 : 0, mineL === 2 && rankOf(x) >= 9 ? 1 : 0,
-        x === high(follow) ? 1 : 0, sameSide(trick.cards[0].seat, seat) ? 1 : 0,
+        x === highF ? 1 : 0, sameLed ? 1 : 0,
         b && k === 1 && oppN <= 2 ? 1 : 0, b && k === 1 && oppN >= 4 ? 1 : 0, b && k === 2 && oppN <= 3 ? 1 : 0,
       ];
     };
@@ -1129,7 +1227,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         if (!OFF('second') && onDeclSide && m.length) return R('L182', low(m));
         // defender: take a master when it and our other sure winners beat the contract
         if (!onDeclSide && m.length && !OFF('set2')) {
-          const toSet = 13 - (c.level + 6) + 1 - tricksWon(play, c).def;
+          const toSet = 13 - (c.level + 6) + 1 - bpTricksWon(play, c).def;
           if (1 + my.filter(x => suitOf(x) !== led && defSure(x)).length >= toSet) return R('set2', low(m));
         }
         return R('L183', low(follow));
@@ -1146,7 +1244,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           if (partnerWinning && !OFF('p3void')) return R('p3void', low(follow)); // partner's card wins: don't waste ours (round 9)
           return R('3rdVoid', low(winners));
         }
-        const k = x => unseenAbove(x).length, kmin = Math.min(...winners.map(k));
+        const k = x => unseenAboveN(x), kmin = Math.min(...winners.map(k));
         let lim = voidIn(second, led) || (kmin === 0 && !OFF('3safe') && (() => { const q = suitCount(); return q.sure >= q.need; })()) ? kmin : Math.max(1, kmin);
         // the auction says the second hand has few of the opponents' remaining high cards: don't finesse
         if (lim > kmin && !OFF('finAuc') && oppShare(second) < FIN_SHARE) lim = kmin;
@@ -1172,7 +1270,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       if (x !== rc) for (let i = 0; i < follow.length; i++) { const y = follow[i]; if (equal(x, y) && rankOf(y) < rankOf(pick)) pick = y; }
       if (!opts.some(o => o === pick || (o !== rc && equal(o, pick)) || (o === rc && pick !== rc && equal(o, pick)))) opts.push(pick);
     }
-    const group = (onDeclSide ? 'decl' : 'def') + pos + (trump ? 's' : 'n');
+    const group = pos >= 1 && pos <= 3 ? BP_FG[(onDeclSide ? 6 : 0) + 2 * (pos - 1) + (trump ? 1 : 0)] : (onDeclSide ? 'decl' : 'def') + pos + (trump ? 's' : 'n');
     if (want === 'follow') return opts.length > 1 ? { group, opts: opts.map(x => ({ f: flF(x, rc, sureW), card: x })) } : null;
     const W = BOT_FOLLOW_W[group];
     if (!W || opts.length < 2) return R(rwhy, rc);
@@ -1194,13 +1292,13 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         skip = true;
       } else if (f3.length && !OFF('r2part')) {
         const best = [trick.cards[0].card, ...f3].reduce((a, b) => rankOf(b) > rankOf(a) ? b : a);
-        if (unseenAbove(best).length && !voidIn(partner, led)) skip = true;
+        if (unseenAboveN(best) && !voidIn(partner, led)) skip = true;
       }
     }
     // dummy led a card that partner may beat, and our trumps may make tricks of their own: don't ruff
     if (ruffs.length && !skip && pos === 1 && !onDeclSide && trick.cards[0].seat === dummy && !OFF('r2dm')) {
       const ledC = trick.cards[0].card;
-      if (unseenAbove(ledC).length && !voidIn(partner, led) && of(my, trump).some(x => rankOf(x) >= 9)) skip = true;
+      if (unseenAboveN(ledC) && !voidIn(partner, led) && of(my, trump).some(x => rankOf(x) >= 9)) skip = true;
     }
     // (round 23) the opponents' cards of the led suit we can't see, and the later opponents who may overruff (shown out of
     // the led suit, or none of it left unseen; not shown out of trumps)
@@ -1226,20 +1324,29 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     if (p2.length) pool = p2;
   }
   // features of discarding from each suit (weights fitted to double-dummy results by tests/heurfit.js)
+  // (round 31: counted card by card, no lists made: mine = of(my, s), mate = partner's (declaring side), dm = dummy's (or
+  // declarer's, for dummy), unseen = the unseen cards of s; the same numbers; speed)
   const dsF = s => {
-    const mine = of(my, s), mate = onDeclSide ? of(pCards, s) : [], dm = seat === dummy ? of(pCards, s) : of(dummyCards, s);
-    const unseen = []; for (let r = 0, b = BP_SUIT_IX[s] * 13; r < 13; r++) if (!(mk[b + r] & 4)) unseen.push(BP_CARD[b + r]);
-    const top = mine.length ? Math.max(...mine.map(rankOf)) : -1, has = r => mine.some(x => x[1] === r);
+    let mineN = 0, hc = 0, mineM = 0, hasK = false, hasQ = false, top = -1, mateN = 0, mateM = 0, dmN = 0, unN = 0, unA = 0;
+    for (let i = 0; i < my.length; i++) {
+      const x = my[i]; if (x[0] !== s) continue;
+      mineN++; hc += BP_HV(x); if (isMaster(x)) mineM++;
+      if (x[1] === 'K') hasK = true; else if (x[1] === 'Q') hasQ = true;
+      const r = rankOf(x); if (r > top) top = r;
+    }
+    if (onDeclSide) for (let i = 0; i < pCards.length; i++) { const x = pCards[i]; if (x[0] === s) { mateN++; if (isMaster(x)) mateM++; } }
+    dmN = ofN(seat === dummy ? pCards : dummyCards, s);
+    for (let r = 0, b = BP_SUIT_IX[s] * 13; r < 13; r++) if (!(mk[b + r] & 4)) { unN++; if (r > top) unA++; }
     const myT = trump ? ofN(my, trump) : 0;
     return [
-      hcp(mine), mine.length, mine.filter(isMaster).length, mate.length, mate.filter(isMaster).length, dm.length,
-      mine.length >= dm.length && dm.length >= 3 ? 1 : 0, (has('K') && mine.length === 2) || (has('Q') && mine.length === 3) ? 1 : 0,
-      mine.length === 1 && trump && s !== trump && myT ? 1 : 0, mine.length === 1 ? 1 : 0,
+      hc, mineN, mineM, mateN, mateM, dmN,
+      mineN >= dmN && dmN >= 3 ? 1 : 0, (hasK && mineN === 2) || (hasQ && mineN === 3) ? 1 : 0,
+      mineN === 1 && trump && s !== trump && myT ? 1 : 0, mineN === 1 ? 1 : 0,
       signals[s] === 1 ? 1 : 0, signals[s] === -1 ? 1 : 0, !onDeclSide && suitOf(play.tricks[0].cards[0].card) === s ? 1 : 0,
-      unseen.filter(x => rankOf(x) > top).length, unseen.length, mine.length > unseen.length ? 1 : 0, s === trump ? 1 : 0,
+      unA, unN, mineN > unN ? 1 : 0, s === trump ? 1 : 0,
     ];
   };
-  const dsKey = (onDeclSide ? 'decl' : 'def') + (trump ? 'Suit' : 'NT');
+  const dsKey = onDeclSide ? (trump ? 'declSuit' : 'declNT') : (trump ? 'defSuit' : 'defNT');
   if (want === 'discard') return pool.length > 1 ? { group: dsKey, opts: pool.map(s => ({ f: dsF(s), card: low(of(legal, s)) })) } : null;
   if (!OFF('dsfit') && pool.length > 1 && BOT_DISCARD_W[dsKey]) {
     const W = BOT_DISCARD_W[dsKey], sc = {};
