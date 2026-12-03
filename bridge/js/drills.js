@@ -212,7 +212,7 @@ function startDrills() {
     if (!DR.on || go !== DR.go) return;
     drState = drLoad(); drSave();
     // The first problem in short steps, each its own task, so none is long on a slow phone (perf12; at 4x CPU it was one
-    // 110-145 ms task): the first date shown (Intl starts up, ~40 ms), the problem's auction explained (into app.js's
+    // 110-145 ms task): the first date shown (Intl starts up, ~40 ms), the problem's auction explained (into js/render.js's
     // cache, ~30 ms the first time, in slices), then the problem drawn (drNext), focus once it is on screen (drFocusSoon).
     // A step that returns true runs again in the next task.
     const warm = { n: 0 };

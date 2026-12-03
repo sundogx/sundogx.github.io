@@ -3,7 +3,7 @@
 // "4sx" -> 4♠X, "sa" -> ♠A, "dk" -> ♦K, "h10" / "ht" -> ♥10. Only whole words are touched (a space, the start or
 // the end, or punctuation on either side), never links or e-mail addresses, and a few pairs that are also
 // ordinary words ("ha", "da", "ca", "st", "dj"...) only when typed in capitals ("HA" -> ♥A). The chat already shows
-// ♥/♦ in red (app.js redSym). Options > "Suit symbols in chat" turns it off (Prefs.noChatSym).
+// ♥/♦ in red (js/render.js redSym). Options > "Suit symbols in chat" turns it off (Prefs.noChatSym).
 // Client-only: the server still just sees text. Loaded before app.js; uses Prefs at run time.
 
 const ChatSym = {

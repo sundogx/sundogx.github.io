@@ -1,6 +1,6 @@
 // ======================= Connection to the game server =======================
 // One WebSocket per open table. Loaded before app.js; everything here only runs once the page is going,
-// so it can use app.js helpers ($, toast, render, T, ...).
+// so it can use js/render.js helpers ($, toast, render, T, ...).
 
 const Net = {
   ws: null, code: null, retry: 0, gotState: false, pingTimer: null, lastMsg: 0, onFirst: null, hist: [], other: [], chat: [], chatSent: [],

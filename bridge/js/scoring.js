@@ -28,7 +28,7 @@ const sqSuit = s => s === 'N' ? 'NT' : `<span class="${s === 'H' || s === 'D' ? 
 const sqSigned = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
 const sqHalf = v => { const w = Math.floor(v); return v === w ? String(v) : (w ? w : '') + '½'; };
 const sqC = (level, strain, declarer, doubled = 0) => ({ level, strain, declarer, doubled });
-// "4♥X by North" without app.js (tests): app.js's contractHTML when there
+// "4♥X by North" without the page (tests): js/render.js's contractHTML when there
 const sqContract = c => (typeof contractHTML === 'function' ? contractHTML(c) : `${c.level}${sqSuit(c.strain)}${c.doubled === 2 ? 'XX' : c.doubled ? 'X' : ''} by ${SEAT_NAME[c.declarer]}`);
 const sqResult = (c, tricks) => { const d = tricks - c.level - 6; return d === 0 ? 'made exactly' : d > 0 ? `made with ${d} overtrick${d > 1 ? 's' : ''}` : `down ${-d}`; };
 const sqVulWord = v => v === 'None' ? 'Nobody vulnerable' : v === 'Both' ? 'Both vulnerable' : v === 'NS' ? 'N-S vulnerable' : 'E-W vulnerable';

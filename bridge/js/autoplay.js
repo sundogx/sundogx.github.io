@@ -1,5 +1,5 @@
 // ======================= Auto-play single cards (feature: autoplay) =======================
-// Loaded before app.js; uses its globals (T, Prefs, turnSeat, myLegal, playMark, doAct, selCard, ...).
+// Loaded before js/render.js and js/app.js; uses their globals and table.js's (T, Prefs, turnSeat, myLegal, playMark, doAct, selCard, ...).
 // When the seat you play for (your hand, or dummy when you declare) has only one legal card, it is played
 // for you after about half a second, using the normal card action, so it works in practice and online.
 // The last trick is always one card each, so it plays itself too.

@@ -114,7 +114,8 @@ const Rubber = {
 const RubberUI = {
   on: t => !!(t && t.local && t.rubber && !t.daily),
   opts: t => ({ mode: t.rubber.mode, honours: !!t.rubber.honours }),
-  // Called from app.js act() after every practice action (and once by the new-practice dialog).
+  // Called from PracticeModes.afterAct (js/minibridge.js), which js/render.js act() calls after every practice action
+  // (and once by the new-practice dialog).
   afterAct(t) {
     if (!RubberUI.on(t)) return;
     const log = t.rubber.log || (t.rubber.log = []);

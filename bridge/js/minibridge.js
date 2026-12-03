@@ -12,7 +12,8 @@
 // js/analysis.js requestDD, used read-only); if the solver isn't available they guess from fit and points.
 // Results compare your score with that double-dummy choice (the "Robots" column), in IMPs.
 // Practice only: chosen from the home page's New practice options, which also set the scoring (js/rubber.js).
-// Hooks: app.js act() and startPractice() call PracticeModes; plateHTML, seatBlock and renderFelt ask Mini.
+// Hooks: js/render.js act() and js/app.js startPractice() call PracticeModes; plateHTML, seatBlock and renderFelt
+// (js/render.js) ask Mini.
 
 const MINI_GAME = { C: 5, D: 5, H: 4, S: 4, N: 3 };
 const Mini = {

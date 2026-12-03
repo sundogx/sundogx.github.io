@@ -220,7 +220,7 @@ function ctSlices(gen) {
 }
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the dealing worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js');
-  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/app.js)
+  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/render.js)
   self.onmessage = e => {
     const m = e.data; if (!m || !m.ct) return;
     const t0 = Date.now();

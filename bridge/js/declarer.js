@@ -571,7 +571,7 @@ function dcNext() {
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the problem-finding worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'ddplay.js', '../wasm/compiled.js');
   let mod = null, solve = null;
-  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/app.js)
+  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/render.js)
   self.onmessage = async e => {
     const m = e.data;
     if (m && m.wasm) { mod = mod || m.wasm; return; }

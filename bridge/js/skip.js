@@ -1,7 +1,7 @@
 // ======================= Skip a deal in practice (feature: skip) =======================
 // More > Skip deal ends the current practice board without a result and deals the next one, like
 // Funbridge's "Next deal". Nothing is added to the history, so Results and History/stats (js/stats.js,
-// which saves only boards that reach phase 'done') never see it. Loaded before app.js; uses its helpers at run time.
+// which saves only boards that reach phase 'done') never see it. Loaded before js/render.js and js/app.js; uses their helpers at run time.
 
 const Skip = {
   ok: t => !!(t && t.local && !t.daily && !t.whatIf /* feature: playfrom */ && (t.phase === 'auction' || t.phase === 'play')),

@@ -1,7 +1,7 @@
 // ======================= Personal history and statistics (feature: stats) =======================
 // Every finished board you sat at (practice or online) is kept in this browser's IndexedDB, newest 2,000.
 // Options > History and statistics lists them with filters, shows your stats, and opens any board in the
-// usual hand record. Scores are from your side's point of view. Loaded before app.js; uses its helpers at run time.
+// usual hand record. Scores are from your side's point of view. Loaded before js/render.js and js/app.js; uses their helpers at run time.
 
 const Stats = {
   MAX: 2000,
@@ -45,7 +45,7 @@ function statsRole(r) {
 }
 const statsMadeIt = h => h.contract && h.declTricks >= h.contract.level + 6;
 
-// called from app.js render(): saves the board that just ended, once
+// called from js/render.js render(): saves the board that just ended, once
 Stats.note = function (t) {
   if (!t || t.phase !== 'done' || !t.history.length) return;
   const h = t.history[t.history.length - 1];

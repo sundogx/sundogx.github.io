@@ -8,7 +8,7 @@
 // - "Robot strength": Beginner (heuristic play, botPlay/botLead), Club (fewer layouts, shorter budget), Strong (the
 //   usual settings) or Expert (more layouts, a longer budget). js/analysis.js robotDDCardStd asks robotLevel() for the
 //   parameters of a robot's card decision; online robots, friends-mode solving and the hint are unchanged.
-// Loaded before app.js; uses its helpers (Prefs, T, render) at run time.
+// Loaded before js/render.js and js/app.js; uses js/render.js's helpers (Prefs, T, render) at run time.
 
 const Learn = {
   // overrides of the RobotDD / LeadDD parameters in js/analysis.js; strong = none (today's robots)
@@ -48,7 +48,7 @@ const Learn = {
     if (s) s.addEventListener('change', () => { Prefs.robotLevel = s.value; savePrefs(); });
   },
 
-  // called from app.js render(): marks aided boards, and asks for the badges' solve
+  // called from js/render.js render(): marks aided boards, and asks for the badges' solve
   onRender(t) {
     if (!Learn.ok(t)) return;
     if (t.phase === 'play' && (Learn.showAll(t) || Learn.tricksOn(t))) Learn.aided.add(Learn.boardKey(t.id, t.board, t.hands));
@@ -120,7 +120,7 @@ self.onmessage = async e => {
     try { if (Learn.w) Learn.w.terminate(); } catch (e) { } Learn.w = null;
   },
 
-  // called after app.js draws the felt and your hand: a badge on each legal card (none until the solve is in)
+  // called after js/render.js draws the felt and your hand: a badge on each legal card (none until the solve is in)
   decorate() {
     const t = T; if (!t || !Learn.mover(t)) return;
     const r = Learn.res.get(playKey(t)); if (!r) return;

@@ -2,7 +2,7 @@
 // Bidding explorer: build any auction with the bidding box (any dealer and vulnerability) and see what the robots'
 // system (js/bidding.js, read-only) takes every call to mean. With a hand for the seat to call (typed, dealt, or an
 // "Example hand" that fits the auction so far) it shows the robot's call there. Self-contained: its own screen,
-// built on first use. Loaded before app.js; uses app.js helpers at run time. The shared helpers (bx*) are also used
+// built on first use. Loaded before app.js; uses js/render.js / js/app.js helpers at run time. The shared helpers (bx*) are also used
 // by js/flashcards.js.
 
 // ---- shared helpers ----

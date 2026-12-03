@@ -124,9 +124,9 @@ function ltAsk(kind) {
   try { w.postMessage({ k, kind }); } catch (e) { LT.dwait.delete(k); LT.dwFail = true; return null; }
   return p;
 }
-// The worker also explains the auction's calls and the page puts them in app.js's callDescriptions cache under the
+// The worker also explains the auction's calls and the page puts them in callDescriptions' cache (js/render.js) under the
 // same key, so the auction box is drawn without working them out here (~50 ms at 6x CPU the first time on the page).
-// ltDescKey and ltCallDescs are callDescriptions' key and body (js/app.js; keep the two the same, or have app.js call
+// ltDescKey and ltCallDescs are callDescriptions' key and body (js/render.js; keep the two the same, or have render.js call
 // these). tests/ltdeal.pw.mjs checks the worker's explanations equal callDescriptions'.
 const ltDescKey = (auction, vul) => (vul || '') + '|' + auction.map(a => a.by + a.call).join(' ');
 function ltCallDescs(auction, vul) {

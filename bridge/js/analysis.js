@@ -1,6 +1,6 @@
 // ======================= Double-dummy analysis, par and hand-record export =======================
 // The solver runs in background workers (js/dds-worker.js); results are cached by deal.
-// Loaded before app.js; uses its helpers at run time.
+// Loaded before js/render.js and js/app.js; uses their helpers at run time.
 
 const DD = { cache: new Map(), queue: [], workers: [], failed: false };
 const handsKey = h => SEATS.map(s => h[s].join('')).join('|');
@@ -529,7 +529,7 @@ function robotDDSplit(view, prefer, lv) {
   }).catch(() => { robotDDDone(); return null; });
 }
 // Warm up the solver workers during the auction of a practice game, so the opening lead and the first cards
-// don't wait for workers to start (js/app.js calls this while robots bid). Cheap to call repeatedly.
+// don't wait for workers to start (js/render.js calls this while robots bid). Cheap to call repeatedly.
 function robotDDWarm() {
   if (RobotDD.fails >= 3 || typeof Worker === 'undefined') return;
   try {

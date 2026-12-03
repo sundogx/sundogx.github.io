@@ -105,7 +105,7 @@ const BenBridge = (() => {
     return ask({ type: 'bid', hand: t.hands[seat].slice(), seat, dealer: t.dealer, auction: auctionOf(t), vul: t.vul })
       .then(r => r && typeof r.call === 'string' ? { call: r.call.toUpperCase(), alert: r.alert, explain: r.explain, at, board, id } : null);
   }
-  // Make the call in table state s (inside app.js act) if the auction hasn't moved on and the call is legal; the
+  // Make the call in table state s (inside js/render.js act) if the auction hasn't moved on and the call is legal; the
   // auction entry is marked ben: true (so it gets no 2/1 explanation) with BEN's explanation, if any. true if made.
   function applyCall(s, seat, r) {
     if (!r || s.id !== r.id || s.board !== r.board || s.phase !== 'auction' || s.auction.length !== r.at || turnSeat(s) !== seat) return false;

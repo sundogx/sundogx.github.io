@@ -210,9 +210,9 @@ const PlayFrom = {
       if (A.call(s, by, r.call, r.alert) === false) break;
     }
   },
-  // app.js act(): after each practice action
+  // js/render.js act(): after each practice action
   afterAct(s) { if (PlayFrom.needJust(s)) PlayFrom.justBid(s); else PlayFrom.finishJust(s); },
-  // app.js render(): a table opened at the start of a board (first practice board, Continue practice)
+  // js/render.js render(): a table opened at the start of a board (first practice board, Continue practice)
   onRender(t) {
     if (!PlayFrom.needJust(t)) return false;
     clearTimeout(robotTimer); robotTimer = null;

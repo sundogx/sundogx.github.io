@@ -1,6 +1,6 @@
 // ======================= Show my points =======================
 // Options > "Show my points" (off by default): a small quiet "12 HCP" on your own name plate during the
-// auction and play, and on dummy's plate once dummy is face up. Uses app.js's Prefs and table.js helpers.
+// auction and play, and on dummy's plate once dummy is face up. Uses js/render.js's Prefs and table.js helpers.
 const ShowPoints = {
   optionsHTML(opt) { return opt('showHCP', 'Show my points', 'A small label on your name plate gives your high-card points, and dummy\'s once dummy is face up.'); },
   tag(t, seat) {

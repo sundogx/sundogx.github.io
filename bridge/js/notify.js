@@ -1,7 +1,7 @@
 // ======================= "Your turn" cues and table comfort (online play) =======================
-// Loaded before app.js; everything here runs once the page is going, so it can use app.js helpers
-// (T, Prefs, savePrefs, isMyTurn, mySeat, Net, soundOn, beep, ...). app.js calls Notify.onRender(T) after each
-// render and Notify.title() for the tab title, and Options shows Notify.optionsHTML().
+// Loaded before app.js; everything here runs once the page is going, so it can use js/render.js / js/app.js helpers
+// (T, Prefs, savePrefs, isMyTurn, mySeat, Net, soundOn, beep, ...). js/render.js calls Notify.onRender(T) after each
+// render, js/app.js Notify.title() for the tab title, and Options shows Notify.optionsHTML().
 //  - Tab title and favicon say "Your turn" while the tab is hidden or unfocused (no flashing).
 //  - Optional browser notifications for your turn and for chat while the tab is hidden (opt-in, permission asked then).
 //  - The turn sound (More > Sound) is remembered; optional quiet card sounds, made with WebAudio.
