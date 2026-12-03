@@ -171,6 +171,11 @@ const MEAN = [
   // Slams
   M('card', 'Roman Key Card Blackwood 1430: 5{C} 1/4', '1S P 2N P 3N P 4N P 5C', { alert: /^1 or 4 key cards/ }),
   M('card', 'Kickback for a minor', '1D P 2C P 3C P 4D', { alert: /^Kickback \(1430\) for clubs/ }),
+  M('card', 'For diamonds when 4{H} is not available, 4{S} is Kickback', '1H P 2D P 3D P 4S', { f: 1, alert: /^Kickback \(1430\) for diamonds: .*5♦ 2/ }),
+  M('card', 'For diamonds when 4{H} is not available, 4{S} is Kickback', '1H P 2D P 3D P 4S P 5D', { alert: /^2 key cards/ }),
+  M('card', 'With hearts as trumps, 5{H} shows 2 key cards with or without the queen', '1H P 3H P 4N P 5H', { alert: /^2 key cards \(the queen not shown\)/ }),
+  M('card', 'holding all key cards, 5{S} then asks for the queen: 5NT with it, 6{H} without', '1H P 3H P 4N P 5H P 5S', { f: 1, alert: /asks for the hearts queen/ }),
+  M('card', 'holding all key cards, 5{S} then asks for the queen: 5NT with it, 6{H} without', '1H P 3H P 4N P 5H P 5S P 5N', { alert: /^Has the hearts queen/ }),
   M('card', 'Kickback for a minor', '1S P 2D P 3D P 4H', { alert: /^Kickback \(1430\) for diamonds/ }),
   M('card', 'Answers by steps: 1/4, 0/3/5, 2 no queen, 2 with it', '1D P 2C P 3C P 4D P 4H', { alert: /^1 or 4 key cards/ }),
   M('card', 'Answers by steps: 1/4, 0/3/5, 2 no queen, 2 with it', '1D P 2C P 3C P 4D P 4N', { alert: /^2 key cards without the clubs queen/ }),
@@ -379,6 +384,7 @@ robot('card', T1430, RK, '5C', (e, h) => [1, 4].includes(kc(h, 'S')), { min: 50,
 robot('card', T1430, RK, '5D', (e, h) => [0, 3, 5].includes(kc(h, 'S')), { min: 50, own: false });
 robot('card', T1430, RK, '5H', (e, h) => kc(h, 'S') === 2 && !hasQ(h, 'S'), { min: 50, own: false });
 robot('card', T1430, RK, '5S', (e, h) => kc(h, 'S') === 2 && hasQ(h, 'S'), { min: 20, own: false });
+robot('card', 'With hearts as trumps, 5{H} shows 2 key cards with or without the queen', '1H P 2N P 3N P 4N P', '5H', (e, h) => kc(h, 'H') === 2, { min: 50, own: false });
 robot('rkcb', '1430: 5♣ 1 or 4, 5♦ 0, 3 or 5, 5♥ 2 without the trump queen, 5♠ 2 with it', '1H P 2N P 3N P 4N P', '5D', (e, h) => [0, 3, 5].includes(kc(h, 'H')), { min: 50, own: false });
 // Control ask: the asker holds two or more cards in the asked suit without the ace or king; with the ask switched off
 // (BID_OFF kcask) the same call reads as a natural new suit, so the ask takes it over
