@@ -89,6 +89,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   q2        0                  resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   k   qm        0                  rkcbTable                  r19 470ecbe 12-01: after 2C and a positive response the cheapest NT shows balanced 22-27;...
 //   k   r4o       15                 resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
+//   k   rk1       12                 rkcbPlace                  r29 kcslam29 12-03: test knob, points partner must have shown before 5C (1 or 4) opposite my one key card is read as 4 (was 9)
 //   k   rkm       2                  rkcbPlace                  r26 slam26 12-03: margin (HCP) the opponents must have to spare before the lower RKCB answer is believed (rkhcp)
 //   k   rks       3                  ntSystem                   r26 slam26 12-03: test knob, Texas-then-RKCB threshold (rks: points below quant (Texas then RKCB, was 0); rksl: points per trump over six)
 //   k   rksl      0                  ntSystem                   r26 slam26 12-03: test knob, Texas-then-RKCB threshold (rks: points below quant (Texas then RKCB, was 0); rksl: points per trump over six)
@@ -140,6 +141,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off j4m       -                  reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off jumpshift -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
+//   off kcx       -                  kcPlaced                   r29 kcslam29 12-03: after the key-card asker placed the contract, our side bids no more (even over their double of the signoff)
 //   off leb       -                  ntSystem                   4a4abe4 11-18: competitive bidding
 //   off lebb      -                  compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   off lebx      -                  compMore                   4a4abe4 11-18: competitive bidding
@@ -169,6 +171,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off rescue    -                  natRescue                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off resp2     -                  dblMeaning,compMore        4a4abe4 11-18: competitive bidding
 //   off rkhcp     -                  rkcbPlace                  r26 slam26 12-03: RKCB answer read as the higher option when the opponents cannot hold the missing key cards
+//   off rki       -                  rkcbPlace                  r29 kcslam29 12-03: RKCB 1/4 answer read as 4 from 12 shown points (rk1), the higher answer only when partner can hold its points
 //   off rkinfer   -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off rxr       -                  compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   off sac       -                  natural                    4a4abe4 11-18: competitive bidding
@@ -1809,7 +1812,9 @@ function rkcbPlace(ctx, pl, tr) {
   const decide = h => {
     const mine = keycards(h, tr);
     let theirs = opts[0];
-    if (opts.length > 1 && mine + opts[1] <= 5 && (mine + opts[0] <= 2 && ctx.P.lo >= (BID_OFF('rkinfer') ? 12 : 9) || mine + opts[0] < 2)) theirs = opts[1];
+    // round 29 (rki): 5C (1 or 4) opposite my one key card is read as 4 from 12 points shown, not 9; the higher answer needs the points for it
+    const rki = !BID_OFF('rki'), lo9 = BID_OFF('rkinfer') ? 12 : rki && opts[0] === 1 ? (BID_K('rk1') ?? 12) : 9;
+    if (opts.length > 1 && mine + opts[1] <= 5 && (mine + opts[0] <= 2 && ctx.P.lo >= lo9 || mine + opts[0] < 2) && (!rki || ctx.P.hi >= 4 * opts[1] - 1)) theirs = opts[1];
     if (!BID_OFF('rkhcp')) { // round 26: the opponents cannot hold the key cards the lower answer leaves them (2C 2D 2N 3C 3H 4N 5D: 0 opposite 22+ is 3 or 5)
       const oppMax = 40 - h.H - ctx.P.lo, hasK = h.has[tr].includes('K'), cost = n => n <= 0 ? 0 : hasK ? 4 * n : 3 + 4 * (n - 1);
       for (const o of opts) if (o >= theirs && mine + o <= 5) { theirs = o; if (cost(5 - mine - o) <= oppMax - (BID_K('rkm') ?? 2)) break; }
@@ -1837,6 +1842,9 @@ function rkcbPlace(ctx, pl, tr) {
   T.push(T_('6' + tr, () => true, MM(0, 37, { t: 'place' })));
   return T;
 }
+// round 29 (kcx): once the key-card asker has placed the contract (or the queen answer / grand try was answered), our side
+// bids no more, even when they double the signoff (before: 4N 5C 5S P P X 6S X, natural() raising to a slam two key cards short)
+function kcPlaced(ctx, call) { return !BID_OFF('kcx') && bidValue(call) >= 0 && ctx.items.some(x => x.m && x.m.tag === 'place' && sameSide(x.by, ctx.seat)); }
 function qaskCall(resp, tr) { // the cheapest bid other than the trump suit, if it is still below five of trumps
   if (resp !== '5C' && resp !== '5D') return null;
   for (let v = bidValue(resp) + 1; v < bidValue('5' + tr); v++) { const c = `${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`; if (c[1] !== tr && c[1] !== 'N') return c; }
@@ -2484,6 +2492,7 @@ function chooseCall(hand, seat, auction, vul) {
   callSrc = call ? 'table' : T ? 'natural' : 'none';
   if (!call) call = natural(ctx, h, new Set(T ? T.filter(d => d.c).map(d => d.c) : []));
   call = slamAsk(ctx, h, T, call) || slamCtl(ctx, h, T, call) || natRescue(ctx, h, T, call) || call;
+  if (kcPlaced(ctx, call)) call = 'P';
   let why = null; // a judgement double says why: the defence it expects
   const jx = extra => { if (!judgeX(ctx, h, extra)) return false; why = penaltyWhy(judgeX.last); return true; };
   if (call === 'P' && jx(0) && !BID_OFF('pjx')) call = 'X';

@@ -152,6 +152,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `bidloss.js` | Uncontested auctions vs best DD contract | fast once the cache exists |
 | `bidhuman.js` | Robots partnering a "human" who deviates once a board | fast once the cache exists |
 | `bidoverbid.js` | Robots vs a reckless overbidding human | fast once the cache exists |
+| `kcleak29.js` | After an RKCB 4NT: the asker's continuation vs the key cards really held, DD (one system for all four seats); `--by=cont|miss|gap|resp|pre|open`, `--where=` filter, `--save/--load` | ~6 min for 300,000 deals (4 workers) |
 | `bidshow.js` | Print auctions with hands (`node tests/bidshow.js 10 1 "^1S P 1N"`) | <1 s |
 | `bidwhy.js` | Why one robot call (`node tests/bidwhy.js "K7.JT74.94.AQT87" N N "P P 1D 1S"`) | <1 s |
 | `bidsim18.js` | Superseded: wrapper reproducing round 18's numbers with bidsim.js | |
