@@ -170,6 +170,12 @@ const MEAN = [
   M('card', 'Their 1NT doubled by partner: penalty', '1N X', { alert: /^Penalty/ }),
   // Slams
   M('card', 'Roman Key Card Blackwood 1430: 5{C} 1/4', '1S P 2N P 3N P 4N P 5C', { alert: /^1 or 4 key cards/ }),
+  M('card', 'Kickback for a minor', '1D P 2C P 3C P 4D', { alert: /^Kickback \(1430\) for clubs/ }),
+  M('card', 'Kickback for a minor', '1S P 2D P 3D P 4H', { alert: /^Kickback \(1430\) for diamonds/ }),
+  M('card', 'Answers by steps: 1/4, 0/3/5, 2 no queen, 2 with it', '1D P 2C P 3C P 4D P 4H', { alert: /^1 or 4 key cards/ }),
+  M('card', 'Answers by steps: 1/4, 0/3/5, 2 no queen, 2 with it', '1D P 2C P 3C P 4D P 4N', { alert: /^2 key cards without the clubs queen/ }),
+  M('card', 'the next step asks for the queen', '1D P 2C P 3C P 4D P 4S P 4N', { alert: /^Asks for the clubs queen/ }),
+  M('card', '4{H} not when we have bid hearts', '1H P 2D P 3D P 4H', { alert: null }),
   M('card', '5{D} 0/3/5', '1S P 2N P 3N P 4N P 5D', { alert: /^0, 3 or 5 key cards/ }),
   M('card', '5{H} 2 no queen', '1S P 2N P 3N P 4N P 5H', { alert: /^2 key cards without/ }),
   M('card', '5{S} 2 with it', '1S P 2N P 3N P 4N P 5S', { alert: /^2 key cards with the/ }),
@@ -180,7 +186,7 @@ const MEAN = [
   M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5H', { alert: /^No control in spades/ }),
   M('card', 'next step asks for the queen', '1S P 2N P 3N P 4N P 5C P 5D', { alert: /^Asks for the spades queen/ }),
   M('card', '5NT grand slam try', '1S P 2N P 3N P 4N P 5H P 5N', { alert: /^Grand slam try/ }),
-  M('card', 'Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there', '1D P 2C P 2D P 3D P 4H', { f: 1, alert: /^Asks for a control in hearts \(ace, king, singleton or void\) for a slam in diamonds: with one partner bids 4S, without one 5D \(signoff\)/ }),
+  M('card', 'Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there', '1D P 2C P 2D P 3D P 4S', { f: 1, alert: /^Asks for a control in spades \(ace, king, singleton or void\) for a slam in diamonds: with one partner bids 4NT \(key cards\), without one 5D \(signoff\)/ }), // (r30: 4H there is Kickback)
   M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1C P 1S P 1N P 3S P 4D', { f: 1, alert: /^Asks for a control in diamonds .* for a slam in spades: with one partner bids 4H, without one 4S \(signoff\)/ }),
   M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1S P 3S P 4D', { alert: /^Control bid/ }), // a control bid keeps its meaning
   M('card', 'it can take over a natural new suit at the four level', 'P 1C P 1H P 3H P 4S', { f: 1, alert: /^Asks for a control in spades .* for a slam in hearts/ }),
@@ -389,6 +395,12 @@ for (const sp of ['1N P 4D P 4H P 4C', '1N P 4D P 4H P 4D']) {
   checks++;
   const a = mk(sp), d = describeCall(a, a.length - 1, 'None') || '';
   if (/^Asks for a control/.test(d)) fail(`[card] control ask: ${sp} is below the last bid but reads "${d}"`);
+}
+// r30: the same for control bids (ctlBidMeaning): a call below the last bid is not read as a control bid
+for (const sp of ['1S P 2N P 3S P 4H P 4C', '1S P 2N P 3S P 4H P 4D']) {
+  checks++;
+  const a = mk(sp), d = describeCall(a, a.length - 1, 'None') || '';
+  if (/^Control bid/.test(d)) fail(`[card] control bid: ${sp} is below the last bid but reads "${d}"`);
 }
 // Convention notes: robot checks
 robot('j2nt', 'otherwise three of the major shows 17+, 3NT 14-16 and four of the major a minimum', '1S P 2N P', '3N', pts(14, 16), { n: 3 * N });

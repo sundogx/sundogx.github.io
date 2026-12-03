@@ -23,7 +23,7 @@ const CONVS = [ // id, name, the robots' explanation it starts with, needs oppon
   ['splinter', 'Splinter raise', /^Splinter/, false, h => cvFit(h, (o, r, M) => o.L[M] >= 5 && o.hcp >= 10 && r.L[M] >= 4 && r.short <= 1 && r.hcp >= 9),
     'A double jump in a new suit over partner\'s 1♥/1♠ (1♥-3♠, 4♣, 4♦; 1♠-4♣, 4♦, 4♥) shows four or more trumps, game values and a singleton or void in the suit bid. Opener looks at his cards in that suit: little wasted there means slam may be on.'],
   ['rkcb', 'Key-card Blackwood', /^Roman Key Card/, false, h => h.N.hcp + h.S.hcp >= 27,
-    'Once a suit is agreed, 4NT asks for key cards (the four aces and the trump king), 1430: 5♣ 1 or 4, 5♦ 0, 3 or 5, 5♥ 2 without the trump queen, 5♠ 2 with it. The next step asks for the queen. Two key cards missing: stop at five.'],
+    'Once a suit is agreed, 4NT asks for key cards (the four aces and the trump king), 1430: 5♣ 1 or 4, 5♦ 0, 3 or 5, 5♥ 2 without the trump queen, 5♠ 2 with it. The next step asks for the queen. Two key cards missing: stop at five. With a minor as the key-card suit, 4♦ (clubs) or 4♥ (diamonds) is Kickback instead of 4NT (not over a heart suit we bid), answered by steps (1 or 4, 0/3/5, 2 without the queen, 2 with it), so the answers stay below six.'],
   ['ctrl', 'Control bids', /^Control bid/, false, h => h.N.hcp + h.S.hcp >= 25 && cvFit(h, (o, r, M) => o.L[M] + r.L[M] >= 8),
     'With a major agreed and slam interest, a new suit below four of the major shows first- or second-round control (ace, king, singleton or void), cheapest first. With every suit controlled between the hands, 4NT asks for key cards; without interest, sign off in four of the major.'],
   ['s2c', 'Strong 2♣', /^Strong and artificial/, false, h => cvAny(h, i => i.hcp >= 20),

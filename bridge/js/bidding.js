@@ -59,6 +59,8 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   j3n6      11                 resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   k   j4m       19                 reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   k   jdl       10                 respComp                   r18 bed5741 12-01: penalty doubles read 8+ HCP with no trump promise, no fit found in the...
+//   k   kbf       4                  kbMeaning                  r30 bid30 12-03: Kickback: fit shown (both hands) needed before 4D/4H takes over (7: +614, 4: +1006, 0: +994 per 400k DD)
+//   k   kbn       off                kbMeaning                  r30 bid30 12-03: kbn=2: no Kickback over a diamond suit we bid (DD +426 vs +707 when only hearts blocks, 600k)
 //   k   lb3n      20                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   k   lb4       19                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   k   lbM       20                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
@@ -141,6 +143,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off j4m       -                  reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off jumpshift -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
+//   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
 //   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
 //   off kclo      -                  kcAskMeaning               r29 ctlmin29 12-03: the control ask shows slam values (points from SP_ less partner's expected)
@@ -499,6 +502,7 @@ function natMean(ctx, call) {
     return MM(lo, 37, { nt: true, stop: ctx.oppSuits });
   }
   const cm = ctlBidMeaning(ctx, call); if (cm) return cm;
+  const kb = kbMeaning(ctx, call); if (kb) return kb;
   const km = kcAskMeaning(ctx, call); if (km) return km;
   const pShown = P.mn[st] >= 3;
   // game forcing, a cheap raise of partner's major when game was there to bid: slam interest (fast arrival)
@@ -1799,6 +1803,13 @@ function rkcbTable(ctx) {
       T_('5S', () => true, MM(0, 37, { art: true, a: `2 key cards with the ${SNAME[tr]} queen`, t: 'rkr', kc: [2], trump: tr, q: true })),
     ];
   }
+  if (pl.m.tag === 'kback') { // round 30 (kback): Kickback answers by steps
+    const kc = h => keycards(h, tr), q = h => h.has[tr].includes('Q'), st = pl.m.steps, A = (a, m) => MM(0, 37, Object.assign({ art: true, t: 'rkr', trump: tr, a }, m));
+    return [T_(st[0], h => kc(h) === 1 || kc(h) === 4, A('1 or 4 key cards', { kc: [1, 4] })),
+      T_(st[1], h => kc(h) === 0 || kc(h) === 3 || kc(h) === 5, A('0, 3 or 5 key cards', { kc: [0, 3, 5] })),
+      T_(st[2], h => !q(h), A(`2 key cards without the ${SNAME[tr]} queen`, { kc: [2], q: false })),
+      T_(st[3], () => true, A(`2 key cards with the ${SNAME[tr]} queen`, { kc: [2], q: true }))];
+  }
   if (pl.m.tag === 'quant5' && pl.call === '4N') { // quantitative after a transfer (5-card major): slam in the major with three or more of it, else 6NT on a maximum
     const mid = ctx.Me.lo + Math.min(2, (Math.min(ctx.Me.hi, ctx.Me.lo + 4) - ctx.Me.lo) / 2), M = pl.m.trump;
     return [T_('6' + M, h => h.L[M] >= 3, MM(ctx.Me.lo, ctx.Me.hi, { mn: { [M]: 3 } })), T_('6N', h => h.H >= mid, MM(mid, ctx.Me.hi, { mx: { [M]: 2 } })), T_('P', () => true, ANY())];
@@ -1834,7 +1845,7 @@ function rkcbTable(ctx) {
     const t2 = pl.m.trump, sk = h => SUITS.filter(s => s !== t2 && h.has[s].includes('K')).length;
     return [T_('7' + t2, h => sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5), MM(0, 37, { t: 'place' })), T_('6' + t2, () => true, MM(0, 37, { t: 'place' }))];
   }
-  if (ml && ml.m && (ml.m.tag === 'rkcb' || ml.m.tag === 'kcask') && pl.m.tag === 'rkr') return rkcbPlace(ctx, pl, tr);
+  if (ml && ml.m && (ml.m.tag === 'rkcb' || ml.m.tag === 'kcask' || ml.m.tag === 'kback') && pl.m.tag === 'rkr') return rkcbPlace(ctx, pl, tr);
   if (ml && ml.m && ml.m.tag === 'qask' && pl.m.tag === 'qr') {
     const hasQ = +pl.call[0] === 6;
     return [
@@ -1883,6 +1894,7 @@ function rkcbPlace(ctx, pl, tr) {
 // bids no more, even when they double the signoff (before: 4N 5C 5S P P X 6S X, natural() raising to a slam two key cards short)
 function kcPlaced(ctx, call) { return !BID_OFF('kcx') && bidValue(call) >= 0 && ctx.items.some(x => x.m && x.m.tag === 'place' && sameSide(x.by, ctx.seat)); }
 function qaskCall(resp, tr) { // the cheapest bid other than the trump suit, if it is still below five of trumps
+  if (resp[0] === '4' && MIN(tr) && !BID_OFF('kback')) { const c = nextCall(resp); return bidValue(c) < bidValue('5' + tr) ? c : null; } // (r30 kback: a four-level answer; 4NT may be the ask)
   if (resp !== '5C' && resp !== '5D') return null;
   for (let v = bidValue(resp) + 1; v < bidValue('5' + tr); v++) { const c = `${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`; if (c[1] !== tr && c[1] !== 'N') return c; }
   return null;
@@ -1910,7 +1922,7 @@ function agreedMajor(ctx) {
   return tr && MAJ(tr) && ctx.Me.mn[tr] + ctx.P.mn[tr] >= 8 ? tr : null;
 }
 function ctlBidMeaning(ctx, call) {
-  if (BID_OFF('ctl2') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || bidValue(call) < 0) return null;
+  if (BID_OFF('ctl2') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || bidValue(call) < 0 || !ctx.ok(call)) return null; // (r30: only above the last bid, as kcAskMeaning)
   if (humanMean(ctx, call)) return null; // e.g. a help-suit game try after 1M-2M
   const tr = agreedMajor(ctx), st = call[1], lb = ctx.lb;
   if (!tr || st === tr || st === 'N' || !lb || !sameSide(lb.by, ctx.seat) || bidValue(call) >= bidValue('4' + tr) || +call[0] < 3) return null;
@@ -1947,7 +1959,7 @@ function kcAskDirect(call, tr) { // round 29 (kcdir): with no step, three key-ca
 function kcAskMeaning(ctx, call) {
   if (BID_OFF('kcask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || call[1] === 'N' || !ctx.ok(call)) return null; // (fixes29b: only above the last bid)
   const st = call[1];
-  if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|quant5|rkr|qask|place|ctl|kcask|gerber)$/.test(x.m.tag)))) return null;
+  if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|quant5|rkr|qask|place|ctl|kcask|kback|gerber)$/.test(x.m.tag)))) return null;
   if (ctx.P.mn[st] >= 4 || ctx.Me.mn[st] >= 4 || ctx.P.mx[st] <= 1 || ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art))) return null;
   const m4 = meaningIn(ctx, tablesFor(ctx), '4N');
   if (!m4 || m4.tag !== 'rkcb' || !m4.trump || m4.trump === 'N' || m4.trump === st) return null;
@@ -1968,10 +1980,36 @@ function kcAsk(ctx, h, T, call) {
   const km = meaningIn(ctx, T, c);
   return km && km.tag === 'kcask' ? c : null;
 }
+// round 30 (kback): Kickback for a minor. Where 4NT would be RKCB for clubs or diamonds, four of the next suit up (4D for
+// clubs, 4H for diamonds) asks for key cards instead, when the auction gives that call no table meaning. The answers
+// are steps: 1 or 4, 0/3/5, 2 without the queen, 2 with it, so they stay at or below five of the minor: with two key
+// cards missing the asker signs off in five (before, 4NT's 5H/5S answers forced six two key cards short).
+const kbSuit = tr => tr === 'C' ? 'D' : tr === 'D' ? 'H' : null;
+const nextCall = c => { const v = bidValue(c) + 1; return `${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`; };
+function kbMeaning(ctx, call) {
+  if (BID_OFF('kback') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || !ctx.ok(call)) return null;
+  if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|quant5|rkr|qask|place|kcask|kback|gerber)$/.test(x.m.tag)))) return null;
+  const m4 = meaningIn(ctx, tablesFor(ctx), '4N');
+  if (!m4 || m4.tag !== 'rkcb' || !MIN(m4.trump || 'N') || call[1] !== kbSuit(m4.trump)) return null;
+  const tr = m4.trump, ks = call[1];
+  if ((ks === 'H' || BID_K('kbn') === 2) && (ctx.P.mn[ks] >= 4 || ctx.Me.mn[ks] >= 4 || ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === ks && !(x.m && x.m.art)))) return null; // never over a natural suit of ours (1H 2D 3D 4H is a game; kbn=2: diamonds too)
+  if (Math.max(ctx.Me.mn[tr], ctx.Me.bal ? 2 : 0) + Math.max(ctx.P.mn[tr], ctx.P.bal ? 2 : 0) < (BID_K('kbf') ?? 4)) return null; // (the minor bid naturally by one of us; 7 = raised: r30 measured 4 better)
+  const st = [nextCall(call)]; while (st.length < 4) st.push(nextCall(st[st.length - 1]));
+  return Object.assign(MM(m4.lo, 37, { art: true, f: 1, trump: tr, a: `Kickback (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king): ${st[0]} 1/4, ${st[1]} 0/3/5, ${st[2]} 2 without the queen, ${st[3]} 2 with it`.replace(/4N/g, '4NT'), t: 'kback' }), { steps: st });
+}
+function kbAsk(ctx, h, T, call) {
+  if (call !== '4N' || BID_OFF('kback')) return null;
+  const m = meaningIn(ctx, T, '4N');
+  if (!m || m.tag !== 'rkcb' || !MIN(m.trump || 'N')) return null;
+  const c = '4' + kbSuit(m.trump);
+  if (!ctx.ok(c) || (T && T.some(d => d.c === c))) return null;
+  const km = meaningIn(ctx, T, c);
+  return km && km.tag === 'kback' ? c : null;
+}
 function slamAsk(ctx, h, T, call) { // the call chosen stops below slam, but a fit and slam values say: ask for key cards
   if (BID_OFF('slamask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || !ctx.ok('4N')) return null;
   if (call === '4N' || (bidValue(call) >= 0 && +call[0] >= 6) || rkcbTable(ctx) || (ctx.pLast.m && ctx.pLast.m.tag === 'signoff')) return null;
-  if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|rkr|qask|place)$/.test(x.m.tag)))) return null;
+  if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|rkr|qask|place|kback)$/.test(x.m.tag)))) return null;
   const ds = T ? T.filter(d => d.c === '4N') : [];
   if (ds.length) return null; // the table has its own slam test
   const m = natMean(ctx, '4N');
@@ -2571,6 +2609,7 @@ function chooseCall(hand, seat, auction, vul) {
   if (!call) call = natural(ctx, h, new Set(T ? T.filter(d => d.c).map(d => d.c) : []));
   call = slamAsk(ctx, h, T, call) || slamCtl(ctx, h, T, call) || natRescue(ctx, h, T, call) || call;
   call = kcAsk(ctx, h, T, call) || call;
+  call = kbAsk(ctx, h, T, call) || call;
   if (kcPlaced(ctx, call)) call = 'P';
   let why = null; // a judgement double says why: the defence it expects
   const jx = extra => { if (!judgeX(ctx, h, extra)) return false; why = penaltyWhy(judgeX.last); return true; };
