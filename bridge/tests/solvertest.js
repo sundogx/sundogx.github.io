@@ -71,4 +71,65 @@ for (let i = 0; i < Math.min(N, 100); i++) {
     ok(best.length && best.every(card => d[card] === (onDecl ? Math.max(...v) : Math.min(...v))), 'best cards: most for declarer, fewest for the defence');
   }
 }
+// polish31: positions DDS can't do (each hand one suit, no suit in two hands) worked out directly; others left to DDS
+{
+  const R = [...'AKQJT98765432'], F = { N: R.map(r => 'S' + r), E: R.map(r => 'H' + r), S: R.map(r => 'D' + r), W: R.map(r => 'C' + r) };
+  ctx.__F = F;
+  for (const decl of ['N', 'E', 'S', 'W']) for (const st of ['S', 'H', 'D', 'C', 'N']) {
+    // the full-deal table (js/dds-worker.js): 13 with the trumps on declarer's side, else 0 (notrump 0)
+    const want = st !== 'N' && E(`sameSide(SEATS[['S','H','D','C'].indexOf(${JSON.stringify(st)})], ${JSON.stringify(decl)})`) ? 13 : 0;
+    ctx.__c = { level: 1, strain: st, declarer: decl, doubled: 0 }; ctx.__re = { tricks: [] };
+    for (let k = 0; k < 52; k++) {
+      const mover = E('playTurn(__re, __c)');
+      ctx.__dr = E('svDirect(svJob(__F, __c, __re))');
+      const d = ctx.__dr && E(`svDeclTricks(__dr, __c, __re, ${JSON.stringify(mover)})`);
+      ok(d && Object.values(d).length === E(`legalPlays(__F, __re, __c, ${JSON.stringify(mover)})`).length && Object.values(d).every(x => x === want), `four whole suits ${decl} ${st} card ${k}: every card ${want} for declarer`);
+      E(`applyPlay(__re, __c, ${JSON.stringify(mover)}, legalPlays(__F, __re, __c, ${JSON.stringify(mover)}).slice(-1)[0])`);
+    }
+    ok(E('tricksWon(__re, __c).decl') === want, 'played out: declarer took ' + want);
+  }
+  // a two-card ending: N leads spades, E's hearts are trumps, so E ruffs and cashes: N-S take 0; at notrump N cashes 2
+  const job = (h, tr) => ({ trump: tr, first: 0, trick: [], hands: h, mover: 'N' });
+  const two = { N: ['SA', 'SK'], E: ['H3', 'H2'], S: ['DA', 'DK'], W: ['C3', 'C2'] };
+  ctx.__j = job(two, 1); ok(JSON.stringify(E('svDirect(__j)')) === '{"SA":0,"SK":0}', 'two cards, E ruffs');
+  ctx.__j = job(two, 4); ok(JSON.stringify(E('svDirect(__j)')) === '{"SA":2,"SK":2}', 'two cards, notrump: the leader cashes');
+  ctx.__j = job({ ...two, S: ['DA', 'SQ'] }, 4); ok(E('svDirect(__j)') === null, 'a suit in two hands: left to DDS');
+  ctx.__j = job({ ...two, S: ['DA', 'CQ'] }, 4); ok(E('svDirect(__j)') === null, 'a hand of two suits: left to DDS');
+  // review r31 F1: the last trick with two cards of a suit on the table goes by rank (and an overruff)
+  ctx.__j = { trump: 4, first: 0, trick: ['S2', 'SK'], hands: { N: [], E: [], S: ['HA'], W: ['CA'] }, mover: 'S' }; ok(JSON.stringify(E('svDirect(__j)')) === '{"HA":0}', 'last trick: E\'s SK beats N\'s S2');
+  ctx.__j = { trump: 1, first: 0, trick: ['SA', 'H2', 'HA'], hands: { N: [], E: [], S: [], W: ['CA'] }, mover: 'W' }; ok(JSON.stringify(E('svDirect(__j)')) === '{"CA":0}', 'last trick: S overruffs E');
+  // random 1-3 card endings, 0-3 cards of the trick played, against a brute-force search (the reviewer's svrand.js)
+  {
+    const SE = ['N', 'E', 'S', 'W'], RK = '23456789TJQKA', side = x => SE.indexOf(x) & 1, rnd = E("seededRand('polish31-svdirect')"), ri = k => Math.floor(rnd() * k);
+    const legalOf = (hand, tk) => { const f = tk.length ? hand.filter(c => c[0] === tk[0][0]) : []; return f.length ? f : hand; };
+    const bf = (h, tk, ld, tr) => { // tricks for N-S from here, both sides playing their best
+      if (tk.length === 4) { let w = 0; for (let i = 1; i < 4; i++) { const a = tk[w], b = tk[i]; if (b[0] === a[0] ? RK.indexOf(b[1]) > RK.indexOf(a[1]) : b[0] === tr) w = i; } const wi = (ld + w) & 3, ns = side(SE[wi]) ? 0 : 1; return SE.every(x => !h[x].length) ? ns : ns + bf(h, [], wi, tr); }
+      const p = SE[(ld + tk.length) & 3]; let best = null;
+      for (const c of legalOf(h[p], tk)) { const v = bf({ ...h, [p]: h[p].filter(x => x !== c) }, [...tk, c], ld, tr); if (best === null || (side(p) ? v < best : v > best)) best = v; }
+      return best;
+    };
+    let seen = 0;
+    for (let it = 0; it < 60000; it++) {
+      const k = 1 + ri(3), deck = []; for (const x of 'SHDC') for (const r of RK) deck.push(x + r);
+      const hands = {};
+      if (rnd() < 0.6) { // mostly one or two suits a hand, so svDirect has something to answer
+        const perm = ['S', 'H', 'D', 'C'].sort(() => rnd() - 0.5), pools = {}; SE.forEach((x, i) => { pools[x] = rnd() < 0.5 ? [perm[i]] : [perm[i], perm[ri(4)]]; });
+        const used = new Set(); let good = true;
+        for (const x of SE) { hands[x] = []; for (let j = 0; j < k; j++) { const cand = deck.filter(c => !used.has(c) && pools[x].includes(c[0])); if (!cand.length) { good = false; break; } const c = cand[ri(cand.length)]; used.add(c); hands[x].push(c); } if (!good) break; }
+        if (!good) continue;
+      } else { deck.sort(() => rnd() - 0.5); SE.forEach((x, i) => { hands[x] = deck.slice(i * k, i * k + k); }); }
+      const ti = ri(5), tr = 'SHDC'[ti] || null, ld = ri(4), np = ri(4), tk = [], h = { ...hands };
+      for (let i = 0; i < np; i++) { const p = SE[(ld + i) & 3], lg = legalOf(h[p], tk), c = lg[ri(lg.length)]; tk.push(c); h[p] = h[p].filter(x => x !== c); }
+      const mover = SE[(ld + np) & 3];
+      ctx.__j = { trump: ti, first: ld, trick: tk, hands: h, mover }; const d = E('svDirect(__j)'); if (!d) continue;
+      seen++; const left = Math.max(...SE.map(x => hands[x].length));
+      for (const c of Object.keys(d)) {
+        const ns = bf({ ...h, [mover]: h[mover].filter(x => x !== c) }, [...tk, c], ld, tr), mine = side(mover) ? left - ns : ns;
+        ok(legalOf(h[mover], tk).includes(c) && d[c] === mine, `svDirect ${JSON.stringify(ctx.__j)} ${c}: ${d[c]}, brute force ${mine}`);
+      }
+    }
+    ok(seen > 5000, `svDirect answered ${seen} random endings`);
+  }
+  for (let i = 0; i < 50; i++) { ctx.__h = E('deal()'); ok(E("svDirect(svJob(__h, { level: 1, strain: 'N', declarer: 'S' }, { tricks: [] }))") === null, 'a random deal: left to DDS'); }
+}
 console.log(`solvertest: ${n} checks passed`);

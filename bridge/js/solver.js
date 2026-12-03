@@ -88,6 +88,28 @@ function svDeclTricks(r, contract, play, mover) {
   for (const c in r) out[c] = won.decl + (onDecl ? r[c] : left - r[c]);
   return out;
 }
+// polish31: DDS throws on positions where each hand holds one suit and no suit is in two hands (the deal of four whole
+// suits, and every position of its play), so the Solver said "isn't available" there. Such a position has one line of
+// play: nobody can follow the suit led, so the trump holder ruffs if he can, else the leader wins, and which card a
+// hand plays doesn't matter. Its result, as the worker's ({ card: tricks for the mover's side, the current trick
+// included }), or null for any other position.
+function svDirect(job) {
+  const suit = {}, used = new Set();
+  for (const s of SEATS) { const ss = new Set(job.hands[s].map(c => c[0])); if (ss.size > 1) return null; const x = [...ss][0] || null; if (x && used.has(x)) return null; if (x) used.add(x); suit[s] = x; }
+  if (job.trick.some((c, i) => SEATS.some(q => q !== SEATS[(job.first + i) & 3] && suit[q] === c[0]))) return null; // (nobody else could follow the trick's cards)
+  const tr = 'SHDC'[job.trump] || null, n = {}; SEATS.forEach(s => { n[s] = job.hands[s].length; });
+  let leader = SEATS[job.first], cards = job.trick.slice(), mine = 0;
+  do {
+    while (cards.length < 4) { const s = SEATS[(SEATS.indexOf(leader) + cards.length) & 3]; if (!n[s]) return null; n[s]--; cards.push(suit[s]); }
+    // the trick's winner by rank and trumps: on the last trick two cards of a suit may already be on the table (review
+    // r31 F1: E's ♠K over N's ♠2); a card added here is a bare suit letter (rank -1), and nobody else holds its suit
+    let w = 0; for (let k = 1; k < 4; k++) { const a = cards[w], b = cards[k]; if (b[0] === a[0] ? rankOf(b) > rankOf(a) : b[0] === tr) w = k; }
+    leader = SEATS[(SEATS.indexOf(leader) + w) & 3]; cards = [];
+    if (sameSide(leader, job.mover)) mine++;
+  } while (SEATS.some(s => n[s]));
+  const r = {}; for (const c of job.hands[job.mover]) r[c] = mine;
+  return r;
+}
 // the best cards for the player to move (most tricks for declarer's side, or fewest for the defence)
 function svBest(decl, mover, contract) {
   const v = Object.values(decl); if (!v.length) return [];
@@ -414,6 +436,8 @@ function svAsk() {
 function svPump() {
   if (SV.cur || !SV.want || SV.failed || !SV.on) return;
   if (typeof ddRobotBusy === 'function' && ddRobotBusy()) { clearTimeout(SV.wait); SV.wait = setTimeout(svPump, 300); return; }
+  const d = svDirect(SV.want.job);
+  if (d) { const j = SV.want; SV.want = null; SV.res.set(j.key, svDeclTricks(d, j.contract, j.play, j.mover)); if (SV.on && SV.phase === 'play' && svKey(SV.hands, SV.contract, SV.play) === j.key) svRenderPlay(); return; }
   const j = SV.cur = SV.want; SV.want = null;
   clearTimeout(SV.idle);
   try { svWorker().postMessage({ key: j.key, job: j.job }); } catch (e) { svFail(); }
@@ -484,14 +508,14 @@ function svClick(e) {
   else return;
   e.stopPropagation();
 }
-// a hand record (the table's boards, History's, a shared deal) gets "Play it out in the solver" under its analysis:
+// a hand record (the table's boards, History's, a shared deal: share.js puts it on the window as recordDeal) gets "Play it out in the solver" under its analysis:
 // added here when the record opens (a MutationObserver on #modalRoot), so app.js needs no change. The record's board
 // is the open table's (openRecord) or History's stand-in table on the box (as js/bidreview.js finds it).
 function svRecordButton() {
   const root = svEl('modalRoot'), dd = root && root.querySelector('#ddBox');
   if (!dd || root.querySelector('[data-svrec]') || typeof T === 'undefined') return;
   const hb = root.querySelector('[data-hist]'), rt = hb && hb.recordTable;
-  const tb = rt || (typeof openRecord === 'number' ? T : null), h = tb && tb.history && tb.history[rt ? 0 : openRecord];
+  const tb = rt || (typeof openRecord === 'number' ? T : null), h = (tb && tb.history && tb.history[rt ? 0 : openRecord]) || (root.firstChild && root.firstChild.recordDeal); // polish31: a shared deal's (share.js)
   if (!svFull(h)) return;
   dd.insertAdjacentHTML('afterend', '<p style="margin:6px 0 0"><button class="btn small" data-svrec="1">Play it out in the solver</button></p>');
   root.querySelector('[data-svrec]').svH = h;
@@ -525,4 +549,4 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   }, true);
 }
 
-if (typeof module !== 'undefined') module.exports = { svParse, svText, svRead, svFill, svJob, svDeclTricks, svBest, svReplay, svCards };
+if (typeof module !== 'undefined') module.exports = { svParse, svText, svRead, svFill, svJob, svDirect, svDeclTricks, svBest, svReplay, svCards };

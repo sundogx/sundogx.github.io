@@ -252,6 +252,7 @@ if (typeof document !== 'undefined') {
       <h3 style="font-size:16px;margin-top:12px">Double-dummy analysis</h3><div id="ddBox">${ddHTML(h)}</div>
       ${hasPlay && h.contract ? `<h3 style="font-size:16px;margin-top:12px">Play</h3><div id="playBox">${playTableHTML(h)}</div>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn small primary" id="shPlay">Play this deal</button><button class="btn small" id="shCopy">Copy link</button><button class="btn small" id="shPbn">Copy PBN</button></div>`);
+    m.recordDeal = h; // polish31: js/solver.js's "Play it out in the solver" reads the board here (no openRecord for it)
     if (hasPlay) startReplay(h);
     m.querySelector('#shPlay').addEventListener('click', () => playSharedDeal(h)); // openTable closes this window
     m.querySelector('#shCopy').addEventListener('click', () => copyText(shareURL(h)));

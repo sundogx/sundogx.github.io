@@ -40,3 +40,16 @@
 // wrapped the mode buttons onto a third row, moving everything below by 46 px (layout shift 0.075 on reload).
 try { if (typeof renderPracticeBtn === 'function') renderPracticeBtn(); if (typeof Notify !== 'undefined' && Notify.lobbyUI) Notify.lobbyUI(); /* ux4: the open tables filter, which notify.js adds at DOMContentLoaded and so moved Refresh after the first paint */ if (typeof Daily !== 'undefined') Daily.renderHome(); } catch (e) { }
 document.documentElement.classList.add('home-ready'); // style.css shows the home screen from here on
+// polish31: an online table's code on a phone. The bar gives "Code ABCDE" only the room left over (qa30), so the table
+// doesn't move when Last trick, Undo and Claim come and go; at 360-390 px that cut it to about 40 px. A tap on the cut
+// code shows it whole, and with More open the title's row has it in full at its right end (#moreCode; style.css shows it
+// only there: in the More row it pushed Leave table onto a new row, review r31 F2).
+(function () {
+  const code = document.getElementById('tCode'), title = document.getElementById('tName');
+  if (!code || !title || typeof MutationObserver === 'undefined') return;
+  const line = document.createElement('span'); line.className = 'code'; line.id = 'moreCode';
+  title.after(line);
+  const sync = () => { if (line.textContent !== code.textContent) line.textContent = code.textContent; };
+  new MutationObserver(sync).observe(code, { childList: true, characterData: true, subtree: true }); sync();
+  code.addEventListener('click', () => { if (code.textContent && code.scrollWidth > code.clientWidth + 1 && typeof toast === 'function') toast(code.textContent); });
+})();

@@ -107,6 +107,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .topbar .tt { font-family: var(--serif); font-size: 19px; margin-right: auto; }
 .topbar .code { font-size: 13px; color: var(--ink-soft); }
+#moreCode { display: none; } /* polish31: phones only (the max-width: 560px rules) */
 .topbar .code:empty { display: none; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
 @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } } /* not 1fr: its min-content floor (a hand fanned for the old width) kept the column wide, so narrowing the window shrank the table a few px a frame (monkey test) */
@@ -450,6 +451,12 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
      third row whenever Undo came and went, moving the table 45 px mid-board. It takes only the room left (with ...) */
   /* qa31: only the table's code: "2 watching" and "Reconnecting…" (also .code) were cut to a few letters or nothing */
   #tableView .topbar #tCode { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* polish31: so the code can be read in full: a tap on it shows it (ux.js), and with More open it sits whole at the right
+     end of the title's row (#moreCode), the title cut short with ... if long, so no row is added (review r31 F2) */
+  #tableView .topbar #tCode:not(:empty) { cursor: pointer; }
+  #tableView .topbar.open:has(#moreCode:not(:empty)) { position: relative; }
+  #tableView .topbar.open:has(#moreCode:not(:empty)) .tt { padding-right: 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tableView .topbar.open #moreCode:not(:empty) { display: flex; align-items: center; position: absolute; top: 0; right: 0; height: calc(17px * 1.45); white-space: nowrap; } /* (out of the flex rows: the title's row, whose height is the title's 17 px line) */
   #exLeave, #bpLeave, #fcLeave, #ltLeave, #dailyLeave, #ctLeave, #drLeave, #sqLeave, #dfLeave { margin-left: auto; } /* ux2: the way out of a practice screen sits at the right end, where Options is on home, not between its controls */
 }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

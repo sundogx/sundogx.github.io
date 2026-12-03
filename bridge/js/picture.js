@@ -234,10 +234,10 @@ const PIC_CSS = `.picbox{margin:8px 0 0;padding:8px;border:1px solid var(--line)
 function picRecordBoard(root) {
   const hb = root.querySelector('[data-hist]'), rt = hb && hb.recordTable;
   const tb = rt || (typeof openRecord === 'number' && typeof T !== 'undefined' ? T : null);
-  return tb && tb.history && tb.history[rt ? 0 : openRecord];
+  return (tb && tb.history && tb.history[rt ? 0 : openRecord]) || (root.firstChild && root.firstChild.recordDeal); // polish31: a shared deal's (share.js)
 }
 function picRecordButton() {
-  const root = picEl('modalRoot'), share = root && root.querySelector('#shareOne');
+  const root = picEl('modalRoot'), share = root && root.querySelector('#shareOne, #shPbn'); // (#shPbn: a shared deal's window, after Copy PBN)
   if (!share || root.querySelector('[data-pic]')) return;
   const h = picRecordBoard(root);
   if (!picFull(h)) return;

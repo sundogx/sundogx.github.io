@@ -2010,6 +2010,7 @@ function kcAskDirect(call, tr) { // round 29 (kcdir): with no step, three key-ca
   for (let v = bidValue(call) + 1; v < bidValue(so) && r.length < 3; v++) r.push(`${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`);
   return r.length === 3 ? r : null;
 }
+const cSym = c => c[0] + SSYM[c[1]]; // polish31: "4♥", "4NT" in the explanation, as the other key-card texts
 function kcAskMeaning(ctx, call) {
   if (BID_OFF('kcask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || call[1] === 'N' || !ctx.ok(call)) return null; // (fixes29b: only above the last bid)
   const st = call[1];
@@ -2021,7 +2022,7 @@ function kcAskMeaning(ctx, call) {
   if (Math.max(ctx.Me.mn[tr], ctx.Me.bal ? 2 : 0) + Math.max(ctx.P.mn[tr], ctx.P.bal ? 2 : 0) < 8) return null; // (a balanced hand has 2+)
   const so = kcAskSignoff(call, tr);
   const step = BID_OFF('kcstep') ? null : kcAskStep(call, tr), dir = step ? null : kcAskDirect(call, tr), lo = BID_OFF('kclo') ? ctx.Me.lo : Math.max(ctx.Me.lo, SP_() - Math.round(pExp(ctx)));
-  return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step || (dir ? `key cards (${dir[0].replace('N', 'NT')} 1/4, ${dir[1]} 0/3/5, ${dir[2]} 2)` : '4NT (key cards)')}, without one ${so} (signoff)`, t: 'kcask' }), { askS: st });
+  return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step ? cSym(step) : dir ? `key cards (${cSym(dir[0])} 1/4, ${cSym(dir[1])} 0/3/5, ${cSym(dir[2])} 2)` : '4NT (key cards)'}, without one ${cSym(so)} (signoff)`, t: 'kcask' }), { askS: st });
 }
 function kcAsk(ctx, h, T, call) {
   if (call !== '4N' || BID_OFF('kcask')) return null;

@@ -186,15 +186,15 @@ const MEAN = [
   M('card', '5{D} 0/3/5', '1S P 2N P 3N P 4N P 5D', { alert: /^0, 3 or 5 key cards/ }),
   M('card', '5{H} 2 no queen', '1S P 2N P 3N P 4N P 5H', { alert: /^2 key cards without/ }),
   M('card', '5{S} 2 with it', '1S P 2N P 3N P 4N P 5S', { alert: /^2 key cards with the/ }),
-  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S', { alert: /^Asks for a control in spades .*\(4NT 1\/4, 5C 0\/3\/5, 5D 2\), without one 5H/ }),
+  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S', { alert: /^Asks for a control in spades .*\(4NT 1\/4, 5♣ 0\/3\/5, 5♦ 2\), without one 5♥/ }),
   M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 4N', { alert: /^Control in spades .* and 1 or 4 key cards/ }),
   M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5C', { alert: /^Control in spades .* and 0, 3 or 5 key cards/ }),
   M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5D', { alert: /^Control in spades .* and 2 key cards/ }),
   M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5H', { alert: /^No control in spades/ }),
   M('card', 'next step asks for the queen', '1S P 2N P 3N P 4N P 5C P 5D', { alert: /^Asks for the spades queen/ }),
   M('card', '5NT grand slam try', '1S P 2N P 3N P 4N P 5H P 5N', { alert: /^Grand slam try/ }),
-  M('card', 'Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there', '1D P 2C P 2D P 3D P 4S', { f: 1, alert: /^Asks for a control in spades \(ace, king, singleton or void\) for a slam in diamonds: with one partner bids 4NT \(key cards\), without one 5D \(signoff\)/ }), // (r30: 4H there is Kickback)
-  M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1C P 1S P 1N P 3S P 4D', { f: 1, alert: /^Asks for a control in diamonds .* for a slam in spades: with one partner bids 4H, without one 4S \(signoff\)/ }),
+  M('card', 'Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there', '1D P 2C P 2D P 3D P 4S', { f: 1, alert: /^Asks for a control in spades \(ace, king, singleton or void\) for a slam in diamonds: with one partner bids 4NT \(key cards\), without one 5♦ \(signoff\)/ }), // (r30: 4H there is Kickback)
+  M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1C P 1S P 1N P 3S P 4D', { f: 1, alert: /^Asks for a control in diamonds .* for a slam in spades: with one partner bids 4♥, without one 4♠ \(signoff\)/ }),
   M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1S P 3S P 4D', { alert: /^Control bid/ }), // a control bid keeps its meaning
   M('card', 'it can take over a natural new suit at the four level', 'P 1C P 1H P 3H P 4S', { f: 1, alert: /^Asks for a control in spades .* for a slam in hearts/ }),
   M('card', 'Control bids (first or second round) cheapest first once a major is agreed', '1H P 2N P 3C P 3D', { alert: /^Control bid/ }),
