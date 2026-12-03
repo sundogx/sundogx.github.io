@@ -154,6 +154,7 @@ function botFeatures(t, seat, kind) { const r = botPlay(t, seat, kind); return r
 const BP_SUIT_IX = { S: 0, H: 1, D: 2, C: 3 }, BP_CH = new Int8Array(128).fill(-1);
 'SHDC'.split('').forEach((x, i) => { BP_CH[x.charCodeAt(0)] = 13 * i; }); RANKS.split('').forEach((x, i) => { BP_CH[x.charCodeAt(0)] = i; }); // (no suit letter is a rank)
 const BP_IX = x => BP_CH[x.charCodeAt(0)] + BP_CH[x.charCodeAt(1)]; // a card's index, suit * 13 + rank (0..51)
+const BP_CARD = []; for (let i = 0; i < 52; i++) BP_CARD.push('SHDC'[Math.floor(i / 13)] + RANKS[i % 13]); // the card of each index (= suit + RANKS[rank], made once: speed)
 const bpDot = (f, W) => { let a = 0; for (let i = 0; i < f.length; i++) a += f[i] * W[i]; return a; }; // = f.reduce((a, x, i) => a + x * W[i], 0)
 let botWhy = ''; // which rule chose the last card (tests/heurstim.js leak report)
 const R = (why, card) => { botWhy = why; return card; };
@@ -571,6 +572,16 @@ function botPlayH(t, seat, want) {
   bpDepth++;
   try { return botPlayH0(t, seat, want, mk); } finally { bpDepth--; }
 }
+// botPlayH0's card-list helpers (round 30: at module level, not made again on every call; speed): the lowest and highest
+// card (the first of equal ranks), the cards of suit s (= arr.filter(x => suitOf(x) === s)) and how many there are
+function bpLow(arr) { let a = arr[0]; if (arr.length === 0) throw new TypeError('Reduce of empty array with no initial value'); for (let i = 1; i < arr.length; i++) if (rankOf(arr[i]) < rankOf(a)) a = arr[i]; return a; }
+function bpHigh(arr) { let a = arr[0]; if (arr.length === 0) throw new TypeError('Reduce of empty array with no initial value'); for (let i = 1; i < arr.length; i++) if (rankOf(arr[i]) > rankOf(a)) a = arr[i]; return a; }
+function bpOf(arr, s) { const out = []; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) out.push(arr[i]); return out; }
+// = arr.sort((a, b) => rankOf(b) - rankOf(a)) (a stable sort): the sort is skipped when arr is already in that order, as
+// a hand's cards of one suit mostly are (speed)
+const bpRankDesc = (a, b) => rankOf(b) - rankOf(a);
+function bpSortDesc(arr) { for (let i = 1; i < arr.length; i++) if (rankOf(arr[i - 1]) < rankOf(arr[i])) return arr.sort(bpRankDesc); return arr; }
+function bpOfN(arr, s) { let n = 0; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) n++; return n; }
 // = remainingHand for a hand when mk marks the played cards (bit 1): the same cards in the same order
 function bpRem(hand, mk) { const out = []; for (let i = 0; i < hand.length; i++) { const x = hand[i]; if (!(mk[BP_IX(x)] & 1)) out.push(x); } return out; }
 function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the features of a decision instead of a card
@@ -593,13 +604,10 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   for (const x of my) mk[BP_IX(x)] |= 22;
   for (const x of dummyCards) mk[BP_IX(x)] |= 12;
   for (const x of pCards) mk[BP_IX(x)] |= onDeclSide ? 38 : 36;
-  const low = arr => arr.reduce((a, b) => rankOf(b) < rankOf(a) ? b : a);
-  const high = arr => arr.reduce((a, b) => rankOf(b) > rankOf(a) ? b : a);
-  const of = (arr, s) => { const out = []; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) out.push(arr[i]); return out; }; // = arr.filter(x => suitOf(x) === s)
-  const ofN = (arr, s) => { let n = 0; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) n++; return n; }; // = ofN(arr, s)
+  const low = bpLow, high = bpHigh, of = bpOf, ofN = bpOfN; // (module-level helpers: no closures made per call, speed)
   const unseenAbove = card => { // unseen cards higher than `card` in its suit
     const s = suitOf(card), b = BP_SUIT_IX[s] * 13, out = [];
-    for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 4)) out.push(s + RANKS[r]);
+    for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 4)) out.push(BP_CARD[b + r]);
     return out;
   };
   const isMaster = card => { // no higher card outside our side
@@ -664,12 +672,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const info = {};
     let sure = 0;
     for (let si = 0; si < 4; si++) {
-      const s = SUITS[si], A = [], B = [], O = [];
-      for (let r = 12; r >= 0; r--) { const m = mk[si * 13 + r]; if (m & 16) A.push(s + RANKS[r]); if (m & 32) B.push(s + RANKS[r]); if (!(m & 3)) O.push(s + RANKS[r]); }
+      const s = SUITS[si], A = [], B = [], O = [], a = [], b = [], o = []; // (a, b, o: their ranks, = A.map(rankOf) ...)
+      for (let r = 12; r >= 0; r--) { const m = mk[si * 13 + r], x = BP_CARD[si * 13 + r]; if (m & 16) { A.push(x); a.push(r); } if (m & 32) { B.push(x); b.push(r); } if (!(m & 3)) { O.push(x); o.push(r); } }
       const L = Math.max(A.length, B.length), oTop = O.length ? rankOf(O[0]) : -1;
       const mast = A.filter(x => rankOf(x) > oTop).length + B.filter(x => rankOf(x) > oTop).length;
       const sr = !O.length || mast >= O.length ? L : Math.min(mast, L);
-      const a = A.map(rankOf), b = B.map(rankOf), o = O.map(rankOf);
       let won = 0, lost = 0;
       for (let r = 0; r < L; r++) {
         const ta = a.length ? a[0] : -1, tb = b.length ? b[0] : -1, their = o.length ? o[0] : -1;
@@ -801,7 +808,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       // the card the declaring side leads in a suit: a master from the short hand, low toward partner's higher cards,
       // the top of a sequence, else low
       const declCardIn = s => {
-        const mine = of(legal, s).sort((a, b) => rankOf(b) - rankOf(a)), oth = of(pCards, s).sort((a, b) => rankOf(b) - rankOf(a));
+        const mine = bpSortDesc(of(legal, s)), oth = bpSortDesc(of(pCards, s));
         const mm = mine.filter(isMaster);
         if (mm.length && (mine.length <= oth.length || !oth.some(isMaster))) return mm[0];
         if (mm.length && cashIn(mm[0]) !== mm[0]) return cashIn(mm[0]);
@@ -1158,7 +1165,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   // features of discarding from each suit (weights fitted to double-dummy results by tests/heurfit.js)
   const dsF = s => {
     const mine = of(my, s), mate = onDeclSide ? of(pCards, s) : [], dm = seat === dummy ? of(pCards, s) : of(dummyCards, s);
-    const unseen = []; for (let r = 0, b = BP_SUIT_IX[s] * 13; r < 13; r++) if (!(mk[b + r] & 4)) unseen.push(s + RANKS[r]);
+    const unseen = []; for (let r = 0, b = BP_SUIT_IX[s] * 13; r < 13; r++) if (!(mk[b + r] & 4)) unseen.push(BP_CARD[b + r]);
     const top = mine.length ? Math.max(...mine.map(rankOf)) : -1, has = r => mine.some(x => x[1] === r);
     const myT = trump ? ofN(my, trump) : 0;
     return [
@@ -1355,7 +1362,8 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       }
       return n;
     }
-    if (follow) { // (round 22) one suit: the cards that beat the trick so far (when partner isn't winning it), lowest
+    if (follow) { // NOTE (r30): trick() now builds the follow-suit list inline (its only caller); keep both copies in step.
+      // (round 22) one suit: the cards that beat the trick so far (when partner isn't winning it), lowest
       // first, then the others, lowest first, as the sort below puts them (all scores differ), without the sort (speed)
       const m = h[seat * 4 + led];
       const others = h[((seat + 1) & 3) * 4 + led] | h[((seat + 2) & 3) * 4 + led] | h[((seat + 3) & 3) * 4 + led] | tM[b + led];
@@ -1394,7 +1402,23 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   function trick(k, need, best) { // best: at the start of a trick, the lead that settled this position before
     if (++nodes > maxNodes) throw CL_BUDGET;
     const b = (L0 - left) * 4, seat = (leader + k) & 3, isMax = (seat & 1) === side, o0 = (b + k) * 14;
-    const n = moves(seat, k, b, k ? -1 : best);
+    let n = 0;
+    if (k && h[seat * 4 + tSuit[b]]) { // following suit (most nodes): moves()'s follow branch here, without the call (round 30, speed)
+      const led = tSuit[b], w = tWin[b + k - 1], m = h[seat * 4 + led];
+      const others = h[((seat + 1) & 3) * 4 + led] | h[((seat + 2) & 3) * 4 + led] | h[((seat + 3) & 3) * 4 + led] | tM[b + led];
+      const thr = (tSeat[w] & 1) === (seat & 1) ? 13 : led === tSuit[w] ? tRank[w] : led === trump ? -1 : 13;
+      const lowM = thr < 0 ? 0 : m & ((1 << (thr + 1)) - 1);
+      for (let x = m ^ lowM; x;) {
+        const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
+        if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue;
+        mvBuf[o0 + n++] = (led << 4) | r;
+      }
+      for (let x = lowM; x;) {
+        const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
+        if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue;
+        mvBuf[o0 + n++] = (led << 4) | r;
+      }
+    } else n = moves(seat, k, b, k ? -1 : best);
     if (k === 3) { // a card that ends the trick in a position whose bounds settle it
       const q3 = 4 * (b + 2), sk0 = tKA[q3], sk1 = tKA[q3 + 1], sk2 = tKA[q3 + 2], sk3 = tKA[q3 + 3];
       for (let i = 0; i < n; i++) {
@@ -1421,6 +1445,19 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
         if (res === (isMax ? 1 : 0)) return isMax;
       }
     }
+    if (k === 3) { // (round 30, speed) the trick's last card: nothing reads its place in the trick tables (tSeat ... tM) after it
+      for (let i = 0; i < n; i++) {
+        const mv = mvBuf[o0 + i] & 255, su = mv >> 4, bit = 1 << (mv & 15);
+        h[seat * 4 + su] ^= bit;
+        const w = kW[o0 + i], old = leader;
+        leader = w; left--;
+        const res = search(need - ((w & 1) === side ? 1 : 0), kOk[o0 + i] ? (o0 + i) * 4 : -1);
+        leader = old; left++;
+        h[seat * 4 + su] ^= bit;
+        if (res === isMax) return res;
+      }
+      return !isMax;
+    }
     for (let i = 0; i < n; i++) {
       const mv = mvBuf[o0 + i] & 255, su = mv >> 4, r = mv & 15, bit = 1 << r;
       h[seat * 4 + su] ^= bit; tSeat[b + k] = seat; tSuit[b + k] = su; tRank[b + k] = r;
@@ -1433,12 +1470,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       let res;
       if (k) { const w = tWin[b + k - 1]; tWin[b + k] = (su === tSuit[w] ? r > tRank[w] : su === trump) ? b + k : w; } else tWin[b] = b;
       tM[b + su] ^= bit;
-      if (k === 3) {
-        const w = kW[o0 + i], old = leader;
-        leader = w; left--;
-        res = search(need - ((w & 1) === side ? 1 : 0), kOk[o0 + i] ? (o0 + i) * 4 : -1);
-        leader = old; left++;
-      } else res = trick(k + 1, need);
+      res = trick(k + 1, need);
       h[seat * 4 + su] ^= bit; tM[b + su] ^= bit;
       if (res === isMax) {
         if (!k) lastBest = (su << 4) | clPC[(h[su] | h[4 + su] | h[8 + su] | h[12 + su]) >>> (r + 1)];
