@@ -35,12 +35,13 @@ const MEAN = [
   // Openings
   M('card', '1{H} / 1{S}: five cards', '1S', { mn: { S: 5 }, hi: 21 }),
   M('card', '1{H} / 1{S}: five cards', '1H', { mn: { H: 5 }, hi: 21 }),
-  M('card', '1{H} / 1{S}: five cards, 12-21, or 10-11 by the rule of 20', '1S', { lo: 10 }, 'the opening reads 11+ (bidding.js:513-514 MM(11, 21)) but 10-point rule-of-20 hands open in first and second seat'),
+  M('card', '1{H} / 1{S}: five cards, 12-21, or 10-11 by the rule of 20', '1S', { lo: 10 }, 'the opening reads 11+ (bidding.js openingTable MM(11, 21)) but 10-point rule-of-20 hands open in first and second seat; kept: reading them 10+ measured -1809 ± 571 IMPs / 300,000 deals DD (r29 sysfix29 op10)'),
+  M('card', '1{H} / 1{S}: five cards, 12-21, or 10-11 by the rule of 20 (third seat: 11, or 10 by the rule of 19; fourth seat: 11+', 'P P P 1H', { lo: 11 }),
   M('card', '1{D}: 4+ (3 only with 4-4-3-2)', '1D', { mn: { D: 3 }, mx: { H: 4, S: 4 } }),
   M('card', '1{C}: 3+', '1C', { mn: { C: 3 } }),
   M('card', '1NT: 15-17 balanced', '1N', { lo: 15, hi: 17, bal: true }),
   M('card', '2NT: 20-21 balanced', '2N', { lo: 20, hi: 21, bal: true }),
-  M('card', '2{C}: strong, artificial, 22+ or 9+ tricks', '2C', { f: 1, alert: /22\+ points or 9\+ playing tricks/ }),
+  M('card', '2{C}: strong, artificial, 22+ or 9+ tricks', '2C', { f: 1, lo: 19, alert: /22\+ points or 9\+ playing tricks/ }),
   M('card', '2{D} waiting', '2C P 2D', { alert: /Waiting/ }),
   M('card', '2NT rebid 22-24', '2C P 2D P 2N', { lo: 22, hi: 24 }),
   M('card', '3NT 25-27', '2C P 2D P 3N', { lo: 25, hi: 27 }),
@@ -101,7 +102,7 @@ const MEAN = [
   M('card', 'New suit at the two level: game forcing, 12+', '1S P 2C', { lo: 12, f: 2, alert: /^Two over one/ }),
   M('card', 'New suit at the two level: game forcing, 12+', '1H P 2D', { lo: 12, f: 2 }),
   M('card', '1{S}-2{H} shows five', '1S P 2H', { lo: 12, f: 2, mn: { H: 5 } }),
-  M('card', 'not by a passed hand', 'P P 1S P 2C', { f: 0, desc: /^(?!Two over one: game forcing)/ }, 'a passed hand\'s 2♣ (bidding.js:563 MM(9, 11)) merges with the 2/1 row (bidding.js:557), so it reads "Two over one: game forcing, 9+"'),
+  M('card', 'not by a passed hand', 'P P 1S P 2C', { f: 0, desc: /^(?!Two over one: game forcing)/ }),
   M('card', 'A jump shift is read as 17+, game forcing', '1S P 3H', { lo: 17, f: 2, mn: { H: 5 } }),
   M('card', 'three of the major: limit raise (8-12 HCP), 4 trumps', '1H P 3H', { lo: 8, hi: 12, mn: { H: 4 }, inv: true }),
   M('card', 'Jacoby 2NT: 4+ trumps, game forcing', '1S P 2N', { mn: { S: 4 }, f: 2, alert: /^Jacoby 2NT/ }),
@@ -124,7 +125,7 @@ const MEAN = [
   M('card', '2NT 18-19', '1D P 1S P 2N', { lo: 18, hi: 19 }),
   M('card', 'reverses 16+ forcing one round', '1D P 1S P 2H', { lo: 16, f: 1 }),
   M('card', 'jump shift game forcing', '1C P 1H P 2S', { f: 2 }),
-  M('card', 'jump shift game forcing', '1C P 1H P 2S', { desc: /^Jump shift: 18\+/ }, 'opener\'s jump shift reads 18-21 but its alert says "19+" (bidding.js reb1m)'),
+  M('card', 'jump shift game forcing', '1C P 1H P 2S', { desc: /^Jump shift: 18\+/, lo: 18 }),
   M('card', 'New minor forcing after 1x-1y-1NT', '1C P 1H P 1N P 2D', { f: 1, alert: /^New minor forcing/ }),
   M('card', 'elsewhere the fourth suit is artificial and game forcing', '1C P 1H P 1S P 2D', { f: 2, alert: /^Fourth suit forcing/ }),
   // Competitive bidding
@@ -289,7 +290,7 @@ robot('card', '2{H} may hold four spades too; 2{S} denies four hearts', '1N P 2C
 robot('card', 'also weak with both majors and short clubs', '1N P', '2C', (e) => e.H >= 8 || (e.L.H >= 4 && e.L.S >= 4 && e.L.C <= 1));
 robot('card', '2NT: invitational, 8-9', '1N P', '2N', pts(8, 9));
 robot('card', '2{S}: transfer to clubs (weak minor', '1N P', '2S', all(pts(0, 6), e => e.L.C >= 6 || e.L.D >= 6));
-robot('card', '4NT: quantitative, 16-17', '1N P', '4N', pts(15, 17), { known: undefined });
+robot('card', '4NT: quantitative, 16-17', '1N P', '4N', pts(15, 17));
 robot('card', '4{D} / 4{H}: Texas transfers', '1N P', '4H', len('S', 6));
 robot('card', 'Smolen: 1NT-2{C}-2{D}-3{H} / 3{S} shows four there and five in the other major, game forcing', '1N P 2C P 2D P', '3H', all(len('H', 4, 4), len('S', 5, 5), pts(10)), { n: 6 * N, min: 3 });
 robot('card', '4NT without a fit is quantitative (16)', '1N P 2C P 2H P', '4N', all(pts(16, 16), len('H', 0, 3)), { n: 8 * N, min: 3 });
@@ -299,10 +300,12 @@ robot('card', '(no minor transfer: 3{S} is natural)', '2N P', '3S', len('S', 5),
 for (const p of ['1N P', '2N P']) robot('card', 'Gerber 4{C} over 1NT / 2NT is answered from a human partner, never used by the robots', p, '4C', () => false, { min: 0 });
 // Responses
 robot('card', '1{H} / 1{S}-1NT: forcing one round, 6-12', '1S P', '1N', pts(6, 12));
-robot('card', '1{H} / 1{S}-1NT: forcing one round, 6-12', '1S P', '1N', len('S', 0, 3), { known: '1S-1NT reads at most 3 spades, but about 1% of the robots\' 1NT responses hold 4 spades with 6-7 points and too few support points for a raise (bidding.js resp1M: the 1N row has no spade test)' });
+robot('card', '1{H} / 1{S}-1NT: forcing one round, 6-12', '1S P', '1N', len('S', 0, 3));
 robot('card', 'New suit at the two level: game forcing, 12+', '1S P', '2C', pts(12));
+robot('card', '(1{S}-2{H} shows five; not by a passed hand)', 'P P 1S P', '2C', all(pts(9, 11), len('C', 6)), { n: 4 * N, min: 5 });
 robot('card', '1{S}-2{H} shows five', '1S P', '2H', all(pts(12), len('H', 5)));
-robot('card', 'Single raise: 6-10 support points', '1S P', '2S', all(len('S', 3), (e, h) => { const s = supPts(e, 'S'); return s >= 6 && s <= 10; }));
+// a four-card raise with 4-7 HCP and more support points (a void or singleton) raises too: no limit raise below 8 HCP, and 1NT denies four
+robot('card', 'Single raise: 6-10 support points', '1S P', '2S', all(len('S', 3), (e, h) => { const s = supPts(e, 'S'); return s >= 6 && (s <= 10 || (e.L.S >= 4 && e.H <= 7)); }));
 robot('card', 'three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand)', '1H P', '3H', all(pts(8, 12), len('H', 4)));
 robot('card', 'three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand)', 'P P 1H P', '3H', all(pts(8, 12), len('H', 3)));
 robot('card', 'four of the major: preemptive, 5+ trumps', '1H P', '4H', all(pts(0, 9), len('H', 5)));
@@ -315,8 +318,11 @@ robot('card', 'raises 6-10 and limit (10-12), five clubs over 1{C}', '1C P', '2C
 robot('card', 'raises 6-10 and limit (10-12), five clubs over 1{C}', '1C P', '3C', all(pts(10, 12), len('C', 5)));
 robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1D P', '1N', pts(6, 10));
 robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1D P', '2N', pts(11, 12));
-robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1D P', '3N', pts(13, 15), { known: 'the fallback 3NT row (bidding.js:585, h.H >= 11) also takes 16-25 point hands with no major and no club fit; it reads 13-15' });
-robot('card', '1{D}-2{C} game forcing', '1D P', '2C', pts(12), { known: 'the fallback 2C row (bidding.js:584, h.H >= 11, 3+ clubs) bids 2/1 game forcing on 11 points' });
+const M1 = 'the catch-all rows of bidding.js resp1m bid 3NT on 11-12 and 16+ (read 13-15) and 1D-2C on 11 (read 12+); bidding what they read as measured -18 ± 106 IMPs / 300,000 deals DD and -167 ± 169 / 600,000 card play (r29 sysfix29 m1ca), so kept';
+robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1D P', '3N', pts(13, 15), { known: M1 });
+robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1C P', '3N', pts(13, 15), { known: M1 });
+robot('card', '1NT 6-10, 2NT 11-12, 3NT 13-15', '1C P', '2N', pts(11, 12));
+robot('card', '1{D}-2{C} game forcing', '1D P', '2C', pts(12), { known: M1 });
 const OR = 'Opener rebids: 1NT 11-14 (10 in third seat) and 2NT 18-19, balanced or 5-4-2-2';
 robot('card', OR, '1D P 1S P', '1N', all(pts(11, 14), e => e.semi), { n: 3 * N });
 robot('card', OR, 'P P 1D P 1S P', '1N', all(pts(10, 14), e => e.semi), { n: 3 * N });
@@ -336,7 +342,7 @@ robot('card', 'Michaels cue bid: both majors over a minor; other major and a min
 robot('card', 'Unusual 2NT: the two lowest unbid suits, 5-5, 7-11 or 16+', '1S', '2N', all(len('C', 5), len('D', 5), e => (e.H >= 7 && e.H <= 11) || e.H >= 16), { n: 3 * N });
 robot('card', 'Takeout doubles; advancer\'s cue bid 12+, jumps 9-12', '1D X P', '2D', pts(12));
 robot('card', 'Takeout doubles; advancer\'s cue bid 12+, jumps 9-12', '1D X P', '2S', all(pts(9, 12), len('S', 4)));
-robot('card', 'Negative doubles through 3{S}', '1C 1S', 'X', len('H', 4), { known: 'about 3% of the robots\' negative doubles of 1C-1S lack the four hearts the double reads as (e.g. 2-1-6-4 with 8 points: no 2-level bid fits, bidding.js respComp)' });
+robot('card', 'Negative doubles through 3{S}', '1C 1S', 'X', len('H', 4), { known: 'about 1.5% of the robots\' negative doubles of 1C-1S still lack the four hearts it reads as (e.g. 2-3-5-3 with 9 points: no call fits; bidding.js respComp, last X row). Round 29 xneg4 raises clubs with four instead (+240 ± 75 IMPs / 300,000 DD); passing instead measured -197 ± 136' });
 robot('card', 'Over their takeout double: XX 10+', '1H X', 'XX', pts(10));
 robot('card', 'jump raise preemptive', '1H X', '3H', all(pts(0, 9), len('H', 4)));
 robot('card', 'opener\'s X / XX = exactly 3-card support', '1C P 1H 1S', 'X', len('H', 3, 3), { n: 3 * N });

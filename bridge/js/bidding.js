@@ -160,6 +160,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off o2n       -                  ntSystem                   r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
 //   off p2c       -                  reb2C                      r19 470ecbe 12-01: after 2C and a positive response the cheapest NT shows balanced 22-27;...
 //   off p6c       -                  openingTable               r5 480649f 11-18: round 5 (WIP): 3C preempt on a good six-card suit, not vulnerable
+//   off ph21      -                  resp1M                     r29 sysfix29: a passed hand's 2-level new suit over 1M is not read as 2/1 game forcing (9-11, six cards)
 //   off pjx       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off pxb       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off pxf       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
@@ -173,6 +174,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off rkhcp     -                  rkcbPlace                  r26 slam26 12-03: RKCB answer read as the higher option when the opponents cannot hold the missing key cards
 //   off rki       -                  rkcbPlace                  r29 kcslam29 12-03: RKCB 1/4 answer read as 4 from 12 shown points (rk1), the higher answer only when partner can hold its points
 //   off rkinfer   -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
+//   off rsp4      -                  resp1M                     r29 sysfix29: 1M-2M also with four trumps, 4-7 HCP and 11+ support points (they bid 1NT, read as at most 3 trumps)
 //   off rxr       -                  compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   off sac       -                  natural                    4a4abe4 11-18: competitive bidding
 //   off six2n     -                  resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
@@ -212,6 +214,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off xconv     -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off xfln      -                  judgeX                     r17 d8a9c54 11-28: gq4 quantitative 4NT in 2/1 auctions (opt-in knob, not a measured win)...
 //   off xlong     -                  agg                        c699b19 11-20: a double followed by the doubler's own suit no longer promises support...
+//   off xneg4     -                  respComp                   r29 sysfix29: a negative double that would lack the major it promises raises opener's minor with four instead (8-10)
 //   off xown      -                  doublerRebid               abb0317 11-20: 4M raise on three trumps over their 3-level-or-higher overcall; a take...
 //   off xp8       -                  dblMeaning                 r18 bed5741 12-01: old penalty double floor 10 HCP (now 8)
 //   off xpass     -                  compMore                   4a4abe4 11-18: competitive bidding
@@ -511,7 +514,11 @@ const T_ = (c, w, m) => ({ c, w, m });
 function openingTable(ctx) {
   const pos = ctx.prefix.length + 1, T = [];
   const r20 = h => h.H + h.sh[0] + h.sh[1];
+  // rule-of-20 (19) hands open on 10 but the openings read 11+: round 29 measured reading them 10+ at -1809 ± 571 IMPs /
+  // 300,000 deals DD, and not opening them flat (+120 ± 669, 9718 auctions changed)
   const opens = h => pos <= 2 ? (h.H >= 12 || (h.H >= 10 && r20(h) >= 20)) : pos === 3 ? (h.H >= 11 || (h.H >= 10 && r20(h) >= 19)) : (h.H >= 11 && h.H + h.L.S >= 15);
+  // the 2C opening on 9 tricks takes 18+ HCP but reads 19+ (the alert's '9+ playing tricks' covers it): round 29 measured
+  // reading it 18+ at -259 ± 91 IMPs / 300,000 deals DD, and opening it on 19+ only flat (+100 ± 179 DD, -102 ± 270 card play)
   T.push(T_('2C', h => h.H >= 22 || (h.H >= 18 && ltc(h) <= 3 && !h.bal), MM(19, 37, { f: 1, art: true, a: 'Strong and artificial: 22+ points or 9+ playing tricks', t: '2C' })));
   T.push(T_('2N', h => h.bal && h.H >= 20 && h.H <= 21, MM(20, 21, { bal: true, nt: true, a: '20-21 points, balanced', t: 'nt' })));
   T.push(T_('1N', h => h.bal && h.H >= 15 && h.H <= 17, MM(15, 17, { bal: true, nt: true, a: '15-17 points, balanced', t: 'nt' })));
@@ -548,16 +555,19 @@ function resp1M(ctx) {
   }
   T.push(T_('4' + t, h => (h.L[t] >= 5 && h.H <= 9 && h.H >= 3 && (h.sh[3] <= 1 || h.L[t] >= 6)) || (ph && h.L[t] >= 3 && supPts(h, t) >= 13), MM(3, 12, { mn: { [t]: 4 }, agree: t, t: 'pre' })));
   T.push(T_('3' + t, h => (h.L[t] >= 4 || (ph && h.L[t] >= 3)) && supPts(h, t) >= 10 && h.H <= 12 && h.H >= 8, MM(8, 12, { mn: { [t]: ph ? 3 : 4 }, agree: t, inv: true, t: 'limit', a: 'Limit raise: invites game' })));
-  T.push(T_('2' + t, h => h.L[t] >= 3 && supPts(h, t) >= 6 && supPts(h, t) <= 10 && h.H >= 4 && h.H <= 10, MM(4, 10, { mn: { [t]: 3 }, agree: t, t: 'raise' })));
+  // round 29 (rsp4): four trumps, 4-7 HCP and more than 10 support points (no limit raise below 8 HCP) raise too, not 1NT (at most 3 trumps)
+  const r4 = !BID_OFF('rsp4');
+  T.push(T_('2' + t, h => h.L[t] >= 3 && supPts(h, t) >= 6 && (supPts(h, t) <= 10 || (r4 && h.L[t] >= 4 && h.H <= 7)) && h.H >= 4 && h.H <= 10, MM(4, 10, { mn: { [t]: 3 }, agree: t, t: 'raise' })));
+  const two1 = !ph || BID_OFF('ph21'); // round 29 (ph21): a passed hand's two-level new suit is not read as 2/1 game forcing
   if (t === 'H') {
-    for (const m of ['D', 'C']) T.push(T_('2' + m, h => gfOK(h) && h.L[m] >= 5 && h.L[m] > h.L.S && h.L[m] >= h.L[m === 'D' ? 'C' : 'D'], MM(12, 37, { mn: { [m]: m === 'C' ? 3 : 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
-    T.push(T_('2C', h => gfOK(h) && h.L.H >= 3 && h.L.C >= 3 && h.L.C >= h.L.D, MM(12, 37, { mn: { C: 3 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
-    T.push(T_('2D', h => gfOK(h) && h.L.H >= 3 && h.L.D >= 4, MM(12, 37, { mn: { D: 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
+    if (two1) for (const m of ['D', 'C']) T.push(T_('2' + m, h => gfOK(h) && h.L[m] >= 5 && h.L[m] > h.L.S && h.L[m] >= h.L[m === 'D' ? 'C' : 'D'], MM(12, 37, { mn: { [m]: m === 'C' ? 3 : 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
+    if (two1) T.push(T_('2C', h => gfOK(h) && h.L.H >= 3 && h.L.C >= 3 && h.L.C >= h.L.D, MM(12, 37, { mn: { C: 3 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
+    if (two1) T.push(T_('2D', h => gfOK(h) && h.L.H >= 3 && h.L.D >= 4, MM(12, 37, { mn: { D: 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
     T.push(T_('1S', h => h.L.S >= 4 && h.H >= 6, MM(6, 37, { mn: { S: 4 }, f: 1, t: 'new1' })));
   }
-  if (t === 'S') T.push(T_('2H', h => gfOK(h) && h.L.H >= 5 && h.L.H >= h.L.D && h.L.H >= h.L.C, MM(12, 37, { mn: { H: 5 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
-  T.push(T_('2D', h => gfOK(h) && h.L.D >= 4 && (h.L.D > h.L.C || (h.L.D === h.L.C && h.L.D >= 4)), MM(12, 37, { mn: { D: 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
-  T.push(T_('2C', h => gfOK(h) && h.L.C >= 3, MM(12, 37, { mn: { C: 3 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
+  if (t === 'S' && two1) T.push(T_('2H', h => gfOK(h) && h.L.H >= 5 && h.L.H >= h.L.D && h.L.H >= h.L.C, MM(12, 37, { mn: { H: 5 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
+  if (two1) T.push(T_('2D', h => gfOK(h) && h.L.D >= 4 && (h.L.D > h.L.C || (h.L.D === h.L.C && h.L.D >= 4)), MM(12, 37, { mn: { D: 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
+  if (two1) T.push(T_('2C', h => gfOK(h) && h.L.C >= 3, MM(12, 37, { mn: { C: 3 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
   if (ph) {
     for (const s of ['H', 'D', 'C']) if (bidValue('2' + s) > bidValue('1' + t) || s !== 'H') {
       if (s === 'H' && t === 'H') continue;
@@ -584,6 +594,9 @@ function resp1m(ctx) {
   T.push(T_('2N', h => noM(h) && h.H >= 11 && h.H <= 12 && h.semi, MM(11, 12, { bal: true, nt: true, inv: true, mx: { H: 3, S: 3 } })));
   T.push(T_('3N', h => noM(h) && h.H >= 13 && h.H <= 15 && h.semi, MM(13, 15, { bal: true, nt: true, mx: { H: 3, S: 3 } })));
   T.push(T_('1N', h => h.H >= 6 && h.H <= 10, MM(6, 10, { nt: true, mx: { H: 3, S: 3 } })));
+  // round 29: these catch-all rows bid 1D-2C on 11 (read 12+) and 3NT on 11-12 and 16+ (read 13-15). Bidding what they
+  // read as (2C 12+, 2NT 11-12, 16+ via 2C or a waiting 1D over 1C) measured -18 ± 106 IMPs / 300,000 deals DD and
+  // -167 ± 169 / 600,000 card play (END=1); the 16+ part alone +10 ± 91 DD, -300 ± 139 card play; 1D-2C read 3+ clubs -367 DD
   if (t === 'D') T.push(T_('2C', h => !ph && h.H >= 11 && h.L.C >= 3, MM(12, 37, { mn: { C: 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
   T.push(T_('3N', h => h.H >= 11, MM(13, 15, { bal: true, nt: true, mx: { H: 3, S: 3 } })));
   T.push(T_('P', () => true, MM(0, 5)));
@@ -752,8 +765,8 @@ function reb1m(ctx) { // opener after 1m - response
     T.push(T_('3' + r, h => h.L[r] >= 4 && supPts(h, r) >= 16, MM(15, 18, { mn: { [r]: 4 }, agree: r, inv: true, a: 'Invites game' })));
     T.push(T_('2' + r, h => h.L[r] >= 4, MM(11, 15, { mn: { [r]: 4 }, agree: r })));
   }
-  if (!BID_OFF('jumpshift')) for (const s of ['S', 'H', 'D', 'C']) if (s !== t && s !== r && ctx.cheap(s) + 1 <= 3 && !(s === 'S' && ctx.cheap(s) === 1 && t === 'H')) // jump shift: 19+, game forcing
-    T.push(T_((ctx.cheap(s) + 1) + s, h => h.L[s] >= 4 && h.L[t] >= 4 && !h.semi && (h.H >= 19 || (h.H >= 17 && ltc(h) <= 4)) && longest(h, [t]) === s, MM(18, 21, { mn: { [s]: 4, [t]: 4 }, f: 2, a: 'Jump shift: 19+ points, game forcing', t: 'js' })));
+  if (!BID_OFF('jumpshift')) for (const s of ['S', 'H', 'D', 'C']) if (s !== t && s !== r && ctx.cheap(s) + 1 <= 3 && !(s === 'S' && ctx.cheap(s) === 1 && t === 'H')) // jump shift: 19+ (17+ with 4 losers), read 18-21, game forcing
+    T.push(T_((ctx.cheap(s) + 1) + s, h => h.L[s] >= 4 && h.L[t] >= 4 && !h.semi && (h.H >= 19 || (h.H >= 17 && ltc(h) <= 4)) && longest(h, [t]) === s, MM(18, 21, { mn: { [s]: 4, [t]: 4 }, f: 2, a: 'Jump shift: 18+ points, game forcing', t: 'js' })));
   for (const s of ['H', 'S']) if (s !== r && ctx.ok('1' + s) && bidValue('1' + s) > bidValue(c1)) T.push(T_('1' + s, h => h.L[s] >= 4 && !(h.bal && h.H >= 18 && h.H <= 19 && !BID_OFF('2nt1819')), MM(11, 21, { mn: { [s]: 4 } })));
   if (r === 'D') T.push(T_('2D', h => h.L.D >= 4 && !h.bal && h.H <= 15, MM(11, 15, { mn: { D: 4 }, agree: 'D' })));
   T.push(T_('2N', h => h.semi && h.H >= 18 && h.H <= 19, MM(18, 19, { bal: true, nt: true })));
@@ -1435,6 +1448,9 @@ function respComp(ctx) { // partner opened one of a suit, RHO came in; my first 
   if (nt === 2) T.push(T_('2N', h => h.H >= 11 && h.H <= 12 && stopper(h, os), MM(11, 12, { nt: true, inv: true, stop: [os] })));
   if (nt === 1) T.push(T_('1N', h => h.H >= 6 && h.H <= 10 && stopper(h, os), MM(6, 10, { nt: true, stop: [os] })));
   if (nt === 1) T.push(T_('2N', h => h.H >= 11 && h.H <= 12 && stopper(h, os) && h.semi, MM(11, 12, { nt: true, inv: true, stop: [os] })));
+  // round 29 (xneg4): when the double would promise a major the hand lacks, raise opener's minor with four (8-10 HCP); the
+  // double below still takes the rest (1C-1S X: about 1.5% without four hearts; passing them measured -197 ± 136 / 300k DD)
+  if (!BID_OFF('xneg4') && MIN(t) && ctx.cheap(t) <= 3) T.push(T_(ctx.cheap(t) + t, h => h.L[t] >= 4 && h.H >= xm.lo + 2 && h.H <= 10 && h.L[os] <= 2 && !Object.keys(xmn).every(s => h.L[s] >= 4), MM(6, 10, { mn: { [t]: 4 }, agree: t })));
   T.push(T_('X', h => h.H >= xm.lo + 2 && h.L[os] <= 2, xm));
   T.push(T_('P', () => true, MM(0, 37)));
   return T;
