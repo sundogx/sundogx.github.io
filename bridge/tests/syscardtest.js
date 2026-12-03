@@ -377,6 +377,9 @@ robot('card', 'opener\'s X / XX = exactly 3-card support', '1C P 1H 1S', 'X', le
 robot('card', 'Lebensohl after partner doubles their weak two: 2NT weak (0-5), relays to 3{C}; a three-level suit 6-11', '2S X P', '2N', pts(0, 5));
 robot('card', 'Lebensohl after partner doubles their weak two: 2NT weak (0-5), relays to 3{C}; a three-level suit 6-11', '2S X P', '3H', pts(6, 11));
 robot('card', 'Over their strong 2{C}: suit overcalls preemptive, double shows clubs', '2C', 'X', len('C', 5));
+// r30 xpull: partner's penalty double at the three level is left in unless short in their suit with a long suit
+const XP = 'Partner\'s penalty double of their contract at the three level or higher is left in, except with 0-1 trumps and a 6+ card suit (or a void and a 5+ card suit)';
+robot('card', XP, '2C 3D X P', 'P', e => !(e.L.D <= 1 && e.sh[0] >= 6) && !(e.L.D === 0 && e.sh[0] >= 5), { own: false, min: 50 });
 // Slams: key-card answers by the cards held (any hand; the answer depends only on aces, the trump king and queen)
 const T1430 = 'Roman Key Card Blackwood 1430: 5{C} 1/4, 5{D} 0/3/5, 5{H} 2 no queen, 5{S} 2 with it';
 const RK = '1S P 2N P 3N P 4N P';

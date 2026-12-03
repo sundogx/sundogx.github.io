@@ -88,6 +88,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   pxf       1.5                chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   k   pxl       2                  judgeX                     r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   k   pxm       3.5                judgeX                     r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
+//   k   pxm3      4.5                judgeX                     r30 comp30 12-03: judgement-double bar (IMPs) at the 3+ level and vs NT (pxm stays 3.5 for 2-level suits): cp vs 3.5 +2624/+2002 per 200k
 //   k   q1        0                  resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   k   q2        0                  resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   k   q5k       1                  rkcbTable                  r30 slam30 12-03: the queen ask after a 2 key card answer (5S hearts, 5H diamonds-4S): seven at once with the queen and the grand try's kings (DD +293 ± 147 / 1.2M; card play +36 ± 84)
@@ -173,6 +174,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off ph21      -                  resp1M                     r29 sysfix29: a passed hand's 2-level new suit over 1M is not read as 2/1 game forcing (9-11, six cards)
 //   off pjx       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off pxb       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
+//   off pxbg      -                  chooseCall                 r30 comp30 12-03: no judgement double instead of our own 4H-or-higher bid: cp +1693/+647 per 200k, DD +834
 //   off pxf       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off q4        -                  reb1m                      r4 5aca111 11-18: round 4 WIP: lighter slam tries (SD knob), quantitative 4NT after 1m-3...
 //   off qfix      -                  rkcbTable                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
@@ -187,6 +189,8 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off rsp4      -                  resp1M                     r29 sysfix29: 1M-2M also with four trumps, 4-7 HCP and 11+ support points (they bid 1NT, read as at most 3 trumps)
 //   off rxr       -                  compMore                   edf4706 11-20: opener raises partner's 2-level major after his reopening double (support and extras)
 //   off sac       -                  natural                    4a4abe4 11-18: competitive bidding
+//   off sacm      -                  natural                    r30 comp30 12-03: no sacrifice against their four of a minor (not game): cp +365/+347 per 200k, DD +936
+//   off sacn      -                  natural                    r30 comp30 12-03: no sacrifice against their notrump game: cp +1127/+1397 per 200k, DD +2468
 //   off six2n     -                  resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off six5      -                  ntSystem                   1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
 //   off sixn      -                  resp1mReb                  e8f64f5 11-28: r6n, nsf4, sixn; c26 and six6b dropped
@@ -230,6 +234,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off xpass     -                  compMore                   4a4abe4 11-18: competitive bidding
 //   off xpass2    -                  compMore                   r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off xpn       -                  dblMeaning                 r18 bed5741 12-01: old penalty double with 3+ trumps promised (now none)
+//   off xpull     -                  compMore                   r30 comp30 12-03: partner's 3+-level penalty double is pulled with 0-1 trumps and a 6+ suit (or a void and a 5+ suit): cp +1018/+1273 per 200k, DD +1564
 //   off xreb      -                  compMore                   r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
 //   off xstrong   -                  dblMeaning,compMore        r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
 //   off xxlong    -                  runFromXX                  r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
@@ -1644,7 +1649,12 @@ function compMore(ctx) {
     return T;
   }
   // partner doubled their contract for penalty and it came round to me: leave it in
-  if (!BID_OFF('xpass') && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xpen' && ctx.rhoCall === 'P' && lastNonPass(ctx.prefix) === ctx.prefix[pl.i] && +ctx.lb.call[0] >= 3) return [T_('P', () => true, ANY())];
+  if (!BID_OFF('xpass') && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xpen' && ctx.rhoCall === 'P' && lastNonPass(ctx.prefix) === ctx.prefix[pl.i] && +ctx.lb.call[0] >= 3) {
+    // (r30 xpull: unless I have extreme shape and no defence in their suit: 0-1 cards and a 6+ card suit, or a void and a 5+ card suit)
+    const st = ctx.lb.call[1];
+    if (BID_OFF('xpull') || st === 'N') return [T_('P', () => true, ANY())];
+    return [T_('P', h => !(h.L[st] <= 1 && h.sh[0] >= 6) && !(h.L[st] === 0 && h.sh[0] >= 5), ANY()), { nat: true }];
+  }
   // ... at the two level too, unless I have a void in their suit and a long suit of my own
   if (!BID_OFF('xpass2') && !ctx.gf && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xpen' && ctx.rhoCall === 'P' && lastNonPass(ctx.prefix) === ctx.prefix[pl.i] && +ctx.lb.call[0] === 2 && ctx.lb.call[1] !== 'N') {
     const st = ctx.lb.call[1];
@@ -2329,7 +2339,8 @@ function natural(ctx, h, reserved) {
       }
     }
     // sacrifice against their game with a long fit and little defence, by vulnerability (not when vulnerable against not)
-    if (fit && pBid && !BID_OFF('sac') && lv >= Math.min(4, gameLevel(their)) && !ctx.ours.some(x => bidValue(x.call) >= 0 && +x.call[0] >= Math.min(4, gameLevel(x.call[1]))) && lnp && lnp.call !== 'X') {
+    // (r30 sacn: not against their notrump game; sacm: nor against four of a minor (not game): card play lost there)
+    if (fit && pBid && !BID_OFF('sac') && (BID_OFF('sacn') || their !== 'N') && (BID_OFF('sacm') || !MIN(their) || lv >= 5) && lv >= Math.min(4, gameLevel(their)) && !ctx.ours.some(x => bidValue(x.call) >= 0 && +x.call[0] >= Math.min(4, gameLevel(x.call[1]))) && lnp && lnp.call !== 'X') {
       const vk = vulK(ctx, 'vsac'), cf = ctx.cheap(fit), need = vk <= 0 ? (cf <= 4 ? 9 : 10) : vk === 1 ? 11 : 99;
       const def = h => SUITS.filter(s => s !== fit).reduce((t, s) => t + (h.has[s].includes('A') ? 1 : 0) + (h.has[s].includes('K') && h.L[s] >= 2 && s !== their ? 0.5 : 0), 0);
       if (cf <= 5 && fitLen >= need && totLo <= 22 && def(h) <= 1 && ok(cf + fit)) return cf + fit;
@@ -2525,7 +2536,9 @@ function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty 
   const g = penaltyGain(ctx, D);
   judgeX.last = { D, lv, st };
   if (globalThis.BID_PENLOG) globalThis.BID_PENLOG.push(Object.assign({ decl: theirDeclarer(ctx), st, lv, D, g, extra, lbBy: lb.by, hand: SUITS.map(s => h.has[s]).join('.'), pHi: Math.min(37, ctx.P.hi), lLo: ctx.L.lo, rLo: ctx.R.lo, lHi: Math.min(37, ctx.L.hi), rHi: Math.min(37, ctx.R.hi), pTr: st === 'N' ? 0 : ctx.P.mn[st] || 0, lTr: st === 'N' ? 0 : ctx.L.mn[st] || 0, rTr: st === 'N' ? 0 : ctx.R.mn[st] || 0, oSuits: ctx.oppSuits.join(''), pSuits: SUITS.filter(s => (ctx.P.mn[s] || 0) >= 4).join(''), nCalls: ctx.prefix.length, lS: SUITS.map(s => (ctx.L.mn[s] || 0) + '' + (ctx.R.mn[s] || 0)).join('.') }, f0, fs));
-  return g >= (BID_K('pxm') ?? 3.5) + extra; // a high bar: the estimate is rough, and they may run or redouble
+  // a high bar: the estimate is rough, and they may run or redouble. (r30 pxm3: higher at the three level and up and against
+  // notrump, where the robots' card play beats the estimate less often: 4.5 measured best by card play)
+  return g >= (lv >= 3 || st === 'N' ? BID_K('pxm3') ?? 4.5 : BID_K('pxm') ?? 3.5) + extra;
 }
 
 function convertX(ctx, h) {
@@ -2637,7 +2650,8 @@ function chooseCall(hand, seat, auction, vul) {
   // behind them (a trap pass, or just a trump stack) when the defence should beat it by a trick and a half
   else if (!BID_OFF('xconv') && call !== 'P' && convertX(ctx, h)) call = 'P';
   // competing or sacrificing over their contract when it is going down anyway: double instead
-  else if (!BID_OFF('pxb') && bidValue(call) >= 0 && (!ctx.gf || !BID_OFF('pxf')) && !ctx.forced && ctx.lb && !sameSide(ctx.lb.by, seat) && !ctx.mine.some(x => x.m && x.m.f) && jx((BID_K('pxb') ?? 2) + (ctx.gf ? BID_K('pxf') ?? 1.5 : 0))) call = 'X';
+  // (r30 pxbg: not instead of our own bid of 4H or higher: bidding the game measured better by card play)
+  else if (!BID_OFF('pxb') && bidValue(call) >= 0 && (BID_OFF('pxbg') || bidValue(call) < bidValue('4H')) && (!ctx.gf || !BID_OFF('pxf')) && !ctx.forced && ctx.lb && !sameSide(ctx.lb.by, seat) && !ctx.mine.some(x => x.m && x.m.f) && jx((BID_K('pxb') ?? 2) + (ctx.gf ? BID_K('pxf') ?? 1.5 : 0))) call = 'X';
   if (call === 'P' && !BID_OFF('nopassf')) { // never pass partner's forcing call (a human's, read by its natural meaning) below game
     const pl = ctx.pLast;
     if (pl && pl === ctx.lb && ctx.rhoCall === 'P' && pl.m && pl.m.f >= 1 && !ourGame(ctx) && !ctx.items.some(x => x.by === ctx.seat && x.i > pl.i)) {

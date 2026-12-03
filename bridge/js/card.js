@@ -60,8 +60,9 @@ const SYSCARD = [
     ['Lebensohl after partner doubles their weak two: 2NT weak (0-5), relays to 3{C}; a three-level suit 6-11', 'a', '2S X P 2N'],
     ['Over their strong 2{C}: suit overcalls preemptive, double shows clubs', '', '2C X'],
     ['Their 1NT doubled by partner: penalty. Later doubles are penalty', ''],
-    ['Penalty judgement: high-level doubles when the defence should beat it by enough to gain about 3.5 IMPs', ''],
-    ['Sacrifices with a long fit and little defence; vulnerability aware', ''],
+    ['Partner\'s penalty double of their contract at the three level or higher is left in, except with 0-1 trumps and a 6+ card suit (or a void and a 5+ card suit): then we bid', ''],
+    ['Penalty judgement: high-level doubles when the defence should beat it by enough to gain about 3.5 IMPs at the one and two level, 4.5 higher or against notrump (not instead of bidding our own game)', ''],
+    ['Sacrifices against their suit game (never against notrump) with a long fit and little defence; vulnerability aware', ''],
   ]],
   ['Slams', [
     ['Roman Key Card Blackwood 1430: 5{C} 1/4, 5{D} 0/3/5, 5{H} 2 no queen, 5{S} 2 with it; next step asks for the queen (only with all key cards held); 5NT grand slam try', '', '1S P 2N P 3N P 4N'],
