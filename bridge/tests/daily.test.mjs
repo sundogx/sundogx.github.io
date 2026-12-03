@@ -145,7 +145,9 @@ await check('passed out with play', { ...X, ...d, board: 1, auction: ['P', 'P', 
 if (h1.contract) {
   // impossible tricks: the posted declTricks is ignored, and tampered play is refused
   const p = r1.play.slice();
-  const i = p.findIndex((c, k) => k > 0 && k % 4 === 1); [p[i], p[i + 4]] = [p[i + 4], p[i]];
+  // round 27: the opening lead and dummy's first card swapped (the leader can't hold dummy's card). Before, the second
+  // cards of tricks 1 and 2 were swapped, which is still legal on some days' deals (the same player, both cards legal)
+  [p[0], p[1]] = [p[1], p[0]];
   await check('play out of order', { ...X, ...d, board: 1, auction: r1.auction, play: p, claim: r1.claim }, 400, /card/);
   await check('a card played twice', { ...X, ...d, board: 1, auction: r1.auction, play: [r1.play[0], r1.play[0]], claim: 0 }, 400, /card/);
   if (r1.claim == null) {

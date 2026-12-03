@@ -50,7 +50,9 @@ const Daily = {
       body: JSON.stringify({ date: t.daily, board: h.board, secret: me.secret, name: me.name || 'Player', ...Daily.record(h) }),
     }).then(async r => {
       // posted, already there, or refused for good (an old date, a result the server's replay doesn't accept): don't send it again
-      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) { t.dailyPosted[h.board] = true; Daily.lastTry = 0; Daily.keep(t); }
+      // (also on the table on screen: a move made while the post was on its way copied the table without the mark,
+      // and the board was posted again; round 27)
+      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) { for (const x of [t, T]) if (x && x.daily === t.daily && x.id === t.id) (x.dailyPosted = x.dailyPosted || {})[h.board] = true; Daily.lastTry = 0; Daily.keep(t); }
       if (!r.ok && r.status !== 409 && r.status !== 429 && r.status < 500) {
         const e = await r.json().catch(() => ({}));
         toast(`Board ${h.board} was not added to the leaderboard${e.error ? ': ' + e.error : ''}`, 5000);

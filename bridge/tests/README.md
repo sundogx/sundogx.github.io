@@ -127,6 +127,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `ownexpl.pw.mjs` | Own calls show the partner robot's reading | 8 s |
 | `lazyload.pw.mjs` | Practice files loaded after the home page; early tap opens once | 13 s |
 | `lobbypoll.pw.mjs` | Lobby polling every 30 s only while visible (fake clock) | 4 s |
+| `dailyposted.pw.mjs` | Daily deals: a board's result is posted once, also when Next is pressed while its post is on its way (round 27) | ~20 s |
 | `practicesave.pw.mjs` | Practice save split in two keys; old format loads; save cost | ~30 s |
 | `layout.pw.mjs` | Page perf: no forced layouts, observed sizes = measured | ~1 min |
 | `loadperf.pw.mjs` | Page perf: start-up on slow phone (4x CPU, Slow 4G), repeat and offline visit | ~1 min |

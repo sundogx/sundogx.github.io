@@ -103,12 +103,20 @@ async function toPlay(page) { // pass until the play starts
     await sleep(200);
   }
   await frame(page);
-  const tk = await page.evaluate(() => {
-    const tr = document.querySelector('#felt .trick'); if (!tr) return null;
-    const pc = tr.parentElement, cs = getComputedStyle(tr), v = n => parseFloat(cs.getPropertyValue(n)) || 0;
-    const z = { w: pc.clientWidth, h: pc.clientHeight, tw: v('--tw'), th: v('--th'), tg: v('--tg') };
-    return { got: tr.style.getPropertyValue('--tk'), want: Math.max(0.5, Math.min(1, (z.w - 2) / (2 * (z.tw + z.tg)), (z.h - 2) / (2 * z.th + 8))).toFixed(3) };
-  });
+  // round 27: compared inside a ResizeObserver call made after the page's own (observers are called in the order they
+  // were made, after layout): a robot's card drawn between the frame and a plain read (e.g. a change to the middle's
+  // size) was fitted only at the next frame, so a read in that gap could see the old --tk (failed once)
+  const tk = await page.evaluate(() => new Promise(res => {
+    const t0 = document.querySelector('#felt .trick'); if (!t0) return res(null);
+    const ro = new ResizeObserver(() => {
+      ro.disconnect();
+      const tr = document.querySelector('#felt .trick'); if (!tr) return res(null);
+      const pc = tr.parentElement, cs = getComputedStyle(tr), v = n => parseFloat(cs.getPropertyValue(n)) || 0;
+      const z = { w: pc.clientWidth, h: pc.clientHeight, tw: v('--tw'), th: v('--th'), tg: v('--tg') };
+      res({ got: tr.style.getPropertyValue('--tk'), want: Math.max(0.5, Math.min(1, (z.w - 2) / (2 * (z.tw + z.tg)), (z.h - 2) / (2 * z.th + 8))).toFixed(3) });
+    });
+    ro.observe(t0.parentElement);
+  }));
   if (tk) check(tk.got === tk.want, `first trick card size --tk ${tk.got} (measured ${tk.want})`); else console.log('skip first trick (cleared before the check)');
   f = await feltSame(page); check(f.geo && f.html, 'in the play: felt equals one drawn from a measurement');
   // 3: chat

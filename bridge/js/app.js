@@ -759,8 +759,11 @@ document.addEventListener('click', e => {
   else if (d.robot) doAct('robot', d.robot);
   else if (d.play) {
     const seat = d.seat, card = d.play;
+    // round 27: a double tap on a card that wins the trick as fourth hand played a second card, the lead of the next
+    // trick (it is yours at once, under the finger): a card tap within 400 ms of the one that played a card is dropped
+    if (e.detail !== 0 && performance.now() - cardTapAt < 400) return; // keyboard clicks (detail 0) are never dropped
     if (Prefs.confirm && selCard !== card) { selCard = card; renderHand(); renderFelt(); }
-    else { selCard = null; doAct('card', seat, card); }
+    else { selCard = null; cardTapAt = performance.now(); doAct('card', seat, card); }
   }
   else if (d.cleartrick) { trickHold.until = 0; renderFelt(); }
   else if (d.lasttrick) { if (!e.target.closest('.bwrap, .announce')) showLastTrick(); }
@@ -782,6 +785,7 @@ document.addEventListener('click', e => {
   else if (d.undoreply) doAct('undoReply', d.undoreply === 'yes');
   else if (d.undocancel) doAct('undoCancel');
 });
+let cardTapAt = -1e9; // when a tap last played a card (double-tap guard)
 let pendingCall = null; // call picked but not yet confirmed (confirm-bid option)
 function sendCall(call, confirmed) {
   if (Prefs.confirmBid && !confirmed) { pendingCall = call; renderBidBox(); return; }

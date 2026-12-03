@@ -72,7 +72,9 @@ for (const vp of ['phone', 'desktop']) {
   await tap(`[data-ctans="${qs[0].ans}"]`); // right
   check(await page.evaluate(() => document.querySelector('.ct-ans li.ct-ok') && /right/.test(document.querySelector('.ct-ans li').textContent)), 'right answer marked and explained');
   // a pad going past 9: type one above its top (two digits), kept as typed, not clamped; a 0-9 pad: a wrong digit
-  const top = Math.max(qs[1].max, qs[1].ans, 9), wrong = top >= 10 ? top + 1 : (qs[1].ans === 0 ? 1 : 0);
+  // round 27: on a pad 0-19 (29...) "20" can't be typed: the page answers 2 at once as no number from 20 up is on the pad;
+  // then a two-digit wrong answer on the pad (deal-dependent before: West's points shown has pad 0-19 on some deals)
+  const top = Math.max(qs[1].max, qs[1].ans, 9), wrong = top < 10 ? (qs[1].ans === 0 ? 1 : 0) : (top + 1) % 10 ? top + 1 : qs[1].ans === top ? top - 1 : top;
   for (const ch of String(wrong)) await page.keyboard.press(ch);
   await sleep(1100);
   check(await page.evaluate(() => CT.qs[1].got) === wrong, `typed answer kept as typed (${wrong}, pad 0-${top})`);

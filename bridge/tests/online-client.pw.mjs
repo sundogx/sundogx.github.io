@@ -91,14 +91,15 @@ async function setup(page, fs = 'E') {
   await until(() => f.st && f.st.phase === 'auction', 10000);
   return f;
 }
-// the friend passes, the page bids 7NT then passes: South declares
+// the friend passes, the page bids 7NT then passes: South declares (round 27: or 7 of a strain North has not named, as
+// 7NT after North's 1NT made North declarer)
 async function toPlay(page, f) {
   await until(async () => {
     const t = f.st; if (t.phase !== 'auction') return true;
     const ts = G.turnSeat(t);
     if (ts === 'E' && f.lastA !== t.auction.length) { f.lastA = t.auction.length; f.act('call', 'P'); }
     // (only once the page itself shows South to call: a call made on an older view carries an old mark and is ignored)
-    if (ts === 'S' && page.lastA !== t.auction.length && await page.evaluate(n => T.phase === 'auction' && turnSeat(T) === 'S' && T.auction.length === n, t.auction.length)) { page.lastA = t.auction.length; await page.evaluate(c => doAct('call', c), t.auction.some(a => a.call === '7N') ? 'P' : '7N'); }
+    if (ts === 'S' && page.lastA !== t.auction.length && await page.evaluate(n => T.phase === 'auction' && turnSeat(T) === 'S' && T.auction.length === n, t.auction.length)) { page.lastA = t.auction.length; await page.evaluate(() => doAct('call', T.auction.some(a => a.by === 'S' && /^7/.test(a.call)) ? 'P' : ['7N', '7S', '7H', '7D', '7C'].find(c => isLegalCall(T.dealer, T.auction, c) && !T.auction.some(a => a.by === 'N' && a.call.slice(1) === c.slice(1))) || 'P')); }
     return false;
   }, 30000, 200);
 }
@@ -193,7 +194,8 @@ if (run('tabs')) {
   await toPlay(p2, f);
   for (let i = 0; i < 14; i++) { f.card(); await Promise.all([pageCard(p), pageCard(p2)]); await sleep(400); }
   await sleep(1000);
-  const [a, b] = [await view(p), await view(p2)];
+  // round 27: read until both tabs and the table agree (a robot's card arriving between the two reads failed it once: 8, 9)
+  let a, b; await until(async () => { [a, b] = [await view(p), await view(p2)]; return a.n === nCards(f.st) && b.n === nCards(f.st); }, 5000, 200);
   check(a.n === nCards(f.st) && b.n === nCards(f.st) && nCards(f.st) > 4, `tabs: both tabs show the table's ${nCards(f.st)} cards (${a.n}, ${b.n})`);
   await p2.evaluate(() => leaveTable()); await sleep(300);
   await p2.click('#leaveYes'); await sleep(1500);

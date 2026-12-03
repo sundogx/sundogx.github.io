@@ -96,8 +96,11 @@ check(await page.evaluate(() => T.history.length === 60 && T.history[0].board ==
 await page.evaluate(() => doAct('next')); await sleep(300);
 const b0 = await page.evaluate(() => T.board);
 await sleep(1500);
-// count the writes of each key from here on: during play only the live board is written
-await page.evaluate(() => { window.__w = {}; const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { window.__w[k] = (window.__w[k] || 0) + 1; return set.call(this, k, v); }; });
+// count the writes of each key from here on: during play only the live board is written. Round 27: the new board's
+// first save (which writes the history key once, its signature being new after the reload) is flushed first, and each
+// write is tagged with the phase it happened in, so a slow poll that sees 'done' only after the board-end save
+// (debounced 400 ms) doesn't count that save as one made during play
+await page.evaluate(() => { flushPractice(); window.__w = {}; const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { const kk = k + (T && T.phase === 'done' ? '@done' : ''); window.__w[kk] = (window.__w[kk] || 0) + 1; return set.call(this, k, v); }; });
 const midPlay = await playTo(s => s === 'done');
 const w = await page.evaluate(() => window.__w);
 await sleep(1000);
@@ -105,7 +108,7 @@ const w2 = await page.evaluate(() => window.__w);
 console.log('writes during the board:', JSON.stringify(w), 'after it ended:', JSON.stringify(w2));
 check(midPlay === 'done', 'next board played to the end');
 check(w['bt:practice'] >= 3 && !w['bt:practice-hist'], 'during play only the live board is written');
-check(w2['bt:practice-hist'] === 1, 'the history key is written once, when the board ends');
+check(w2['bt:practice-hist@done'] === 1 && !w2['bt:practice-hist'], 'the history key is written once, when the board ends');
 st = await page.evaluate(() => { const h = JSON.parse(localStorage.getItem('bt:practice-hist')); return { n: h.history.length, last: h.history[59].board, mem: T.history.length }; });
 check(st.n === 60 && st.last === b0 && st.mem === 61, 'board end: the history key saved with the new board (last 60) ' + JSON.stringify(st));
 await page.reload(); await sleep(800);

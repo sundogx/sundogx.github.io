@@ -143,8 +143,9 @@ const deploy = async (page, v) => { ver = v; await page.evaluate(() => navigator
   check(await page.evaluate(() => window.__same === 2 && swUpdate), 'home + window open: no reload yet');
   r = await probe(page);
   check(allV(r, 'B'), 'still all B before the reload');
-  await page.evaluate(() => closeModal());
-  await page.fill('#tableName', 'half typed'); await page.evaluate(() => document.activeElement.blur()); await sleep(2500);
+  // the text goes in before the window closes, in one task: the page looks for a safe moment every second, and one
+  // falling between closing the window and typing reloaded it (round 27: failed once that way)
+  await page.evaluate(() => { document.getElementById('tableName').value = 'half typed'; closeModal(); }); await sleep(2500);
   check(await page.evaluate(() => window.__same === 2), 'home + unsent text in a box: no reload');
   await page.fill('#tableName', ''); await page.evaluate(() => document.activeElement.blur());
   await page.waitForFunction(() => !window.__same, null, { timeout: 8000 }).catch(() => { });

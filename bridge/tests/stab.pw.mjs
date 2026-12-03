@@ -51,6 +51,8 @@ async function playUntil(page, cond, ms = 40000) {
     if (await cond()) return true;
     const s = await state(page);
     if (s && s.phase === 'done') { await page.evaluate(() => doAct('next')); await sleep(300); continue; }
+    // a robot's claim waiting for South's answer (round 27: the loop waited for South's turn until it timed out)
+    if (await page.evaluate(() => !!(T && T.claim && T.claim.need && T.claim.need.includes(mySeat(T)) && !(T.claim.acc || {})[mySeat(T)]))) { await page.evaluate(() => doAct('respond', true)); await sleep(150); continue; }
     if (await myTurn(page)) {
       if (s.phase === 'auction') { await page.tapIt('#bidArea [data-call="P"]').catch(() => { }); await sleep(120); await page.tapIt('[data-confirmcall]').catch(() => { }); }
       else await tapCard(page);
@@ -80,15 +82,41 @@ if (want(1)) {
     check(after && before && after.board === before.board && after.calls === before.calls && after.cards.startsWith(before.cards), `practice: ${how} right after a card keeps board ${before && before.board}, auction and cards (${before && before.cards.split(' ').length} -> ${after && after.cards.split(' ').length})`);
   }
   check(!page.errs.length, 'practice reloads: no page errors ' + page.errs.join(' / '));
-  // --- 2: double tap on one legal card plays one card for South
-  await playUntil(page, async () => { const s = await state(page); return s.phase === 'play' && await myTurn(page); }, 40000);
+  // --- 2: double tap on one legal card plays one card for South. Round 27: on a card that wins the trick as fourth hand,
+  // the worst case: South leads the next trick at once and the second tap played that lead (6 of 6 double taps before
+  // the fix in js/app.js). Set up on a fixed deal (South holds the top cards and bids 7NT; West leads, so South plays
+  // fourth to the first trick and wins it); before, any card on a random board, which failed only by chance.
+  await page.evaluate(() => {
+    const H = { S: 'SA SK SQ HA HK HQ DA DK DQ CA CK CQ CJ', N: 'SJ ST S9 S8 HJ HT H9 DJ DT D9 CT C9 C8', E: 'S7 S6 S5 H8 H7 H6 H5 D8 D7 D6 C7 C6 C5', W: 'S4 S3 S2 H4 H3 H2 D5 D4 D3 D2 C4 C3 C2' };
+    practiceDeal = () => Object.fromEntries(Object.entries(H).map(([k, v]) => [k, sortHand(v.split(' '))]));
+    Prefs.speed = 'fast'; goHome(); startPractice(true);
+  });
+  await sleep(500);
+  const winning = () => page.evaluate(() => {
+    if (!T || T.phase !== 'play' || turnSeat(T) !== 'S' || document.querySelector('#modalRoot .modal')) return null;
+    const tr = T.play.tricks[T.play.tricks.length - 1];
+    if (!tr || tr.cards.length !== 3) return null;
+    return myLegal(T, 'S').find(c => trickWinner({ cards: [...tr.cards, { seat: 'S', card: c }] }, T.contract.strain) === 'S') || null;
+  });
+  let win = null;
+  for (let i = 0; i < 300 && !(win = await winning()); i++) {
+    await page.evaluate(() => {
+      if (!T || document.querySelector('#modalRoot .modal')) return;
+      const ts = turnSeat(T);
+      if (T.phase === 'auction' && ts === 'S') doAct('call', T.auction.some(a => a.by === 'S') ? 'P' : '7N');
+      else if (T.phase === 'play' && ts && controllerOf(T, ts) === mySeat(T)) doAct('card', ts, myLegal(T, ts)[0]);
+    });
+    await sleep(150);
+  }
+  check(!!win, `fixed deal: South to play fourth with a winning card (${win})`);
   const b2 = await state(page);
-  await tapCard(page, 2);
-  await sleep(200);
+  const bb = win && await (await page.$(`#tableView [data-play="${win}"][data-seat="S"]`)).boundingBox();
+  if (bb) for (let i = 0; i < 2; i++) { if (phone) await page.touchscreen.tap(bb.x + 6, bb.y + 12); else await page.mouse.click(bb.x + 6, bb.y + 12); await sleep(60); }
+  await sleep(300);
   const a2 = await state(page);
   const nS = s => s.cards.split(' ').filter(x => x[0] === 'S' || x.startsWith('N') && false).length;
   const added = a2.cards.slice(b2.cards.length).trim().split(' ').filter(Boolean);
-  check(added.filter(x => x[0] === b2.turn).length <= 1, `double tap on a card plays at most one card for ${b2.turn} (added: ${added.join(' ')})`);
+  check(added.filter(x => x[0] === 'S').length === 1, `double tap on a card that wins the trick plays one card for South, not the next lead too (added: ${added.join(' ')})`);
   check(!page.errs.length, 'double tap: no page errors ' + page.errs.join(' / '));
   await page.context().close();
 }

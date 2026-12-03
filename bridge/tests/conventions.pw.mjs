@@ -62,7 +62,8 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   await bidRobots(false);
   await page.waitForSelector('.cv-res', { timeout: 15000 });
   check(await page.evaluate(() => !!document.querySelector('.cv-res .cv-ok') && /Stayman/.test(document.querySelector('.cv-res h2').textContent)), 'result: the convention part says your key call was right');
-  check(await page.evaluate(() => document.querySelectorAll('.cv-res .cv-hl').length >= 1 && /asks for a 4-card major/.test(document.querySelector('.cv-res').textContent)), 'result: the convention call highlighted and explained');
+  // the explanation is the robots' alert on this deal: "asks for a 4-card major" uncontested, "4 cards in an unbid major..." after an overcall (round 27: was deal-dependent)
+  check(await page.evaluate(() => { const au = BP.robotAuction && BP.robotAuction.length ? BP.robotAuction : BP.conv.auction, a = au[Conv.at('stayman', au)]; return document.querySelectorAll('.cv-res .cv-hl').length >= 1 && /^Stayman: /.test(a.alert) && document.querySelector('.cv-res').textContent.includes(a.alert); }), 'result: the convention call highlighted and explained');
   check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bridge-conv-score')); return s.stayman.n === 1 && s.stayman.right === 1; }), 'tally: Stayman 1 of 1');
   check(await page.evaluate(() => localStorage.getItem('bridge-conv') === 'stayman'), 'choice kept (bridge-conv)');
   check(await overflow() <= 0, 'no sideways scroll (result)');

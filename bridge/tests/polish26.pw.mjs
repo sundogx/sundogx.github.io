@@ -19,13 +19,13 @@ async function newPage({ dark = false, deck4 = false, vp = { width: 1280, height
   page.on('pageerror', e => page.errs.push(String(e.message || e)));
   return page;
 }
-// pass until the play starts, then the first legal card until the board ends
-async function playBoard(page) {
+// pass until the play starts (or South's first call is `open` when legal), then the first legal card until the board ends
+async function playBoard(page, open) {
   for (let i = 0; i < 900; i++) {
     const s = await page.evaluate(() => T && { ph: T.phase, ts: turnSeat(T), claim: !!T.claim, modal: !!document.querySelector('#modalRoot .modal') });
     if (!s || s.ph === 'done') return true;
     if (s.claim) await page.evaluate(() => { const b = document.querySelector('[data-claim="yes"]'); if (b) b.click(); });
-    else if (s.ph === 'auction' && s.ts === 'S') await page.evaluate(() => doAct('call', 'P'));
+    else if (s.ph === 'auction' && s.ts === 'S') await page.evaluate(o => doAct('call', o && !T.auction.some(a => a.by === 'S') && legalCalls(T.dealer, T.auction).includes(o) ? o : 'P'), open);
     else if (s.ph === 'play' && !s.modal) await page.evaluate(() => { const ts = turnSeat(T); if (ts && controllerOf(T, ts) === mySeat(T)) { const l = myLegal(T, ts); if (l.length) doAct('card', ts, l[0]); } });
     await sleep(120);
   }
@@ -84,7 +84,9 @@ if (run('clubs')) for (const vp of [{ width: 1280, height: 800 }, { width: 390, 
   await page.click('#practiceBtn');
   let worst = { r: 99 }, off = 0, played = true;
   for (let k = 0; k < 6 && off < 2; k++) { // boards until clubs show off the white surfaces (a clubs contract or result)
-    played = played && await playBoard(page);
+    // round 27: South opens 7C so the contract (side panel, result) is in clubs on every board; passing waited for a
+    // clubs contract by chance and sometimes saw none in 6 boards
+    played = played && await playBoard(page, '7C');
     await sleep(800);
     const xs = await page.evaluate(CLUBS); off += xs.filter(x => x.darkBg).length;
     for (const x of xs) if (x.r < worst.r) worst = x;

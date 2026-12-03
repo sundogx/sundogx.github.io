@@ -73,7 +73,8 @@ for (const vp of ['phone', 'desktop']) {
   await page.waitForSelector('#drTable .dr-bbox .bbox', { timeout: 60000 });
   const first = await page.evaluate(() => ({ kind: DR.kind, sel: document.getElementById('drKind').value, modal: !!document.querySelector('#modalRoot .modal'), n: drS().items.filter(x => x.kind === 'bid').length, cur: DR.cur && DR.cur.kind }));
   check(first.kind === 'bid' && first.sel === 'bid' && !first.modal && first.cur === 'bid', `${vp}: opens Your mistakes at Bidding, History closed; first problem in ${Date.now() - t0} ms (${first.n} found so far)`);
-  check(await page.evaluate(() => document.activeElement.matches('#drTable .bbox button')), `${vp}: focus in the bidding box`);
+  // the focus moves after the problem is painted (drFocusSoon): wait for it (round 27: read at once, it raced the paint on a busy machine)
+  check(await page.waitForFunction(() => document.activeElement.matches('#drTable .bbox button'), null, { timeout: 3000 }).then(() => true, () => false), `${vp}: focus in the bidding box`);
   // the problem: hand, auction so far with '?', every earlier call explained by the system, legal calls only
   const pb = await page.evaluate(() => {
     const it = DR.cur, r = drRec(it.rec), h = r.h, before = h.auction.slice(0, it.i), legal = legalCalls(h.dealer, before);
