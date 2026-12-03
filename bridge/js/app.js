@@ -1040,4 +1040,7 @@ window.addEventListener('hashchange', async () => {
   else if (/^[A-Z]{5}$/.test(code)) $('codeInput').value = code;
   loadLobby();
   clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000);
+  // modal28: the dialogs' ✕ is not in the page's font, so the first dialog's layout looked for a font that has it
+  // (about 20 ms at 4x CPU in the first hand record or Your progress of each visit). Lay a ✕ out once when idle instead.
+  (window.requestIdleCallback || setTimeout)(() => { const x = document.createElement('span'); x.className = 'sr'; x.setAttribute('aria-hidden', 'true'); x.textContent = '✕'; document.body.appendChild(x); x.offsetWidth; x.remove(); }, { timeout: 4000 });
 })();
