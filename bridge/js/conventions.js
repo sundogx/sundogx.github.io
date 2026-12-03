@@ -29,7 +29,7 @@ const CONVS = [ // id, name, the robots' explanation it starts with, needs oppon
   ['s2c', 'Strong 2♣', /^Strong and artificial/, false, h => cvAny(h, i => i.hcp >= 20),
     '2♣ is the one strong opening: 22+ points, or nine or more tricks. Partner bids 2♦ (waiting) with most hands, a good five-card suit with 8+ points. After 2♣-2♦ a major rebid is forcing and 3♣ is the second negative; 2NT shows 22-24, 3NT 25-27.'],
   ['weak2', 'Weak twos', /^Weak two/, false, h => cvAny(h, i => i.long >= 6 && i.hcp <= 11),
-    '2♦, 2♥ or 2♠ shows a six-card suit (seven when it is too weak for the three level) and 5-10 points. Partner raises to block, bids game to make or to sacrifice, or asks with 2NT for a feature (an outside ace or king with a maximum).'],
+    '2♦, 2♥ or 2♠ shows a six-card suit (seven when it is too weak for the three level) and 5-10 points. Partner raises to block, bids game to make or to sacrifice, or asks with 2NT for a feature (an outside ace or king with a maximum). A new major at the four level (six cards, 12+) is to play.'],
   ['twoone', 'Two over one', /^Two over one/, false, h => h.N.hcp + h.S.hcp >= 24,
     'In 2/1 a new suit at the two level over partner\'s one-level opening, unpassed, is game forcing (12+). With less, start with 1NT (forcing one round over a major) or a one-level suit.'],
   ['nmf', 'New minor forcing', /^New minor forcing/, false, h => h.N.hcp + h.S.hcp >= 22,

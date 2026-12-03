@@ -18,7 +18,7 @@ const SYSCARD = [
     ['1NT: 15-17 balanced, may hold a five-card major', 'n', '1N'],
     ['2NT: 20-21 balanced', '', '2N'],
     ['2{C}: strong, artificial, 22+ or 9+ tricks. 2{D} waiting; 2NT rebid 22-24, 3NT 25-27 (after a positive response, the cheapest NT: balanced 22-27); 3{C} second negative over a major rebid', '', '2C'],
-    ['2{D} / 2{H} / 2{S}: weak, 6 cards, 5-10 (7 when too weak for the three level). 2NT asks for a feature', '', '2H'],
+    ['2{D} / 2{H} / 2{S}: weak, 6 cards, 5-10 (7 when too weak for the three level). 2NT asks for a feature; a new major at the four level is to play (six cards, 12+)', '', '2H'],
     ['3-level: 7 cards (3{C} also a good six, not vulnerable). 4{H} / 4{S}: 8 cards', '', '3D'],
   ]],
   ['1NT and 2NT', [
@@ -27,7 +27,7 @@ const SYSCARD = [
     ['After 1NT-2{C}-2{H} / 2{S}: 4NT without a fit is quantitative (16); the other major at the three level is a slam try with a fit (opener bids four of the agreed major, then 4NT asks for key cards)', 'a', '1N P 2C P 2H P 3S'],
     ['2{D} / 2{H}: Jacoby transfers, with a super-accept (four trumps and a maximum)', 'n', '1N P 2H'],
     ['2{S}: transfer to clubs (weak minor; bid 3{D} next to play diamonds)', 'a', '1N P 2S'],
-    ['2NT: invitational, 8-9', '', '1N P 2N'],
+    ['2NT: invitational, 8 (3NT with 9+)', '', '1N P 2N'],
     ['4{D} / 4{H}: Texas transfers', 'a', '1N P 4H'],
     ['4NT: quantitative, 16-17; also after a transfer (1NT-2{D}-2{H}-4NT, a 5-card suit)', '', '1N P 2H P 2S P 4N'],
     ['Texas, then 4NT: Roman Key Card Blackwood in the major (slam values with six or more)', '', '1N P 4H P 4S P 4N'],
@@ -35,7 +35,7 @@ const SYSCARD = [
     ['They overcall our 1NT at the two level: lebensohl. 2-level suit to play, 3-level forcing, X penalty, 2NT relays to 3{C}; cue bid and 3NT directly deny a stopper', 'a', '1N 2S 2N'],
   ]],
   ['Responses', [
-    ['1{H} / 1{S}-1NT: forcing one round, 6-12 (not forcing by a passed hand)', 'n', '1S P 1N'],
+    ['1{H} / 1{S}-1NT: forcing one round, 6-12 (not forcing by a passed hand). 1{S}-1NT-3{H}: 4+ hearts, 17+, game forcing', 'n', '1S P 1N'],
     ['New suit at the two level: game forcing, 12+ (1{S}-2{H} shows five; not by a passed hand: its new suit at the two level shows 9-11 and six cards, not forcing). A jump shift is read as 17+, game forcing (the robots bid a 2/1 instead)', '', '1S P 2C'],
     ['Single raise: 6-10 support points (also with four trumps and under 8 HCP); three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand); four of the major: preemptive, 5+ trumps', '', '1H P 3H'],
     ['Jacoby 2NT: 4+ trumps, game forcing. Opener: 3 of a new suit = singleton or void, 3M 17+, 3NT 14-16, 4M minimum', 'a', '1S P 2N'],

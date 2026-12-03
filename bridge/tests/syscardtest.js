@@ -73,7 +73,9 @@ const MEAN = [
   M('card', 'with a super-accept (four trumps and a maximum)', '1N P 2H P 3S', { lo: 17, mn: { S: 4 }, alert: /^Super-accept/ }),
   M('card', '2{S}: transfer to clubs (weak minor; bid 3{D} next to play diamonds)', '1N P 2S', { hi: 6, alert: /^Transfer to 3♣/ }),
   M('card', '2{S}: transfer to clubs (weak minor; bid 3{D} next to play diamonds)', '1N P 2S P 3C P 3D', { mn: { D: 6 } }),
-  M('card', '2NT: invitational, 8-9', '1N P 2N', { lo: 8, hi: 9, inv: true }),
+  M('card', '2NT: invitational, 8 (3NT with 9+)', '1N P 2N', { lo: 8, hi: 8, inv: true }),
+  M('card', '1{S}-1NT-3{H}: 4+ hearts, 17+, game forcing', '1S P 1N P 3H', { lo: 17, f: 2, mn: { H: 4 } }),
+  M('card', 'a new major at the four level is to play (six cards, 12+)', '2D P 4S', { lo: 12, mn: { S: 6 } }),
   M('card', '4{D} / 4{H}: Texas transfers', '1N P 4D', { mn: { H: 6 }, alert: /^Texas/ }),
   M('card', '4{D} / 4{H}: Texas transfers', '1N P 4H', { mn: { S: 6 }, alert: /^Texas/ }),
   M('card', '4NT: quantitative, 16-17', '1N P 4N', { lo: 16, hi: 17, alert: /^Quantitative/ }),
@@ -311,11 +313,11 @@ robot('card', '4{H} / 4{S}: 8 cards', '', '4H', len('H', 8), { n: 4 * N, min: 5 
 // 1NT and 2NT
 robot('card', '2{H} may hold four spades too; 2{S} denies four hearts', '1N P 2C P', '2S', all(len('S', 4), len('H', 0, 3)), { n: 4 * N });
 robot('card', 'also weak with both majors and short clubs', '1N P', '2C', (e) => e.H >= 8 || (e.L.H >= 4 && e.L.S >= 4 && e.L.C <= 1));
-robot('card', '2NT: invitational, 8-9', '1N P', '2N', pts(8, 9));
+robot('card', '2NT: invitational, 8 (3NT with 9+)', '1N P', '2N', pts(8, 8));
 robot('card', '2{S}: transfer to clubs (weak minor', '1N P', '2S', all(pts(0, 6), e => e.L.C >= 6 || e.L.D >= 6));
 robot('card', '4NT: quantitative, 16-17', '1N P', '4N', pts(15, 17));
 robot('card', '4{D} / 4{H}: Texas transfers', '1N P', '4H', len('S', 6));
-robot('card', 'Smolen: 1NT-2{C}-2{D}-3{H} / 3{S} shows four there and five in the other major, game forcing', '1N P 2C P 2D P', '3H', all(len('H', 4, 4), len('S', 5, 5), pts(10)), { n: 6 * N, min: 3 });
+robot('card', 'Smolen: 1NT-2{C}-2{D}-3{H} / 3{S} shows four there and five in the other major, game forcing', '1N P 2C P 2D P', '3H', all(len('H', 4, 4), len('S', 5, 5), pts(9)), { n: 6 * N, min: 3 });
 robot('card', '4NT without a fit is quantitative (16)', '1N P 2C P 2H P', '4N', all(pts(16, 16), len('H', 0, 3)), { n: 8 * N, min: 3 });
 robot('card', 'the other major at the three level is a slam try with a fit', '1N P 2C P 2H P', '3S', len('H', 4), { n: 8 * N, min: 3 });
 robot('card', '(no minor transfer: 3{S} is natural)', '2N P', '3S', len('S', 5), { min: 0 }); // the robots transfer instead; the call is for people
