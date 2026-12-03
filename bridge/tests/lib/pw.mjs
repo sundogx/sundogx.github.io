@@ -20,13 +20,16 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const args = (argv = process.argv.slice(2)) => Object.fromEntries(argv.map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
 export const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 // Serves bridge/ on 127.0.0.1 (a free port unless given). /config.js says "no server" (BRIDGE_API = '') unless api is
-// given. route(p, req, res) may answer a path itself (return true); delay(p) holds a file back that many ms.
+// given. realConfig (true, or a function called per request) serves the real config.js instead: the service worker's
+// install checks config.js's bytes against sw.js HASH, so with the stand-in it always fails (the page then points at
+// the real game server: block it with ctx.route(/workers\.dev/, r => r.abort())). route(p, req, res) may answer a path
+// itself (return true); delay(p) holds a file back that many ms.
 // Returns { base: 'http://localhost:<port>/', port, server, close() }.
-export async function serve({ root = ROOT, port = 0, api = '', route, delay } = {}) {
+export async function serve({ root = ROOT, port = 0, api = '', realConfig = false, route, delay } = {}) {
   const server = http.createServer(async (req, res) => {
     let p = decodeURIComponent(req.url.split(/[?#]/)[0]);
     if (route && await route(p, req, res)) return;
-    if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(`window.BRIDGE_API = ${JSON.stringify(api)};`); }
+    if (p === '/config.js' && !(typeof realConfig === 'function' ? realConfig() : realConfig)) { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(`window.BRIDGE_API = ${JSON.stringify(api)};`); }
     if (p.endsWith('/')) p += 'index.html';
     const f = path.join(root, p);
     if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }

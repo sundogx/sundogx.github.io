@@ -1945,7 +1945,7 @@ function kcAskDirect(call, tr) { // round 29 (kcdir): with no step, three key-ca
   return r.length === 3 ? r : null;
 }
 function kcAskMeaning(ctx, call) {
-  if (BID_OFF('kcask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || call[1] === 'N') return null;
+  if (BID_OFF('kcask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || call[1] === 'N' || !ctx.ok(call)) return null; // (fixes29b: only above the last bid)
   const st = call[1];
   if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|quant5|rkr|qask|place|ctl|kcask|gerber)$/.test(x.m.tag)))) return null;
   if (ctx.P.mn[st] >= 4 || ctx.Me.mn[st] >= 4 || ctx.P.mx[st] <= 1 || ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art))) return null;
@@ -1955,7 +1955,7 @@ function kcAskMeaning(ctx, call) {
   if (Math.max(ctx.Me.mn[tr], ctx.Me.bal ? 2 : 0) + Math.max(ctx.P.mn[tr], ctx.P.bal ? 2 : 0) < 8) return null; // (a balanced hand has 2+)
   const so = kcAskSignoff(call, tr);
   const step = BID_OFF('kcstep') ? null : kcAskStep(call, tr), dir = step ? null : kcAskDirect(call, tr), lo = BID_OFF('kclo') ? ctx.Me.lo : Math.max(ctx.Me.lo, SP_() - Math.round(pExp(ctx)));
-  return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step || (dir ? `key cards (${dir[0].replace('N', 'NT')} 1 or 4, ${dir[1]} 0 or 3, ${dir[2]} 2)` : '4NT (key cards)')}, without one ${so} (signoff)`, t: 'kcask' }), { askS: st });
+  return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step || (dir ? `key cards (${dir[0].replace('N', 'NT')} 1/4, ${dir[1]} 0/3/5, ${dir[2]} 2)` : '4NT (key cards)')}, without one ${so} (signoff)`, t: 'kcask' }), { askS: st });
 }
 function kcAsk(ctx, h, T, call) {
   if (call !== '4N' || BID_OFF('kcask')) return null;

@@ -102,9 +102,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     BidReview.draw();
   };
   // this file loads after the page's load event (round 29): a hand record opened before then gets its review now (qa29)
-  if (typeof openRecord === 'number' && typeof T !== 'undefined' && T && T.history && T.history[openRecord] && !document.getElementById('brvBox')) {
-    const g = document.querySelector('#modalRoot .agrid');
-    if (g) { const x = BidReview.html(T.history[openRecord]); if (x) { g.insertAdjacentHTML('afterend', x); BidReview.wire(); } }
+  // History's records (js/stats.js) set openRecord = null and keep their stand-in table on the box (fixes29b)
+  const g = document.querySelector('#modalRoot .agrid'), hb = document.querySelector('#modalRoot [data-hist]');
+  if (g && !document.getElementById('brvBox') && typeof T !== 'undefined') {
+    const rt = hb && hb.recordTable, tb = rt || (typeof openRecord === 'number' ? T : null), h = tb && tb.history && tb.history[rt ? 0 : openRecord];
+    if (h) { const T0 = T; T = tb; let x = ''; try { x = BidReview.html(h); } finally { T = T0; } if (x) { g.insertAdjacentHTML('afterend', x); BidReview.wire(); } }
   }
 }
 

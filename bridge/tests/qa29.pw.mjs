@@ -1,13 +1,11 @@
 // Round 29 QA (qa29): Convention practice's worker paths and a slow first visit with early taps.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/qa29.pw.mjs [--only=fail,hang,throw,switch,slow,offline]
 import { chromium, serve, checks, sleep, args } from './lib/pw.mjs';
-import fs from 'node:fs';
 const A = args(), ONLY = A.only ? A.only.split(',') : null, on = k => !ONLY || ONLY.includes(k);
 let mode = '';
 const srv = await serve({
+  realConfig: () => mode === 'sw', // the service worker's install checks config.js's bytes against sw.js HASH: a stand-in would fail it
   route(p, req, res) {
-    // the service worker's install checks config.js's bytes against sw.js HASH: a stand-in would fail it (as loadperf)
-    if (p === '/config.js' && mode === 'sw') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(fs.readFileSync(new URL('../config.js', import.meta.url))); return true; }
     if (p === '/js/conv-worker.js' && mode === 'fail') { res.writeHead(404); res.end(); return true; }
     if (p === '/js/conv-worker.js' && mode === 'hang') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end('self.onmessage = () => {};'); return true; }
     if (p === '/js/conv-worker.js' && mode === 'throw') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end('self.onmessage = () => { throw new Error("boom"); };'); return true; }
@@ -116,7 +114,7 @@ if (on('practice')) {
 // slow first visit: scripts held back; early taps on Conventions, Your progress, a hand record
 if (on('slow')) {
   mode = 'slow';
-  for (const what of ['conv', 'prog', 'record', 'convthenprog']) {
+  for (const what of ['conv', 'prog', 'record', 'histrecord', 'convthenprog']) {
     const { ctx, page, errs } = await fresh();
     await page.goto(srv.base, { waitUntil: 'commit' });
     await page.waitForSelector('#convBtn', { state: 'attached' });
@@ -137,7 +135,17 @@ if (on('slow')) {
         T.history.push({ board: T.board, dealer: T.dealer, vul: T.vul, hands: h, auction: o.auction, contract: o.contract, tricks: o.tricks, declTricks: o.declTricks, scoreNS: o.scoreNS });
         showRecord(T.history.length - 1, false); return { bidreview: typeof BidReview !== 'undefined', box: !!document.getElementById('brvBox') }; });
     }
+    if (what === 'histrecord') { // fixes29b: a History board (Stats.record, openRecord = null) opened before bidreview.js has arrived
+      await page.waitForFunction(() => typeof Stats !== 'undefined' && typeof simulateBoard === 'function' && typeof me !== 'undefined', null, { timeout: 15000 });
+      rec = await page.evaluate(() => { const R = seededRand('qa29hist'), h = deal(R), o = simulateBoard(h, 'N', 'None');
+        Stats.list.push({ id: 'qa29hist', seat: 'S', mode: 'practice', table: 'Test', date: Date.now(), h: { board: 1, dealer: 'N', vul: 'None', hands: h, auction: o.auction, contract: o.contract, tricks: o.tricks, declTricks: o.declTricks, scoreNS: o.scoreNS } });
+        Stats.record('qa29hist'); return { bidreview: typeof BidReview !== 'undefined', open: !!document.querySelector('#modalRoot [data-hist]'), calls: o.auction.filter(a => a.by === 'S').length }; });
+    }
     await page.waitForLoadState('load'); await sleep(4000);
+    if (what === 'histrecord') {
+      const r = await page.evaluate(() => { const b = document.getElementById('brvBox'); if (b && !b.open) b.querySelector('summary').click(); return new Promise(res => setTimeout(() => res({ box: !!b, rows: document.querySelectorAll('#brvBody tr').length - 1, inHist: !!(b && b.closest('[data-hist]')) }), 300)); });
+      check(!rec.bidreview && rec.open && r.box && r.inHist && r.rows === rec.calls, `slow visit, History board opened before bidreview.js (${JSON.stringify(rec)}): its bid review shows once loaded ${JSON.stringify(r)}`);
+    }
     const st = await page.evaluate(() => ({ bp: typeof BP !== 'undefined' && BP.on, conv: typeof BP !== 'undefined' && BP.conv && BP.conv.id, prog: !!document.querySelector('.pgbox'), home: !document.getElementById('home').classList.contains('hidden'), dialogs: document.querySelectorAll('dialog[open], .modal:not(.hidden)').length }));
     if (what === 'conv') check(st.bp && st.conv === 'stayman' && !st.prog, `slow visit, early Conventions tap: opens once ${JSON.stringify(st)} (${Date.now() - t0} ms)`);
     if (what === 'prog') check(st.prog && !st.bp, `slow visit, early Your progress tap: opens ${JSON.stringify(st)}`);

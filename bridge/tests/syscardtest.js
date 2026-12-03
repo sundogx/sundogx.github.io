@@ -173,11 +173,11 @@ const MEAN = [
   M('card', '5{D} 0/3/5', '1S P 2N P 3N P 4N P 5D', { alert: /^0, 3 or 5 key cards/ }),
   M('card', '5{H} 2 no queen', '1S P 2N P 3N P 4N P 5H', { alert: /^2 key cards without/ }),
   M('card', '5{S} 2 with it', '1S P 2N P 3N P 4N P 5S', { alert: /^2 key cards with the/ }),
-  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S', { alert: /^Asks for a control in spades .*\(4NT 1 or 4, 5C 0 or 3, 5D 2\), without one 5H/ }),
-  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 4N', { alert: /^Control in spades .* and 1 or 4 key cards/ }),
-  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5C', { alert: /^Control in spades .* and 0, 3 or 5 key cards/ }),
-  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5D', { alert: /^Control in spades .* and 2 key cards/ }),
-  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5H', { alert: /^No control in spades/ }),
+  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S', { alert: /^Asks for a control in spades .*\(4NT 1\/4, 5C 0\/3\/5, 5D 2\), without one 5H/ }),
+  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 4N', { alert: /^Control in spades .* and 1 or 4 key cards/ }),
+  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5C', { alert: /^Control in spades .* and 0, 3 or 5 key cards/ }),
+  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5D', { alert: /^Control in spades .* and 2 key cards/ }),
+  M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5H', { alert: /^No control in spades/ }),
   M('card', 'next step asks for the queen', '1S P 2N P 3N P 4N P 5C P 5D', { alert: /^Asks for the spades queen/ }),
   M('card', '5NT grand slam try', '1S P 2N P 3N P 4N P 5H P 5N', { alert: /^Grand slam try/ }),
   M('card', 'Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there', '1D P 2C P 2D P 3D P 4H', { f: 1, alert: /^Asks for a control in hearts \(ace, king, singleton or void\) for a slam in diamonds: with one partner bids 4S, without one 5D \(signoff\)/ }),
@@ -383,6 +383,12 @@ for (const sp of ['P 1C P 1H P 3H P 4S', '1C P 1S P 1N P 3S P 4D']) {
   const a = mk(sp), o0 = globalThis.BID_OFF; let d;
   try { globalThis.BID_OFF = ['kcask']; d = describeCall(a, a.length - 1, 'None') || ''; } finally { globalThis.BID_OFF = o0; }
   if (!/^\d+\+ points, 4\+ (spades|diamonds)$/.test(d)) fail(`[card] "it can take over a natural new suit at the four level" ${sp}: without the ask it reads "${d}", not a natural suit`);
+}
+// fixes29b: a four-level call below the last bid (an illegal test auction) is not read as the control ask
+for (const sp of ['1N P 4D P 4H P 4C', '1N P 4D P 4H P 4D']) {
+  checks++;
+  const a = mk(sp), d = describeCall(a, a.length - 1, 'None') || '';
+  if (/^Asks for a control/.test(d)) fail(`[card] control ask: ${sp} is below the last bid but reads "${d}"`);
 }
 // Convention notes: robot checks
 robot('j2nt', 'otherwise three of the major shows 17+, 3NT 14-16 and four of the major a minimum', '1S P 2N P', '3N', pts(14, 16), { n: 3 * N });

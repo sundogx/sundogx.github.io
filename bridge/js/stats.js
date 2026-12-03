@@ -255,7 +255,7 @@ Stats.record = function (id) {
   T = fake; try { showRecord(0); } finally { T = real; }
   openRecord = null; // app.js redraws the open record only for the real table's boards
   const box = $('modalRoot').firstChild; if (!box) return;
-  box.dataset.hist = id;
+  box.dataset.hist = id; box.recordTable = fake; // (fixes29b) a late js/bidreview.js draws its review with this table
   statsRecordBar(box.querySelector('.box'), r); /* feature: history */
   // the record's analysis and play review fill in as they finish; redraw them here (app.js only redraws for T's boards)
   let last = '';
