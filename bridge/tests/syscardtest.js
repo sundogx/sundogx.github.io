@@ -102,7 +102,8 @@ const MEAN = [
   M('card', 'New suit at the two level: game forcing, 12+', '1S P 2C', { lo: 12, f: 2, alert: /^Two over one/ }),
   M('card', 'New suit at the two level: game forcing, 12+', '1H P 2D', { lo: 12, f: 2 }),
   M('card', '1{S}-2{H} shows five', '1S P 2H', { lo: 12, f: 2, mn: { H: 5 } }),
-  M('card', 'not by a passed hand', 'P P 1S P 2C', { f: 0, desc: /^(?!Two over one: game forcing)/ }),
+  M('card', 'not by a passed hand: its new suit at the two level shows 9-11 and six cards, not forcing', 'P P 1S P 2C', { f: 0, lo: 9, hi: 11, mn: { C: 6 }, desc: /^(?!Two over one: game forcing)/ }),
+  M('card', 'not by a passed hand: its new suit at the two level shows 9-11 and six cards, not forcing', 'P P 1H P 2D', { f: 0, lo: 9, hi: 11, mn: { D: 6 }, desc: /^(?!Two over one: game forcing)/ }),
   M('card', 'A jump shift is read as 17+, game forcing', '1S P 3H', { lo: 17, f: 2, mn: { H: 5 } }),
   M('card', 'three of the major: limit raise (8-12 HCP), 4 trumps', '1H P 3H', { lo: 8, hi: 12, mn: { H: 4 }, inv: true }),
   M('card', 'Jacoby 2NT: 4+ trumps, game forcing', '1S P 2N', { mn: { S: 4 }, f: 2, alert: /^Jacoby 2NT/ }),
@@ -151,6 +152,8 @@ const MEAN = [
   M('card', 'Negative doubles through 3{S}', '1C 1S X', { mn: { H: 4 }, alert: /^Negative double/ }),
   M('card', 'Negative doubles through 3{S}', '1C 3S X', { alert: /^Negative double/ }),
   M('card', 'Negative doubles through 3{S}', '1S 4H X', { alert: /^Penalty/ }),
+  M('card', 'with four of opener\'s minor and no four-card major, raise instead', '1C 1S 2C', { hi: 10, mn: { C: 4 } }),
+  M('card', 'with four of opener\'s minor and no four-card major, raise instead', '1D 1H 2D', { hi: 10, mn: { D: 4 } }),
   M('card', 'Over their takeout double: XX 10+', '1H X XX', { lo: 10 }),
   M('card', 'Jordan 2NT limit raise or better', '1H X 2N', { mn: { H: 4 }, alert: /^Jordan 2NT/ }),
   M('card', 'jump raise preemptive', '1H X 3H', { hi: 9, desc: /^Preemptive/ }),
@@ -172,6 +175,10 @@ const MEAN = [
   M('card', '5{S} 2 with it', '1S P 2N P 3N P 4N P 5S', { alert: /^2 key cards with the/ }),
   M('card', 'next step asks for the queen', '1S P 2N P 3N P 4N P 5C P 5D', { alert: /^Asks for the spades queen/ }),
   M('card', '5NT grand slam try', '1S P 2N P 3N P 4N P 5H P 5N', { alert: /^Grand slam try/ }),
+  M('card', 'Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there', '1D P 2C P 2D P 3D P 4H', { f: 1, alert: /^Asks for a control in hearts \(ace, king, singleton or void\) for a slam in diamonds: with one partner bids 4S, without one 5D \(signoff\)/ }),
+  M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1C P 1S P 1N P 3S P 4D', { f: 1, alert: /^Asks for a control in diamonds .* for a slam in spades: with one partner bids 4H, without one 4S \(signoff\)/ }),
+  M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1S P 3S P 4D', { alert: /^Control bid/ }), // a control bid keeps its meaning
+  M('card', 'it can take over a natural new suit at the four level', 'P 1C P 1H P 3H P 4S', { f: 1, alert: /^Asks for a control in spades .* for a slam in hearts/ }),
   M('card', 'Control bids (first or second round) cheapest first once a major is agreed', '1H P 2N P 3C P 3D', { alert: /^Control bid/ }),
   M('card', 'Gerber 4{C} over 1NT / 2NT is answered', '1N P 4C', { alert: /^Gerber/ }),
   M('card', 'Gerber 4{C} over 1NT / 2NT is answered', '2N P 4C', { alert: /^Gerber/ }),
@@ -302,10 +309,11 @@ for (const p of ['1N P', '2N P']) robot('card', 'Gerber 4{C} over 1NT / 2NT is a
 robot('card', '1{H} / 1{S}-1NT: forcing one round, 6-12', '1S P', '1N', pts(6, 12));
 robot('card', '1{H} / 1{S}-1NT: forcing one round, 6-12', '1S P', '1N', len('S', 0, 3));
 robot('card', 'New suit at the two level: game forcing, 12+', '1S P', '2C', pts(12));
-robot('card', '(1{S}-2{H} shows five; not by a passed hand)', 'P P 1S P', '2C', all(pts(9, 11), len('C', 6)), { n: 4 * N, min: 5 });
+robot('card', 'not by a passed hand: its new suit at the two level shows 9-11 and six cards, not forcing', 'P P 1S P', '2C', all(pts(9, 11), len('C', 6)), { n: 4 * N, min: 5 });
+// (a passed hand's 2D / 2H: those hands open a weak two first, so only the meaning checks above)
 robot('card', '1{S}-2{H} shows five', '1S P', '2H', all(pts(12), len('H', 5)));
 // a four-card raise with 4-7 HCP and more support points (a void or singleton) raises too: no limit raise below 8 HCP, and 1NT denies four
-robot('card', 'Single raise: 6-10 support points', '1S P', '2S', all(len('S', 3), (e, h) => { const s = supPts(e, 'S'); return s >= 6 && (s <= 10 || (e.L.S >= 4 && e.H <= 7)); }));
+robot('card', 'Single raise: 6-10 support points (also with four trumps and under 8 HCP)', '1S P', '2S', all(len('S', 3), (e, h) => { const s = supPts(e, 'S'); return s >= 6 && (s <= 10 || (e.L.S >= 4 && e.H <= 7)); }));
 robot('card', 'three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand)', '1H P', '3H', all(pts(8, 12), len('H', 4)));
 robot('card', 'three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand)', 'P P 1H P', '3H', all(pts(8, 12), len('H', 3)));
 robot('card', 'four of the major: preemptive, 5+ trumps', '1H P', '4H', all(pts(0, 9), len('H', 5)));
@@ -343,6 +351,10 @@ robot('card', 'Unusual 2NT: the two lowest unbid suits, 5-5, 7-11 or 16+', '1S',
 robot('card', 'Takeout doubles; advancer\'s cue bid 12+, jumps 9-12', '1D X P', '2D', pts(12));
 robot('card', 'Takeout doubles; advancer\'s cue bid 12+, jumps 9-12', '1D X P', '2S', all(pts(9, 12), len('S', 4)));
 robot('card', 'Negative doubles through 3{S}', '1C 1S', 'X', len('H', 4), { known: 'about 1.5% of the robots\' negative doubles of 1C-1S still lack the four hearts it reads as (e.g. 2-3-5-3 with 9 points: no call fits; bidding.js respComp, last X row). Round 29 xneg4 raises clubs with four instead (+240 ± 75 IMPs / 300,000 DD); passing instead measured -197 ± 136' });
+// xneg4: the raise of opener's minor after their overcall: four or more, at most 10, and four of it only without a four-card major
+const XR = 'with four of opener\'s minor and no four-card major, raise instead';
+robot('card', XR, '1C 1S', '2C', all(len('C', 4), pts(0, 10), e => e.L.C >= 5 || (e.L.H < 4 && e.L.S < 4)));
+robot('card', XR, '1D 1H', '2D', all(len('D', 4), pts(0, 10), e => e.L.D >= 5 || (e.L.H < 4 && e.L.S < 4)));
 robot('card', 'Over their takeout double: XX 10+', '1H X', 'XX', pts(10));
 robot('card', 'jump raise preemptive', '1H X', '3H', all(pts(0, 9), len('H', 4)));
 robot('card', 'opener\'s X / XX = exactly 3-card support', '1C P 1H 1S', 'X', len('H', 3, 3), { n: 3 * N });
@@ -357,6 +369,16 @@ robot('card', T1430, RK, '5D', (e, h) => [0, 3, 5].includes(kc(h, 'S')), { min: 
 robot('card', T1430, RK, '5H', (e, h) => kc(h, 'S') === 2 && !hasQ(h, 'S'), { min: 50, own: false });
 robot('card', T1430, RK, '5S', (e, h) => kc(h, 'S') === 2 && hasQ(h, 'S'), { min: 20, own: false });
 robot('rkcb', '1430: 5♣ 1 or 4, 5♦ 0, 3 or 5, 5♥ 2 without the trump queen, 5♠ 2 with it', '1H P 2N P 3N P 4N P', '5D', (e, h) => [0, 3, 5].includes(kc(h, 'H')), { min: 50, own: false });
+// Control ask: the asker holds two or more cards in the asked suit without the ace or king; with the ask switched off
+// (BID_OFF kcask) the same call reads as a natural new suit, so the ask takes it over
+robot('card', 'four of that suit asks partner for a control there', 'P 1C P 1H P 3H P', '4S', (e, h) => e.L.S >= 2 && !h.includes('SA') && !h.includes('SK'), { n: 8 * N, min: 3 });
+for (const sp of ['P 1C P 1H P 3H P 4S', '1C P 1S P 1N P 3S P 4D']) {
+  checks++;
+  if (!onCard('card', 'it can take over a natural new suit at the four level')) break;
+  const a = mk(sp), o0 = globalThis.BID_OFF; let d;
+  try { globalThis.BID_OFF = ['kcask']; d = describeCall(a, a.length - 1, 'None') || ''; } finally { globalThis.BID_OFF = o0; }
+  if (!/^\d+\+ points, 4\+ (spades|diamonds)$/.test(d)) fail(`[card] "it can take over a natural new suit at the four level" ${sp}: without the ask it reads "${d}", not a natural suit`);
+}
 // Convention notes: robot checks
 robot('j2nt', 'otherwise three of the major shows 17+, 3NT 14-16 and four of the major a minimum', '1S P 2N P', '3N', pts(14, 16), { n: 3 * N });
 robot('s2c', 'Partner bids 2♦ (waiting) with most hands, a good five-card suit with 8+ points', '2C P', '2H', all(pts(8), len('H', 5)));

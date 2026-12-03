@@ -146,7 +146,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off kcstep    -                  rkcbTable,kcAskMeaning     r29 ctlmin29 12-03: answer to the control ask: a step below 4NT with the control (asker keeps asking)
 //   off kcx       -                  kcPlaced                   r29 kcslam29 12-03: after the key-card asker placed the contract, our side bids no more (even over their double of the signoff)
 //   off leb       -                  ntSystem                   4a4abe4 11-18: competitive bidding
-//   off lebb      -                  compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
+//   off lebb      -                  compMore                   edf4706 11-20: a strong doubler breaks partner's lebensohl 2NT relay: natural 3M / 3NT (20+) or 4M (19+), not 3♣
 //   off lebx      -                  compMore                   4a4abe4 11-18: competitive bidding
 //   off lebxx     -                  compMore                   r23 96cc7ee 12-02: Lebensohl after partner doubles a weak two fixed (2NT relay 0-5, direc...
 //   off lrk       -                  tablesFor0                 1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
@@ -178,7 +178,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off rki       -                  rkcbPlace                  r29 kcslam29 12-03: RKCB 1/4 answer read as 4 from 12 shown points (rk1), the higher answer only when partner can hold its points
 //   off rkinfer   -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off rsp4      -                  resp1M                     r29 sysfix29: 1M-2M also with four trumps, 4-7 HCP and 11+ support points (they bid 1NT, read as at most 3 trumps)
-//   off rxr       -                  compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
+//   off rxr       -                  compMore                   edf4706 11-20: opener raises partner's 2-level major after his reopening double (support and extras)
 //   off sac       -                  natural                    4a4abe4 11-18: competitive bidding
 //   off six2n     -                  resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off six5      -                  ntSystem                   1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
@@ -2410,7 +2410,7 @@ function penaltyGain(ctx, D) { // expected IMPs from doubling rather than passin
   return ev / ws;
 }
 const penImps = new Map();
-// Round 13 (dtfit): the defence estimate refitted to the double-dummy defence of 164,000 judgeX decisions (robot
+// Round 12 (dtfit): the defence estimate refitted to the double-dummy defence of 164,000 judgeX decisions (robot
 // self-play and people's overbids, tests/bidoverbid.js --penlog; people's contracts weighted 4 to 1). Against a suit
 // contract, a few things of my hand and the auction the old fit missed: partner's shown length in their trump suit
 // (pTr: partner bid it), a void, trump length beyond three, trump honours and side quick tricks. Against notrump,

@@ -39,7 +39,7 @@ const CONVS = [ // id, name, the robots' explanation it starts with, needs oppon
   ['tox', 'Takeout doubles', /^(Takeout double|Reopening double)/, true, null,
     'Over their opening, double asks partner to bid an unbid suit: opening values and shortness in their suit, or a strong hand. Partner bids, jumps with 9-12, and cue bids their suit with 12+.'],
   ['negx', 'Negative doubles', /^Negative double/, true, null,
-    'Partner opened and they overcalled: double shows values and length in the unbid suits: four cards in an unbid major, both majors, or the minors. A new suit instead shows five or more.'],
+    'Partner opened and they overcalled: double shows values and length in the unbid suits: four cards in an unbid major, both majors, or the minors. A new suit instead shows five or more. With four of opener\'s minor and no four-card major, raise instead.'],
   ['supx', 'Support doubles', /^Support (re)?double/, true, h => cvFit(h, (o, r, M) => o.L[M] === 3 && o.hcp >= 11 && r.L[M] >= 4),
     'After 1x-1♥/1♠ and an overcall up to 2♥ (or a double), opener doubles (redoubles) to show exactly three-card support; a raise shows four.'],
   ['wjo', 'Weak jump overcalls', /^Weak jump overcall/, true, h => cvAny(h, i => i.long >= 6),

@@ -36,8 +36,8 @@ const SYSCARD = [
   ]],
   ['Responses', [
     ['1{H} / 1{S}-1NT: forcing one round, 6-12 (not forcing by a passed hand)', 'n', '1S P 1N'],
-    ['New suit at the two level: game forcing, 12+ (1{S}-2{H} shows five; not by a passed hand). A jump shift is read as 17+, game forcing (the robots bid a 2/1 instead)', '', '1S P 2C'],
-    ['Single raise: 6-10 support points; three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand); four of the major: preemptive, 5+ trumps', '', '1H P 3H'],
+    ['New suit at the two level: game forcing, 12+ (1{S}-2{H} shows five; not by a passed hand: its new suit at the two level shows 9-11 and six cards, not forcing). A jump shift is read as 17+, game forcing (the robots bid a 2/1 instead)', '', '1S P 2C'],
+    ['Single raise: 6-10 support points (also with four trumps and under 8 HCP); three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand); four of the major: preemptive, 5+ trumps', '', '1H P 3H'],
     ['Jacoby 2NT: 4+ trumps, game forcing. Opener: 3 of a new suit = singleton or void, 3M 17+, 3NT 14-16, 4M minimum', 'a', '1S P 2N'],
     ['Splinters: double jumps (1{H}-3{S} / 4{C} / 4{D}, 1{S}-4{C} / 4{D} / 4{H}): 4+ trumps, game values (11-15), a singleton or void', 'a', '1H P 4C'],
     ['Over 1{C} / 1{D}: majors up the line; 1{D}-2{C} game forcing; raises 6-10 and limit (10-12), five clubs over 1{C}; 1NT 6-10, 2NT 11-12, 3NT 13-15', '', '1D P 1H'],
@@ -53,7 +53,7 @@ const SYSCARD = [
     ['Unusual 2NT: the two lowest unbid suits, 5-5, 7-11 or 16+', '', '1S 2N'],
     ['Takeout doubles; advancer\'s cue bid 12+, jumps 9-12', '', '1D X'],
     ['Cue bid of their suit by partner of the opener or of the overcaller: a limit raise or better (a major: 3+ trumps, 10+ counting shortness, 13+ at the three level; a minor: 4+, 11+)', '', '1H 1S 2S'],
-    ['Negative doubles through 3{S}; opener reopens with a double when short in their suit', '', '1C 1S X'],
+    ['Negative doubles through 3{S} (with four of opener\'s minor and no four-card major, raise instead); opener reopens with a double when short in their suit', '', '1C 1S X'],
     ['Over their takeout double: XX 10+; Jordan 2NT limit raise or better; jump raise preemptive', 'a', '1H X 2N'],
     ['Support doubles and redoubles: after 1x-1{H} / 1{S} and their call up to 2{H}, opener\'s X / XX = exactly 3-card support', '', '1C P 1H 1S X'],
     ['Responsive doubles after partner\'s takeout double or overcall and their raise', '', '1H X 2H X'],
@@ -65,7 +65,7 @@ const SYSCARD = [
   ]],
   ['Slams', [
     ['Roman Key Card Blackwood 1430: 5{C} 1/4, 5{D} 0/3/5, 5{H} 2 no queen, 5{S} 2 with it; next step asks for the queen; 5NT grand slam try', '', '1S P 2N P 3N P 4N'],
-    ['Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit (a call with no other meaning) asks partner for a control there (ace, king, singleton or void): with one partner bids the next step (then 4NT), without one signs off', 'a'],
+    ['Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there (ace, king, singleton or void): with one partner bids the next step (then 4NT), without one signs off. Also with spades as trumps where the call has no other meaning (not a control bid); it can take over a natural new suit at the four level', 'a'],
     ['Control bids (first or second round) cheapest first once a major is agreed in a game-forcing auction', ''],
     ['Gerber 4{C} over 1NT / 2NT is answered from a human partner, never used by the robots', ''],
     ['Quantitative 4NT when no suit is agreed and partner last bid notrump', ''],
