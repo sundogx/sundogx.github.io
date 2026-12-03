@@ -1,6 +1,6 @@
 // Your progress (js/progress.js) in real Chrome, phone (390x844, light and dark) and desktop (1280).
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/progress.pw.mjs [--shots=<dir>] [--headed]
-// Home: the groups stay 4/2/5 and keep their height (Card play's first row at the fold, as on main), the Your progress
+// Home: the groups stay 4/2/6 (r30 solver: Card play's sixth button fills its last row) and keep their height (Card play's first row at the fold, as on main), the Your progress
 // button sits on the Review heading's line (phone) or in the row's empty slot (desktop) without covering anything and
 // shows today's count. With a seeded log and History boards the window shows today against the goal, the streak, the
 // calendar and a row per skill with 8 weekly bars and the change; changing the goal (keyboard) redraws and is kept;
@@ -61,7 +61,7 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   });
   const homeCls = await page.evaluate(() => window.__ls.reduce((a, v) => a + v, 0));
   check(homeCls === 0, `home: no layout shift while loading (the count fills in a reserved space; was 0.0004 at 390 px): ${homeCls.toFixed(5)}`);
-  check(lay.groups === '4/2/5', `home groups 4/2/5 (${lay.groups})`);
+  check(lay.groups === '4/2/6', `home groups 4/2/6 (${lay.groups})`);
   if (phone) check(lay.card >= 776 && lay.card <= 777, `phone: Card play's first row where it was on main (y ${lay.card}, main 776)`);
   check(!lay.over, 'the progress button covers no button or heading text');
   if (phone) check(Math.abs((lay.p.t + lay.p.b) / 2 - lay.headMid) < 6 && lay.p.r <= W - 10, `phone: on the Review heading's line (${JSON.stringify(lay.p)})`);

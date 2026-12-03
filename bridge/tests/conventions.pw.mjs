@@ -31,8 +31,8 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   // home: the button, and the groups (4/3/4) with no empty slot on a phone
   check(await page.isVisible('#convBtn'), 'home: Convention practice button');
   const slots = await page.evaluate(() => [...document.querySelectorAll('.modes .mbtns')].map(g => { const bs = [...g.children].filter(b => b.offsetParent); const last = bs[bs.length - 1]; return { n: bs.length, wide: Math.abs(last.getBoundingClientRect().width - g.getBoundingClientRect().width) < 2 }; }));
-  check(slots.map(s => s.n).join('/') === '4/2/5', `home groups 4/2/5 (${slots.map(s => s.n).join('/')})`);
-  if (phone) check(slots[2].wide && !slots[0].wide && !slots[1].wide, 'phone: the odd last button (Deal setup) spans the row');
+  check(slots.map(s => s.n).join('/') === '4/2/6', `home groups 4/2/6 (${slots.map(s => s.n).join('/')})`);
+  if (phone) check(!slots.some(s => s.wide), 'phone: no empty slot, no button spans the row (r30: the Double-dummy solver made Card play even)');
   if (phone) { const y = await page.evaluate(() => Math.round(document.getElementById('leadTrainerBtn').getBoundingClientRect().top)); check(y < 844 - 40, `phone: Card play's first row starts above the fold (y ${y})`); }
   else check(!slots.some(s => s.wide), 'desktop: no button spans the row');
   if (shots && scheme === 'light') await page.screenshot({ path: path.join(shots, `${W}-conv-home.png`) });

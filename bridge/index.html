@@ -53,12 +53,12 @@
   </div>
 
   <!-- ux5: the practice tools in groups under short headings, after Play with friends so both main actions stay at the top on a phone.
-       Every group is a 4-column grid (2 on phones; 4/2/5 buttons; on a phone an odd last button spans both columns) with its heading in a label column from 900 px.
+       Every group is a 4-column grid (2 on phones; 4/2/6 buttons; on a phone an odd last button spans both columns) with its heading in a label column from 900 px.
        Bidding and Review come first so Bidding practice and Your mistakes stay above the fold on a 390x844 phone. New tools go into one of these groups. -->
   <div class="block modes">
     <div class="mgrp" role="group" aria-labelledby="mgBid"><h2 id="mgBid">Bidding</h2><div class="mbtns"><button class="btn" id="bidPracticeBtn">Bidding practice</button><!-- feature: bidpractice --><button class="btn" id="convBtn" data-conv="1">Conventions</button><!-- feature: conventions --><button class="btn" id="flashBtn">What do you bid?</button><button class="btn" id="explorerBtn">Bidding explorer</button><!-- feature: explorer --></div></div>
     <div class="mgrp" role="group" aria-labelledby="mgTools"><h2 id="mgTools">Review and tools</h2><div class="mbtns"><button class="btn" id="drillsBtn" data-drills="1">Your mistakes</button><!-- feature: drills (here, not added by drills.js at DOMContentLoaded, which moved the buttons after them once painted) --><button class="btn" id="scoringBtn" data-scoring="1">Scoring</button><!-- feature: scoring --></div><button class="btn pchip" id="progBtn" data-progress="1"><span class="pc-l">Your progress</span> <span class="pc-n"></span></button><!-- feature: progress: outside the button grid (groups stay 4/2/5), placed by style.css on the heading's line (phones) or in the row's empty last slot (wide screens), so no group gets taller --></div>
-    <div class="mgrp" role="group" aria-labelledby="mgCard"><h2 id="mgCard">Card play</h2><div class="mbtns"><button class="btn" id="leadTrainerBtn" data-leadtrainer="1">Lead practice</button><!-- feature: leadtrainer --><button class="btn" id="countingBtn" data-counting="1">Counting practice</button><!-- feature: counting --><button class="btn" id="defenceBtn" data-defence="1">Defence practice</button><!-- feature: defence --><button class="btn" id="declarerBtn" data-declarer="1">Declarer practice</button><!-- feature: declarer --><button class="btn" id="dealGenBtn" data-dealgen="1">Deal setup</button><!-- feature: dealgen (here, last, since feat25's Conventions joined Bidding) --></div></div>
+    <div class="mgrp" role="group" aria-labelledby="mgCard"><h2 id="mgCard">Card play</h2><div class="mbtns"><button class="btn" id="leadTrainerBtn" data-leadtrainer="1">Lead practice</button><!-- feature: leadtrainer --><button class="btn" id="countingBtn" data-counting="1">Counting practice</button><!-- feature: counting --><button class="btn" id="defenceBtn" data-defence="1">Defence practice</button><!-- feature: defence --><button class="btn" id="declarerBtn" data-declarer="1">Declarer practice</button><!-- feature: declarer --><button class="btn" id="dealGenBtn" data-dealgen="1">Deal setup</button><!-- feature: dealgen (here, last, since feat25's Conventions joined Bidding) --><button class="btn" id="solverBtn" data-solver="1" title="Double-dummy solver">Solver<span class="sr"> (double dummy)</span></button><!-- feature: solver (a sixth Card play button: the group keeps its rows on phones and desktops; a short label, so its row stays one line high) --></div></div>
   </div>
 
   <div class="block">
@@ -90,6 +90,7 @@
     <button class="btn small" data-syscard="1">System card</button><!-- feature: card -->
     <button class="btn small" data-explorer="1">Bidding explorer</button><button class="btn small" data-flashcards="1">What do you bid?</button><!-- feature: explorer -->
     <button class="btn small" data-dealgen="1">Deal setup</button><!-- feature: dealgen -->
+    <button class="btn small" data-solver="1">Double-dummy solver</button><!-- feature: solver -->
     <button class="btn small" data-counting="1">Counting practice</button><!-- feature: counting -->
     <button class="btn small" data-scoring="1">Scoring</button><!-- feature: scoring -->
     <button class="btn small" data-defence="1">Defence practice</button><!-- feature: defence -->
@@ -182,7 +183,7 @@
     ['js/min/flashcards.js', '#flashBtn, [data-flashcards]', 'startFlashcards'], ['js/min/counting.js', '[data-counting]', 'startCounting'], ['js/min/scoring.js', '[data-scoring]', 'startScoring'],
     ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer'],
     ['js/min/conventions.js', '[data-conv]', 'startConventions'], ['js/min/bidreview.js', '[data-bidreview]', ''],
-    ['js/min/progress.js', '[data-progress]', 'showProgress']]; // features: conventions, bidreview (no button: the hand record calls it), progress
+    ['js/min/progress.js', '[data-progress]', 'showProgress'], ['js/min/solver.js', '[data-solver]', 'startSolver']]; // features: conventions, bidreview (no button: the hand record calls it), progress, solver (after the load event too)
   // round 29: the last three (26 kB) load once the page has (its load event), not with the screens: a slow first visit's
   // load is no longer held up by them; a tap on Conventions or Your progress before then loads that file at once.
   const LATER = 6, ready = {}, added = {}; let want = null;
