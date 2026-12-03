@@ -101,6 +101,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     box.addEventListener('toggle', () => { try { localStorage.setItem('bridge-brv-open', box.open ? '1' : '0'); } catch (e) { } BidReview.draw(); });
     BidReview.draw();
   };
+  // this file loads after the page's load event (round 29): a hand record opened before then gets its review now (qa29)
+  if (typeof openRecord === 'number' && typeof T !== 'undefined' && T && T.history && T.history[openRecord] && !document.getElementById('brvBox')) {
+    const g = document.querySelector('#modalRoot .agrid');
+    if (g) { const x = BidReview.html(T.history[openRecord]); if (x) { g.insertAdjacentHTML('afterend', x); BidReview.wire(); } }
+  }
 }
 
 if (typeof module !== 'undefined') module.exports = { BidReview };

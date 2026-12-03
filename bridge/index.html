@@ -190,6 +190,7 @@
     if (added[src]) return; added[src] = 1;
     const s = document.createElement('script'); s.src = src; s.async = i >= LATER; // the screens in order; the last three as each arrives
     s.onload = () => { ready[src] = 1; if (want && want[0] === src) { const fn = want[1]; want = null; if (typeof window[fn] === 'function') window[fn](); } };
+    s.onerror = () => { added[src] = 0; s.remove(); }; // didn't arrive (a dropped connection): a later tap on its button asks again (qa29)
     document.body.appendChild(s);
   };
   // a tap on another button meanwhile (a table, another screen) cancels the wait, so a late file doesn't open over it

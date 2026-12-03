@@ -196,7 +196,7 @@ if (STALE) {
   const code = await open('Ann');
   const a = await client(code, 'Ann');
   await until(() => a.t().seats.S, 2000); a.act('standUp'); await until(() => !a.t().seats.S, 2000);
-  const r = await client(code, 'Rex'); r.answer = true;
+  const r = await client(code, 'Rex'); r.answer = false; // (see below)
   r.act('sit', 'N'); await sleep(300);
   for (const s of ['E', 'S', 'W']) { a.act('robot', s); await sleep(150); }
   await until(() => a.t().phase === 'auction', 3000);
@@ -210,6 +210,10 @@ if (STALE) {
     const tr = t.play.tricks[t.play.tricks.length - 1];
     if (t.claim || t.undoReq || waitingFor(t) !== 'N') { await sleep(100); continue; }
     if (tr && tr.cards.length === 3) { const s0 = playTurn(t.play, t.contract); r.act('card', s0, legal(r, s0)[0]); await sleep(300); continue; } // (a trick's last card: the next pause differs)
+    // Rex's first tab doesn't answer think requests: after two misses the server asks only his other (keen) tab
+    // (askThink), so every try below times the silent tab. Before, the server took the two tabs in turn and the silent
+    // one could go unasked on every try (flaky since round 16; qa29)
+    if (r.thinks.length < 2) { const s0 = playTurn(t.play, t.contract); r.act('card', s0, legal(r, s0)[0]); await sleep(300); continue; }
     tries++;
     r2.ws.send('ping'); r2.silent = true;
     await sleep(STALE - 700);

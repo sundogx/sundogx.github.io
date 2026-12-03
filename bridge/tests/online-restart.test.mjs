@@ -65,7 +65,9 @@ try {
   await until(() => a.t().phase === 'auction', 3000);
   // finish one board quickly (Alice concedes as soon as she can), so there is a record to keep
   await until(() => { const t = a.t(); if (t.phase === 'done') return true; if (t.phase === 'auction' && waiting(t) === 'S') a.act('call', t.auction.some(x => x.call !== 'P') ? 'P' : '1C');
-    if (t.phase === 'play' && !t.claim && (waiting(t) === 'S' || (waiting(t) === 'N' && t.contract.declarer === 'S'))) a.act('claim', 0); return false; }, 60000, 200);
+    if (t.phase === 'play' && !t.claim && (waiting(t) === 'S' || (waiting(t) === 'N' && t.contract.declarer === 'S'))) a.act('claim', 0); return false; }, 150000, 200);
+  // (60 s was too short on a loaded machine: the board stayed unfinished and the checks below failed for that; qa29)
+  check(a.t().phase === 'done', `the first board finished (phase ${a.t().phase}, waiting for ${waiting(a.t())})`);
   a.act('chat', 'before the restart'); await sleep(300);
   a.act('next');
   await until(() => a.t().phase === 'auction' && waiting(a.t()) === 'S', 8000, 100);

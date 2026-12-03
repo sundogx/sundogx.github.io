@@ -973,7 +973,7 @@ function ntSystem(ctx) {
     if (r === '4H') return [T_('4S', () => true, MM(lo, hi, { art: true, a: 'Completes the transfer' }))];
     if (r === '2N') return [T_('3N', h => h.H >= lo + 1, MM(lo + 1, hi)), T_('P', () => true, MM(lo, lo))];
     if (r === '4N') return [T_('6N', h => h.H >= lo + 1, MM(lo + 1, hi)), T_('P', () => true, MM(lo, lo))];
-    const rm = ctx.pLast.m || ANY();
+    const rm = (ctx.pLast && ctx.pLast.m) || ANY(); // pLast is null when partner passed (P 1N X P P 5D X P P 5S: bidfuzz)
     if (r === '4C' && rm.tag === 'gerber') { // aces: 4♦ 0 or 4, 4♥ 1, 4♠ 2, 4NT 3
       const ac = h => [...'SHDC'].filter(s => h.has[s].includes('A')).length;
       return [['4D', [0, 4]], ['4H', [1]], ['4S', [2]], ['4N', [3]]].map(([c, n]) => T_(c, h => n.includes(ac(h)), MM(lo, hi, { art: true, a: `${n.join(' or ')} ace${n[0] === 1 ? '' : 's'}`, t: 'gans' })));

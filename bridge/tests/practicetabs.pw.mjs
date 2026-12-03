@@ -71,10 +71,11 @@ try {
   await b.close();
 
   // storage fills up mid-board: every setItem throws
-  await a.evaluate(() => { window.__realSet = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); }; });
-  await a.evaluate(() => { if (T.phase === 'done') doAct('next'); });
+  // (the toast watcher first: the first failing save, as the next board is dealt, warns at once; qa29)
   const toasts = []; await a.exposeFunction('__toast', t => toasts.push(t));
   await a.evaluate(() => new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList && n.classList.contains('toast')) __toast(n.textContent); }).observe(document.body, { childList: true }));
+  await a.evaluate(() => { window.__realSet = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await a.evaluate(() => { if (T.phase === 'done') doAct('next'); });
   check(await playTo(a, s => s === 'done') === 'done', 'storage full: the board still plays to the end');
   await a.evaluate(() => doAct('next')); await sleep(600);
   check(await a.evaluate(() => T.phase !== 'done'), 'storage full: the next board is dealt');

@@ -134,6 +134,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `loadperf.pw.mjs` | Page perf: start-up on slow phone (4x CPU, Slow 4G), repeat and offline visit | ~1 min |
 | `memsoak.pw.mjs` | Page perf: heap, DOM nodes, listeners, workers over a long session | 8 min (501 s, 3 in parallel) |
 | `practicetabs.pw.mjs` | Practice open in two tabs (the tab left behind doesn't save over the newer table, and takes it when used again); storage full mid-board | 60 s |
+| `qa29.pw.mjs` | Round 29: Convention practice's worker failing (404, no answer, throws), conventions switched mid-search, offline with and without the service worker copy; a slow first visit with early taps on Conventions, Your progress and a hand record (its bid review comes when bidreview.js does); a late file that failed once loads on the next tap (`--only=fail,hang,throw,switch,practice,slow,offline,latefail`) | ~2 min |
 | `screens.pw.mjs` | Going home closes every practice screen; leaving lead practice as its worker loads is not a page error (`--root=` for a baseline) | 10 s |
 | `menucls.pw.mjs` | Page perf: layout shift when a practice menu changes | 25 s |
 | `swupdate.pw.js` | Service worker: versions A-D, safe-moment reload, practice survives (`node tests/swupdate.pw.js .`) | ~1-2 min |
