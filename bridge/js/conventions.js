@@ -118,6 +118,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   try { Conv.id = localStorage.getItem('bridge-conv') || ''; } catch (e) { Conv.id = ''; }
   if (!Conv.get(Conv.id)) Conv.id = '';
   const setId = id => { Conv.id = Conv.get(id) ? id : ''; try { localStorage.setItem('bridge-conv', Conv.id); } catch (e) { } };
+  // when a convention was last chosen or practised (bridge-conv-t, ms): the idle first-deal search below runs only for recent use /* feature: polish29 */
+  const used = () => { if (Conv.id) try { localStorage.setItem('bridge-conv-t', String(Date.now())); } catch (e) { } };
   const cvEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const cvSym = s => cvEsc(s).replace(/[♥♦]/g, x => `<span class="red">${x}</span>`);
   const callHTML = call => typeof bpCallHTML === 'function' ? bpCallHTML(call) : cvEsc(call);
@@ -136,7 +138,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const upd = (on = typeof BP !== 'undefined' && BP.uncontested) => { const c = Conv.get(Conv.id), show = !!(on && c && c[3]); note.hidden = !show; note.textContent = show ? `(not for ${c[1]}: it needs opponents who bid)` : ''; };
     if (unc) { unc.after(note); box.addEventListener('change', e => upd(e.target.checked)); upd(); }
     lab.querySelector('select').addEventListener('change', e => {
-      setId(e.target.value); if (unc) upd();
+      setId(e.target.value); used(); if (unc) upd();
       if (typeof BP === 'undefined' || !BP.on) return;
       BP.next = null; // the deal found ahead was for the old choice
       // before your first call, the current deal is replaced; otherwise the choice starts with the next deal
@@ -272,6 +274,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const baseStart = startBidPractice;
     startBidPractice = function () { // eslint-disable-line no-func-assign
       if (Conv.opening) return;
+      used();
       if (!Conv.id || BP.next || BP.on) return baseStart.apply(this, arguments);
       const [id, dealer, vul, unc] = nextQ(), board = BP.board + 1;
       const q = same(Conv.pre, id, dealer, vul, unc) ? Conv.pre : Conv.ask(id, dealer, vul, unc);
@@ -297,8 +300,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const [id, dealer, vul, unc] = nextQ(); if (!same(Conv.pre, id, dealer, vul, unc)) Conv.pre = Conv.ask(id, dealer, vul, unc);
     };
     for (const ev of ['pointerdown', 'mouseover', 'focusin']) document.addEventListener(ev, warm, { capture: true, passive: true });
-    // someone who has practised conventions before: the first deal is found in idle time a few seconds after the page loads
-    if (Conv.id) {
+    // someone who has practised conventions in the last 14 days: the first deal is found in idle time a few seconds after
+    // the page loads (not for an old choice: that would start the worker on every visit, polish29)
+    let last = 0; try { last = +localStorage.getItem('bridge-conv-t') || 0; } catch (e) { }
+    if (Conv.id && Date.now() - last < 14 * 864e5) {
       const idle = () => { if (!BP.on && !BP.next && !Conv.opening && !Conv.pre) { const [id, dealer, vul, unc] = nextQ(); Conv.pre = Conv.ask(id, dealer, vul, unc); } };
       setTimeout(() => typeof requestIdleCallback === 'function' ? requestIdleCallback(idle, { timeout: 5000 }) : idle(), 3000);
     }

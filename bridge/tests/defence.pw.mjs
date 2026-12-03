@@ -70,6 +70,11 @@ for (const vp of ['phone', 'desktop']) {
   check(await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-dfnext]')), 'focus on Next problem');
   const inView = sel => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= -1 && r.bottom <= window.innerHeight + 1; }, sel);
   await sleep(50); check(await inView('[data-dfnext]'), 'Next problem scrolled into view');
+  // the daily-goal toast (3.5 s) over Next problem: taps go through to the button (polish29: it covered it at 390x844)
+  const under = await page.evaluate(() => { toast('Daily goal reached: 10 today. See Your progress for your streak.', 3500); const b = document.querySelector('[data-dfnext]').getBoundingClientRect(), t = document.querySelector('.toast').getBoundingClientRect();
+    const x = Math.max(b.left, t.left) + 4, y = Math.max(b.top, t.top) + 4, over = x < Math.min(b.right, t.right) && y < Math.min(b.bottom, t.bottom), e = document.elementFromPoint(over ? x : (b.left + b.right) / 2, over ? y : (b.top + b.bottom) / 2);
+    document.querySelectorAll('.toast').forEach(d => d.remove()); return { over, hit: !!(e && e.closest('[data-dfnext]')) }; });
+  check(under.hit, `a toast over Next problem lets taps through (${under.over ? 'overlapping' : 'not overlapping at this size'})`);
   await page.evaluate(() => document.querySelectorAll('#defence details').forEach(d => { d.open = true; }));
   check((await overflow()) <= 0, 'no sideways scrolling (answer)');
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-defence-right.png`), fullPage: true });

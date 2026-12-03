@@ -5,7 +5,8 @@
 // shows today's count. With a seeded log and History boards the window shows today against the goal, the streak, the
 // calendar and a row per skill with 8 weekly bars and the change; changing the goal (keyboard) redraws and is kept;
 // answering a Lead practice problem and a Scoring question adds to the log; Practise opens the screen; Options and
-// History open the window; Escape closes it; no sideways scroll, no page errors.
+// History open the window; Escape closes it; no sideways scroll, no page errors; the home page loads with no layout
+// shift (today's count fills a space kept for it, polish29).
 import { chromium, serve, args, checks, sleep } from './lib/pw.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 // axe-core (optional: npm i axe-core next to playwright-core) checks the window for serious or critical findings
@@ -38,6 +39,7 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   console.log(`-- ${W} px ${scheme}`);
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block', colorScheme: scheme });
   await ctx.addInitScript(seed);
+  await ctx.addInitScript(() => { window.__ls = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__ls.push(e.value); }).observe({ type: 'layout-shift', buffered: true }); });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(String(e.stack || e).split('\n').slice(0, 2).join(' ')));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push('console: ' + m.text()); });
@@ -57,6 +59,8 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
     const txt = document.createRange(); txt.selectNodeContents(document.getElementById('mgTools')); const ht = txt.getBoundingClientRect();
     return { groups, card: Math.round(r('leadTrainerBtn').top), p: { l: p.left, r: p.right, t: p.top, b: p.bottom, h: p.height }, over: hit(p, sc) || hit(p, dr) || hit(p, ht), headMid: (h.top + h.bottom) / 2, rowMid: (sc.top + sc.bottom) / 2, text: document.getElementById('progBtn').textContent.trim() };
   });
+  const homeCls = await page.evaluate(() => window.__ls.reduce((a, v) => a + v, 0));
+  check(homeCls === 0, `home: no layout shift while loading (the count fills in a reserved space; was 0.0004 at 390 px): ${homeCls.toFixed(5)}`);
   check(lay.groups === '4/2/5', `home groups 4/2/5 (${lay.groups})`);
   if (phone) check(lay.card >= 776 && lay.card <= 777, `phone: Card play's first row where it was on main (y ${lay.card}, main 776)`);
   check(!lay.over, 'the progress button covers no button or heading text');

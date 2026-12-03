@@ -5,7 +5,7 @@
 // is counted wrong; the Deals menu changes the deal before your first call; Any deal goes back to random deals;
 // Uncontested keeps E-W silent on a non-competitive convention; Options > Deals in practice > A convention deals a
 // practice board whose robots' auction uses it; the home groups have no empty slot on a phone; no sideways scroll,
-// no page errors.
+// no page errors; the idle first-deal search on page load runs only for a convention used in the last 14 days.
 import { chromium, serve, args, checks, sleep } from './lib/pw.mjs';
 import fs from 'node:fs'; import path from 'node:path';
 const A = args();
@@ -169,6 +169,20 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   await page.evaluate(() => { Conv.drop(); Conv.wFail = true; Conv.MS = 5000; });
   await page.evaluate(() => document.getElementById('convBtn').click());
   check(await page.evaluate(() => BP.on && BP.conv && BP.conv.id === 'stayman'), 'without the worker: opens at once, the deal found on the page');
+  // the idle first-deal search a few seconds after the page loads: only for a convention used in the last 14 days (polish29: it started the worker on every visit)
+  for (const [ago, want] of [[20, false], [1, true]]) {
+    await page.evaluate(ago => { localStorage.setItem('bridge-conv', 'stayman'); localStorage.setItem('bridge-conv-t', String(Date.now() - ago * 864e5)); }, ago);
+    await page.goto(srv.base, { waitUntil: 'load' });
+    await sleep(5500);
+    const st = await page.evaluate(() => ({ w: !!Conv.w, pre: !!Conv.pre }));
+    check(st.w === want && st.pre === want, `last used ${ago} days ago: ${want ? 'the first deal is looked for in idle time' : 'no worker started on page load'} ${JSON.stringify(st)}`);
+  }
+  {
+    await page.evaluate(() => localStorage.setItem('bridge-conv-t', '0'));
+    await page.evaluate(() => document.getElementById('convBtn').click());
+    await page.waitForFunction(() => BP.on, null, { timeout: 5000 });
+    check(await page.evaluate(() => Date.now() - +localStorage.getItem('bridge-conv-t') < 60e3), 'opening Convention practice records the use (bridge-conv-t)');
+  }
   check(errs.length === 0, `no page errors (${errs.join(' | ')})`);
   await ctx.close();
 }

@@ -447,7 +447,8 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 #seatReqs .row { justify-content: space-between; padding: 3px 0; }
 .plate .away { font-size: 11px; background: #ffffff26; border-radius: 3px; padding: 0 4px; }
 .plate.turn .away { background: #00000018; }
-.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--page); padding: 8px 14px; border-radius: 8px; z-index: 30; font-size: 14px; max-width: 90vw; }
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--page); padding: 8px 14px; border-radius: 8px; z-index: 30; font-size: 14px; max-width: 90vw; pointer-events: none; }
+.toast:has(button, a, input, select) { pointer-events: auto; } /* a message toast lets taps through to what it covers (Next problem at 390x844, polish29); one with a control takes them */
 .ttable { width: 100%; font-size: 14px; border-collapse: collapse; font-family: var(--serif); }
 .ttable td { padding: 2px 4px; border-bottom: 1px solid var(--line); text-align: center; }
 .ttable td.w { font-weight: 700; text-decoration: underline; }
@@ -584,6 +585,14 @@ table.daily-lb tr.you td { font-weight: 600; }
    4 rounds) doesn't move the hand and table below it (round 25: 0.07-0.10 layout shift per new problem). Not in bidding practice,
    where the auction grows as you bid and an empty reserve would only push the bidding box down. */
 @media (max-width: 640px) { .bp-side:not(#bpAuction) .agrid { grid-template-rows: auto repeat(4, minmax(calc(1.45em + 4px), auto)); } }
+/* a 5- or 6-round auction (21+ or 25+ grid cells: 4 headings, the dealer's blanks, the calls) fits the same height with
+   shorter rows and smaller calls, so it doesn't move the table either (polish29: 33 px on ~6% of deals). 7+ rounds grow. */
+@media (max-width: 640px) {
+  .bp-side:not(#bpAuction) .agrid:has(> :nth-child(21)):not(:has(> :nth-child(29))) > .c { padding: 0; font-size: 16px; line-height: 1; display: flex; align-items: center; justify-content: center; }
+  .bp-side:not(#bpAuction) .agrid:has(> :nth-child(21)):not(:has(> :nth-child(25))) { grid-template-rows: auto repeat(5, calc((4 * (1.45em + 4px) - 3px) / 5)); }
+  .bp-side:not(#bpAuction) .agrid:has(> :nth-child(25)):not(:has(> :nth-child(29))) { grid-template-rows: auto repeat(6, calc((4 * (1.45em + 4px) - 6px) / 6)); }
+  .bp-side:not(#bpAuction) .agrid:has(> :nth-child(25)):not(:has(> :nth-child(29))) > .c { font-size: 14px; }
+}
 /* feature: conventions (js/conventions.js): the Deals menu in Bidding practice and the convention part of the result */
 .bp-conv { gap: 6px; }
 .bp-conv select { max-width: 13em; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; } /* like the other screens' menus */
@@ -1022,7 +1031,7 @@ select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-vis
 /* home: a button in the Review group; on a phone it sits at the right of the group's heading line, out of the grid */
 .modes .pchip .pc-n { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .modes .pchip.met .pc-n { color: var(--pass); font-weight: 600; }
-.modes .pchip .pc-n:empty { display: none; }
+.modes .pchip .pc-n:empty::before { content: '0/10'; visibility: hidden; } /* room for the count (the default goal's width) until js/stats.js fills it in, so the chip doesn't widen after the first paint (CLS 0.0004 at 390 px) */
 .modes .mgrp:has(> .pchip) { position: relative; }
 .modes .mgrp > .pchip { position: absolute; top: -3px; right: 0; min-height: 0; height: 26px; padding: 0 9px; font-size: 13px; }
 @media (max-width: 339px) { .modes .mgrp > .pchip .pc-n { display: none; } } /* 320 px phones: the count would push the chip over the heading text */

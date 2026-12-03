@@ -57,6 +57,25 @@ for (const vp of ['phone', 'desktop']) {
     if (await page.evaluate(() => document.getElementById('home').classList.contains('hidden') || [...document.querySelectorAll('main > section')].filter(e => !e.classList.contains('hidden')).length > 1)) await page.evaluate(() => goHome());
     await sleep(300);
   }
+  if (phone) {
+    // polish29: 5- and 6-round auctions (~6% of deals) fit the 4-round space with shorter rows, so the table stays put
+    // for any auction up to 6 rounds (before: 33 px lower a round past 4). Auctions of 1-6 rounds drawn into Defence's box.
+    await page.evaluate(() => document.getElementById('defenceBtn').click());
+    await page.waitForFunction(() => DF.phase === 'ask' && !!DF.p, null, { timeout: 30000 });
+    const tops = await page.evaluate(() => {
+      const view = { seats: { N: { kind: 'robot' }, E: { kind: 'robot' }, S: { kind: 'robot' }, W: { kind: 'robot' } }, auction: [], phase: 'done' };
+      const box = document.querySelector('#dfAuction .df-auc'), bids = ['1C', '1D', '1H', '1S', '1N', '2C', '2D', '2H', '2S', '2N', '3C', '3D', '3H', '3S', '3N', '4C', '4D', '4H', '4S', '4N', '5C'];
+      const out = [];
+      for (const [n, dealer] of [[4, 'W'], [9, 'N'], [13, 'S'], [16, 'W'], [17, 'W'], [15, 'S'], [20, 'W'], [21, 'W'], [21, 'S'], [24, 'W']]) {
+        const seats = 'WNES', s0 = seats.indexOf(dealer), au = [...Array(n)].map((_, i) => ({ by: seats[(s0 + i) % 4], call: i < n - 3 ? bids[i] : 'P' }));
+        box.innerHTML = auctionGridHTML(view, au, dealer, 'None', 'S');
+        out.push(`${Math.ceil((s0 + n) / 4)}r:${Math.round(document.querySelector('#defence .bp-main').getBoundingClientRect().top)}`);
+      }
+      return out;
+    });
+    check(new Set(tops.map(t => t.split(':')[1])).size === 1, `Defence: the table stays put for auctions of 1-6 rounds (${tops.join(' ')})`);
+    await page.evaluate(() => goHome());
+  }
   check(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await ctx.close();
 }
