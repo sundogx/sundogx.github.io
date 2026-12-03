@@ -1,6 +1,6 @@
 # Robot measurements, round by round
 
-Moved here from `bridge/README.md` (round 28) so the README stays readable. The text is unchanged; the README keeps each feature's description and a summary of these results. Newer rounds (10 and later) are in the round notes (`../../HANDOFF.md` and the `HANDOFF-*.md` files beside it).
+Moved here from `bridge/README.md` (round 28) so the README stays readable. The text is unchanged; the README keeps each feature's description and a summary of these results. Rounds 10-28 are summarised at the end ([Rounds 10-28](#rounds-10-28-bidding-and-card-play)); the full notes (local files, not in the repository) are `HANDOFF.md`, the reviews `REVIEW-r*.md` and the branch notes `HANDOFF-r<round>-<name>.md` in the top folder of the working copy.
 
 ## Robot bidding, rounds 1-9
 
@@ -78,3 +78,99 @@ With the new heuristic in all four seats, declarer takes 0.15 tricks fewer than 
 - **Faster play check (shipped).** From trick 5 on, checking 96 layouts against the play (170-480 ms in Node under load) costs far more than solving 24 of them (13-130 ms), and it grows with every card played. Three shortcuts now leave the result exactly as it was: a layout dealt more than once (common late in the play) is checked and solved once (`memo`); a card choice is not replayed through the heuristic when all of the player's legal cards were equal (`skipEq`); and a layout's check stops as soon as its weight falls below the 24th best so far, since it can then no longer be among the layouts solved (`floor`; ties already went to the earlier layout). Each has an option to switch it off for comparisons. They choose the same layouts with the same weights in 415 of 415 decisions over 12 boards (and `tests/ddtest.js` checks this), with 37% of the heuristic calls: 86% at trick 1, 77% at trick 4, 59% at trick 7, 40% at trick 8, 26% at trick 9 and 1-11% at tricks 10-12. (`memo` and `skipEq` together 42%, `floor` alone 90%.) With all three, `ddacc` changed 0 of 876 decisions (80 boards, every third card from the first trick on); with `memo` alone, 0 of 1,898 (100 boards from trick 6 on). On the phone proxy (budgets cut to a quarter, one thread, 10 boards, 357 decisions, on a heavily loaded Mac), tricks 7-13 took 24 ms of CPU a decision on average with the shortcuts instead of 42 (90th percentile 51 instead of 71; `memo` alone 22 and 42), and the median wall time was 177 ms instead of 215. How often the solver ran out of wall-clock time there (64 and 56 of 357) depended on the other programs' load more than on the shortcuts. The first tricks are dominated by the solves and barely change. On a slow phone the check is cut off at 30% of the budget (`consMs`), so a faster check also means more of the 96 layouts are checked there.
 - **Measured and left out** (opt-in knobs in `js/ddplay.js`, off). *Every layout late in the play* (`exact: 300`: when the unseen cards can lie at most 300 ways, from about trick 8, take all of them, weighted by the play check and the auction, instead of the best 24 of 96 dealt): from trick 7 on, 400 boards (seed `exA`), defenders −0.015 ± 0.009 IMPs a decision (−0.005 ± 0.003 tricks), declarer −0.004 ± 0.003; dealing at random and solving the best-fitting 24 weighs the layouts better than the soft weights on all of them. *More layouts for the defenders after trick 3* (K 48 from 192, where solves are cheap): −0.004 ± 0.004 IMPs (4,325 decisions, 116 changed, 400 boards) at twice the time. *Reading the opening lead by the lead prior* (`leadBeta`: a layout's weight falls by e^(−β × how much worse the prior rates the suit led than the best suit in that layout), instead of 0.7 when it isn't the heuristic's lead; `LEADDD=1` in ddacc so the lead played is the solver's, as in the page): β 4 and 10 changed 3% of the first four tricks' decisions, +0.007 ± 0.007 for declarer and −0.013 ± 0.029 for the defenders (50 boards; stopped). *Average tricks blended into the defenders' score* (`trW`, 100 or 400 points a trick, since tricks were the steadier estimate for the lead): 1% of decisions changed, +0.001 ± 0.010 and +0.001 ± 0.014 (150 boards). `tests/ddacc.js` gained `BY=trick`, `TO=n`, `LEADDD=1` and `DUMP=x` (print the decisions that cost at least x IMPs, with the sampled averages).
 - **Single-dummy tie-breaks and peeking.** `ddacc` can't value a tie-break (round 4: taking the lowest equal card changed 17% of decisions and no double-dummy result). Measuring anti-peeking needs full playouts against other robots (`playsim`, about 1,500 boards); the machine was too loaded for that this round.
+
+## Rounds 10-28: bidding and card play
+
+One block per round: what shipped (feature switch or knob in backticks; the switches are listed in `js/bidding.js`'s knob registry and `BOT_OFF` in `js/bots.js`), the measured result, and what was tried and dropped (dropped switches existed only on their branch, so most are not in the code). Where an independent review re-measured a change on fresh deals, its number is given first. ± is one standard error. IMPs a board are paired against the version before unless said otherwise. Harnesses are in `tests/` (index: `tests/README.md`). `DR.BV` (js/drills.js) is bumped when the robots' calls change, so Your mistakes checks old bidding problems again.
+
+Two harness faults affect older numbers:
+- **Round 19:** `bidsim.js` and `defsim.js` dealt from an LCG that lost precision past 2^53, so every seed fell into one cycle of about 10,500 deals and the printed SEs were far too small. Card-play bidding figures from those two harnesses before round 19 are suspect; the round-19 block lists the re-checks.
+- **Round 28:** in `bidsim.js`, `bidslam19.js` and `r28-bidsimdec.js` the side without the feature reads the feature side's calls with its own knobs. This distorts features that change what a call means (bid23, slam26, bid27). Round 29 fixes the harnesses.
+
+Owner rule since round 19: slam bidding is judged by double dummy (`bidslam19.js`), even when heuristic card play disagrees.
+
+### Round 10
+- **Bidding (bidding11):** `r3g` (4M with three trumps and 13+ support points over a jump to three of a lower suit) and `xown` (the doubler's own five-card suit counts). `bidddsim.js` on 11,000 held-out boards: +0.006 ± 0.004 IMPs a board; `bidhuman.js` +237 IMPs over 12,536 deviations. Dropped: narrowing `xlong` (bidhuman −0.024 ± 0.011 and −0.023 ± 0.011).
+- **Endgame search (heur9):** `botEndgame` solves sampled layouts at 7 cards or fewer (`END_NODES` on the server, `END_NODES_PAGE` 30,000 on the page); the old heuristic is `botPlayH`. About +0.45 IMPs a board at the server budget (`heurstim.js`, held out; the branch measured +0.53 ± 0.04 declarer, +0.41 ± 0.04 defenders at 8,000 nodes). Dropped: 4 tricks instead of 7 (half the gain). `tests/workerbuild.js` was added because this change broke the Worker build.
+- **Speed (perf2):** bidding about 2x faster (auction meanings memoised), `botPlay` −25%, parallel `npm test`; decisions identical (trace hash over 1,000 boards).
+- **Sampler (ddplay8): nothing shipped.** Auction-likelihood weighting of layouts in play and leads, a stronger prior against games and a robust tie-break were all flat held out. A `LEAD_W` refit for `botLead` looked like +0.037 ± 0.025.
+
+### Round 11
+- **Heuristic (heur10):** `botPlay` about 30% faster; `eauc` (the endgame solves the 96-layout pool `END_POOL` in order of fit to the auction) and `ett` (one transposition table per decision). Held out about +0.05 IMPs a board declarer, +0.10 defenders (the branch note's `heurstim.js` figures are higher: +0.05 to +0.08 declarer, +0.18 defenders). Dropped: penalty-weighted layouts, pools of 48 or 192.
+- **Bidding (bidding12):** 4NT after a transfer is quantitative only (`quant5`; key-card hands use Texas), `lebb` (the doubler breaks the lebensohl relay), `rxr` (opener raises after a reopening double). +37 IMPs on 6,000 fresh boards (`bidddsim.js`); bidhuman 0 and −12. Dropped: `q5`, `ocj`, `txl`, `lrs`.
+- **Leads (leads9): nothing shipped.** The round-10 `LEAD_W` refit, pre-registered on 7,930 fresh boards: +0.011 ± 0.019 (notrump +0.040 ± 0.048).
+- **Speed (perf3):** DDS's own table routine (`dds_calc_table`, `ddTableRaw`): hand-record tables 2.3x faster in Chrome.
+
+### Round 12
+- **Penalty doubles (deftricks):** `dtfit` (`defFit` in `judgeX`: fit affects the defensive-trick estimate). On 8,000 held-out boards: `bidddsim.js` +0.021 a board, `bidoverbid.js` +0.027 an overbid, bidhuman flat (−8, +36).
+- **Doubled contracts (doubles): nothing shipped.** The loss on doubled boards is the doubled score itself; robot doubles gain +2.1 to +2.6 IMPs per doubled board. Dropped `pxgm`, `pxpt`, `xpsh` (negative or flat held out).
+- **Heuristic (heur11):** only `evs` (exact values, ~1.5% fewer nodes). A deeper page endgame (9 cards, 150,000 nodes) gained +0.3 IMPs in `heurstim.js` but only +0.016 ± 0.026 declarer / +0.034 ± 0.029 defenders through the real page pipeline (sampler plus `prefer`), at 25-40 ms of main thread a card: not shipped. Dropped: killer moves, `END_PRUNE`.
+- **Sampler limits (ddlim):** `DD_LIMX` (three auction-limit fixes in the `js/ddplay.js` sampler): +0.0069 ± 0.0039 IMPs a decision declarer, +0.0047 ± 0.0032 defenders (4,000 held-out boards, `ddacc.js`). Dropped: a 2♣ opening minimum of 18.
+- **Speed (perf4):** `prefer` computed in the DD worker: main thread 2.17 → 0.24 ms a card at 4x CPU throttle; identical cards.
+
+### Round 13 (no robot change shipped)
+- `lrk` (key-card ask over a 1M-3M limit raise) +38 on 14,000 boards but bidhuman −0.015 ± 0.008 a deviation; `lrc` flat (patch on branch r13-bidding13 as tests/fixtures/r13-lrk-lrc.diff).
+- `DD_LIMX` in the `bots.js` endgame (20,000 boards: −0.001 / +0.002) and for leads (−0.031 ± 0.033 on 59 changed leads): flat.
+- The 2♣-2♦-3NT limit bug was confirmed but changes about 1 decision in 1,300 boards. Claim-search reordering: −2.8% nodes, same results.
+
+### Round 14
+- **Bidding (bidding14):** `six5` (6NT after a transfer with 18-19) and `lrk` made safe with people (a 4♣ maximum ask over 1M-3M, `lrm`): +156 IMPs on 58,500 held-out boards (+0.0027 a board); bidhuman flat. Dropped: 5NT pick-a-slam, 3NT as the ask.
+- **Leads (leads10):** the lead reading takes vulnerability (`leadNoVul` gives the old one; no decision changes today); the 2♣ opener's minimum is max(shown, 22) (22 of 30,000 auctions).
+- **Speed (perf6):** the robot claim count runs in the DD worker (`robotClaimPre`): −85% main thread, identical claims.
+
+### Round 15
+- **Speed (perf9):** the robot opponents' answer to a robot claim is computed ahead in the DD worker (`claimAnswerPre`; identical over 400 boards); idle solver and lead workers close after 60 s (`ROBOT_IDLE_MS`).
+
+### Round 16
+- **Slam bidding (bidding16, DR.BV 2):** routes to slam after invitations with no upper limit: `szo`/`szo2`/`szo2k`, `sixn`, `six2n`, `j4m`, `j3n` (`j3ns`, `j3n6`), `nxj`/`nxj4`, `r4o`, `r3n`. Review on 20,000 fresh boards (rv16a-e, `bidddsim.js`): +0.0202 ± 0.0054 a board, but bidhuman −131 ± ~67 (light human openings met direct slam bids). After the fix pass (`r6n`, `six6`, `six4` dropped): +0.0166 ± 0.0018 a board on 100,000 boards, bidhuman +6. Dropped: `ntq` 30, an HCP floor for penalty doubles, `nts`, `sp` 29 and others (all negative held out).
+- **Leads and doubled contracts (play16):** notrump refit of `botLead` (`LEAD_WB.N`): review +0.027 DD / +0.021 played tricks (pooled 2 × 30,000 fresh boards, `leadsim.js`). `DD_XPEN` 0 and `DD_XPENH`: the sampler takes no trump-length or HCP minimum from a penalty double: about +0.02 IMPs a decision for each side on 1,648 doubled boards (`ddacc.js`).
+
+### Round 17
+- **Bidding (bidding17, DR.BV 3):** `xfln` (no penalty double of 1NT with 0-5 HCP): `bidsim.js` +0.0011 ± 0.0004 a board, bidhuman +181, double dummy −169 / 80,000. **Round 19 showed the gain was the LCG artefact**: re-measured flat (−105 ± 248, +315 ± 252), kept as harmless. `gq4` (quantitative 4NT in 2/1 game force) stays opt-in (+50 / 80,000).
+- **Card play (play17):** `endXpen` (the endgame reads penalty doubles like the sampler): +0.040 ± 0.008 IMPs per doubled board for the defenders, +0.017 ± 0.010 declarer (21,301 boards); `dtSolid` (draw trumps from the top of a sequence): +0.009 ± 0.004 a board on 20,000 fresh boards.
+
+### Round 18
+- **Bidding (bidding18, DR.BV 4):** `xpn` (a penalty double shows no trump length), `nfo` (their suit is never our fit after partner's double), `xp8` (penalty double 8+ HCP), `crl8` (cue-bid raise 8+). Review, card play on seeded deals: +1941 ± 265 IMPs over 400,000 boards and +397 ± 151 over 120,000; double dummy +22 / +56 per 4,000; bidhuman +24 / +5. This round found the LCG cycle. Dropped: `ntq` 32 (card play +1013 ± 295 but DD flat, people −50), `jdl`, `nt5`, `ntt`, `qa`, `xn1`, `sfp`.
+- **Card play (play18):** refits of `BOT_DLEAD_W.suit` and `BOT_SWITCH_W` (declarer's suit leads, defenders' switches). Review on 12,000 fresh boards: declarer +0.117 ± 0.024, defenders +0.067 ± 0.021 IMPs a board; Beginner robots declarer +0.058 ± 0.026. `ddClasses` fix (the trick in progress was counted as gone; `DD_CLSOLD` restores it): declarer +0.016 ± 0.006 tricks. Dropped: a notrump `botLead` refit (−0.003 ± 0.009), tempo features.
+
+### Round 19
+- **Harnesses (harness19):** seeded deals (`seededRand`), the shipped card play in `bidsim.js` (it had a stale `BOT_OFF`), deal-clustered SEs, `END=1` to include the endgame search. Re-checks on fresh deals: round-16 slam routes +1627 ± 256; `dtfit` +2485 ± 454; `r3g` + `xown` +876 ± 175; `six5` + `lrk` flat; `xfln` flat; heur9's endgame +0.844 ± 0.070 declarer. `slamzone` card play −4092 ± 445 but DD +342: kept by the DD rule. `lebx` negative (card play −1727 ± 445, DD −122): fixed in round 23.
+- **Slam bidding (bidding19, DR.BV 5; new `bidslam19.js`):** `p2c` (after 2♣ and a positive reply, the cheapest notrump is balanced 22-27) and `sl19` (slam thresholds). Review DD: +1501 ± 374 over 140,000 boards. People flat. Heuristic card play −573 ± 172 / 30,000 (accepted under the DD rule). Dropped: grand-slam thresholds 33/29, `ntq` 32, `sp` 29, `n6` 29.
+- **Fixes (fix19, DR.BV 6):** a null guard in `tablesFor` (bidfuzz throw); `crlLo`: a three-level cue raise reads 10+ HCP, DD +90 ± 40 / 400,000.
+- **Rollouts (play19):** `botRollout` for declarer at server tables, at leads with 8-12 cards: each candidate suit is played out by the heuristic on sampled layouts within `ROLL_CARDS` 150 heuristic cards, with try/catch. +0.089 ± 0.022 IMPs a board (5,000 boards). At 300 cards the review measured +0.30 to +0.35, but cold CPU p95 was 10-13 ms, over the free plan. Defenders flat (off). Dropped: opening-lead rollouts (−0.097 ± 0.057).
+
+### Rounds 20-21 (speed only, identical decisions)
+- bidperf20: robot call 0.185 → 0.121 ms an auction (identical over 20,000 deals, 3 knob sets). bid21: a memo of table lookups (`TBL_N`), 0.114 → 0.072 ms an auction.
+- playperf20: about −7% card-play CPU. solver21: claim and endgame solver 0.139 → 0.099 µs a node, the same 88,309,566 nodes over 5,000 positions; `perfsim` CPU −12 to −15%.
+- On the server, a robot's claim check now runs in its own alarm before its card (server21, see the README's Performance section).
+
+### Round 22
+- **Speed (endgame22):** endgame and claim search −9% CPU, identical decisions.
+- **Rollouts (roll22):** `ROLL_CARDS` 150 → 200 and defender rollouts on (`rolldef`). Review: declarer +0.131 ± 0.034 (5,958 boards), defenders +0.060 ± 0.023 (7,957); rollout leads p95 3.4-4.3 ms, max 6.7, none over 10 ms. Against double-dummy declarers `rolldef` is flat (−0.016 ± 0.019), so the owner may turn it off (`BOT_DEFAULT_OFF`, js/bots.js). Dropped: 225-300 cards (+0.04 at p95 over 5 ms).
+
+### Round 23
+- **Lebensohl (bid23, DR.BV 7):** `lebx` fixed rather than removed: 2NT relay 0-5 points (`lxw` 5), direct three-level 6-11, 4M 10-13 (`lx4m`), the relay continues after a double (`lebxx`). Review DD +1719 ± 387 over 600,000 boards; card play with the endgame on +74 ± 211 (noise).
+- **Card play (play23):** `p2void` (second hand of the declaring side, void, discards when partner's master will win). Review: +0.027 ± 0.014 (5,000) and +0.078 ± 0.011 (8,000). Dropped: four other ruff/discard rules (flat).
+- **Warm-up (warm23):** `src/warm.js` also plays rollout leads, so the rollout ramp-up was removed; rollout-lead p95 3.24 ms, max 4.85.
+- **regress23:** no robot regressions between e823147 and aac22ec.
+
+### Round 24
+- **Endgame budget (endgame24):** `END_NODES` 5,000 → 15,000 and `END_LAYOUTS` 24 → 48 on the server. Review: declarer +0.192 ± 0.034, defenders +0.058 ± 0.029; main-thread CPU per step p95 2.81 ms, max 6.58. Dropped: 20,000 nodes (+0.246 but first cards in a new isolate over 10 ms), rollouts of 300-600 cards.
+- **Leads (leads24):** suit-contract `botLead` softmax refit with 15 new features (`LEAD_WB.S`; `lw24` restores the old weights). Review on 19,872 fresh boards: +0.0168 ± 0.0069 DD tricks, +0.011 ± 0.012 played. The trump-lead slice lost held out (followed up in round 25).
+- **orgbid24:** the knob registry in `js/bidding.js` and `tests/bidknobs.js`; dead code removed; identical calls.
+- **pagedd24: nothing shipped** (extra page layouts when cheap: declarer +0.081 ± 0.098, defenders −0.154 ± 0.097).
+
+### Round 25
+- **leadfix25: nothing shipped.** A refit of round 24's trump-lead rule on fresh boards: −0.0032 ± 0.0023 against the shipped weights; the round-24 losing slice pools to about −0.20 ± 0.12 per changed board (noise).
+
+### Round 26
+- **Slam bidding (slam26, DR.BV 8; new `slamleak26.js`):** `2cnt`, `sq4`, `neg2n`, `rkhcp`, `rks`. Review DD on rv26a: +1658 ± 246 over 200,000 boards for all five; alone (300,000 each) `rks` +1197, `2cnt` +1176, `sq4` +433, `neg2n` ~+10 ± 26 (kept as a cleanup), `rkhcp` ~0. People flat. Dropped: `2cw`, `o4n`, `r4m`, `fb6`, `rk2n`.
+- **Declarer play (def26):** `ovt` (the declaring side overtakes partner's winner to unblock; `ovtS`). Review: +0.027 ± 0.008 IMPs a board (7,939 boards). Dropped: switch refit (−0.067 ± 0.024), hold-up on (−0.066 ± 0.018), and five other rules (flat or negative).
+- **Doubled contracts on the page (doubled26):** `ddXcheck` gives less weight to layouts where a defender would not have made its calls (declarer only). Review: +0.021 ± 0.027 a decision (wX 0.1) and +0.015 (wX 0.25) in robot auctions, flat with human-like bidders; shipped with the safer `wX` 0.25, `wA` 0.7. Costs ~14% of play-check layouts on a 4x phone, in doubled contracts only.
+
+### Round 27
+- **Bidding (bid27, DR.BV 9):** after Stayman and a major, 4NT is quantitative; with a fit the responder bids the other major as a slam try (`sq4r`, `sq4q`); RKCB 5♦ text "0, 3 or 5". Review: the parts can't be split (4NT without the fit route −2661 ± 364 DD); fit route DD +42 ± 62 but card play −261 ± 167 / 1.2M; the invitation on top +661 ± 121 DD; bidhuman (quantitative 4NT by people) +3.85 ± 1.06 a deviation. The branch: +1068 ± 155 over 900,000 boards DD. Dropped: `rkm` 0, `n5d` (DD up, card play −150 ± 122), `n3h`.
+
+### Round 28
+- **Reading artificial calls (artread28):** heuristic leads and switches read transfers, Michaels and other artificial calls by what they show (`artrd`, `artsw` give the old reading). Review: leads DD +89 ± 57, played +99 ± 95; heurstim defenders about +0.022. It recovers the card-play loss of round 27's route (+88 ± 40).
+- **slamdbl28: nothing shipped.** The slam doubles after round 27's route were the harness fault above: with one system for all four seats no slam was doubled. The robots' doubles of key-card slams pay (those slams make 21-32%); about 70% of doubled slams after key-card asks go down, so the key-card routes may overbid. Dropped: `xkc` (card play −309 ± 87).
