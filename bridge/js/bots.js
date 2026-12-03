@@ -515,8 +515,13 @@ function botEndgame(t, seat, rc) {
   const pool = [...rem[hidden[0]], ...rem[hidden[1]]].sort(); // (sorted: its order mustn't depend on who holds what)
   const out = { [hidden[0]]: new Set(), [hidden[1]]: new Set() };
   for (const x of play.tricks) for (const pc of x.cards.slice(1)) if (pc.card[0] !== x.cards[0].card[0] && out[pc.seat]) out[pc.seat].add(x.cards[0].card[0]);
-  // distinct candidates: one card of each run of equals in this hand (no unseen or partner's card between them)
-  const gone = playedCards(play);
+  // distinct candidates: one card of each run of equals in this hand (no unseen or partner's card between them).
+  // (round 30) A card in the trick in progress of the led suit or trumps splits a run (conservative: a beaten one does too, costing only nodes): with
+  // the 9 led, T and 8 are not equal. END_GONEOLD (test knob): the old reading, every card on the table counted as gone.
+  const gone = globalThis.END_GONEOLD ? playedCards(play) : new Set(), tcur = play.tricks[play.tricks.length - 1];
+  if (!globalThis.END_GONEOLD) for (const tr of play.tricks) for (const pc of tr.cards) {
+    if (tr.cards.length === 4 || tr !== tcur || (pc.card[0] !== tr.cards[0].card[0] && pc.card[0] !== c.strain)) gone.add(pc.card);
+  }
   const cands = [];
   for (const x of legal.slice().sort((a, b) => SUITS.indexOf(a[0]) - SUITS.indexOf(b[0]) || rankOf(a) - rankOf(b))) {
     const y = cands[cands.length - 1];
