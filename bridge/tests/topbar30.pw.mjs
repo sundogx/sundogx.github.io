@@ -38,8 +38,9 @@ try {
       if (st.phase === 'done' || (st.phase === 'play' && st.tricks >= 4 && mostN >= 5)) break;
     }
     check(tops.size === 1, `${L}: the table stays in place during the board (tops ${[...tops].join(', ')}; most buttons: ${most})`) || console.log(JSON.stringify(why, null, 1));
-    const code = await page.evaluate(() => { const r = $('tCode').getBoundingClientRect(); return { w: Math.round(r.width), text: $('tCode').textContent }; });
+    const code = await page.evaluate(() => { const r = $('tCode').getBoundingClientRect(); return { w: Math.round(r.width), text: $('tCode').textContent, cut: $('tCode').scrollWidth > $('tCode').clientWidth + 1 }; });
     check(/Code [A-Z]{5}/.test(code.text), `${L}: the code is still in the bar (${code.text}, ${code.w} px shown)`);
+    if (w >= 561 && w <= 860 && h > 520) check(!code.cut, `${L}: (r31) tablets show the whole code, on the title's row (${code.w} px)`);
     check(!errs.length, `${L}: no page errors ${errs.join(' | ')}`);
     await page.evaluate(() => doAct('close')).catch(() => { }); await ctx.close();
   }

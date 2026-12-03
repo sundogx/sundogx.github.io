@@ -427,6 +427,11 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
   #tableView .topbar { gap: 6px; }
   #tableView .topbar .tt { flex-basis: 100%; max-width: none; margin-right: 0; }
   #tableView .topbar .btn.small { padding: 4px 8px; }
+  /* r31: an online table's code shares the title's row (at its right end), so it is never cut to "Code ..." by the
+     places kept for the hidden Last trick, Undo and Claim on the buttons' row (768 px showed only "Code ..."). The
+     next item (Last trick, kept even when hidden) is too wide for what is left, so the rows don't change. */
+  #tableView .topbar:has(#tCode:not(:empty)) .tt { flex: 1 1 calc(100% - 156px); }
+  #tableView .topbar #tCode { flex: 0 1 auto; max-width: 150px; }
 }
 /* qa30: an online table's bar (with Table settings and Copy invite link) fits one row only from about 1100 px: below that
    the title has the first row, so it isn't cut down to "T..." to make room */
@@ -465,6 +470,7 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .ttable { width: 100%; font-size: 14px; border-collapse: collapse; font-family: var(--serif); }
 .ttable td { padding: 2px 4px; border-bottom: 1px solid var(--line); text-align: center; }
 .ttable td.w { font-weight: 700; text-decoration: underline; }
+@media (prefers-color-scheme: dark) { html:not([data-contrast=high]) .ttable td.red { color: #ff7a70; } } /* r31: a red card in the hand record's play table was 2.9:1 on the dark panel (axe), now as the other dark-mode red suits */
 /* hint: the robot's suggestion gets a thin gold outline */
 .card.hint { box-shadow: inset 0 0 0 2px var(--brass), -1px 0 0 #0003; }
 .bcard.hint:not(:disabled) { box-shadow: inset 0 0 0 2px var(--brass); }

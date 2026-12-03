@@ -142,6 +142,8 @@ const SV_CSS = `#solver{max-width:980px;margin:0 auto;padding:12px}
 .sv-dia .sv-h{min-width:0;max-width:100%}.sv-dia .lbl{font-size:12px;color:var(--ink-soft);text-align:center}.sv-dia .lbl b{color:var(--ink)}
 .sv-dia .rows{border:1px solid var(--line);font-size:16px;padding:2px 6px;min-width:0}.sv-dia .rows .rr{gap:0 1px}.sv-dia .rows .rk{padding:1px 2px;min-width:15px}
 .sv-dia .rows .red{color:#d32f2f}
+.sv-dia .rows .rk,.sv-dia .rows .rk.play{min-width:24px;min-height:24px;padding:0 2px;text-align:center;line-height:24px}
+.sv-state select{font:inherit;font-size:16px;min-height:30px;padding:2px 6px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;vertical-align:middle}
 .sv-n{grid-area:1/2}.sv-w{grid-area:2/1;justify-self:start}.sv-e{grid-area:2/3;justify-self:end}.sv-s{grid-area:3/2}
 .sv-tr{grid-area:2/2;display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,30px);gap:2px;align-items:center;justify-items:center}
 .sv-tc{width:40px;height:30px;border:1px solid var(--line);border-radius:5px;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600}
@@ -161,7 +163,7 @@ const SV_CSS = `#solver{max-width:980px;margin:0 auto;padding:12px}
 .sv-tricks{font-size:13px}.sv-tricks td,.sv-tricks th{padding:1px 6px}.sv-tricks .w{font-weight:700}.sv-tricks .red{color:var(--card-red)}
 @media (prefers-color-scheme:dark){.sv-tab button.mk{background:#1f4d30;color:#e4ebe6}.sv-tab .red,.sv-tricks .red{color:#ff7a70}.sv-tc.lead{box-shadow:inset 0 0 0 2px #7fb0f0}}
 @media (hover:none){.sv-keys{display:none}}
-@media (max-width:640px){#solver{padding:8px}.sv-state{min-height:4.35em}#solver .topbar{flex-wrap:wrap}.sv-side{flex:1 1 100%}.sv-dia{gap:4px}.sv-dia .rows{font-size:15px;padding:2px 3px}.sv-dia .rows .rk{min-width:12px;padding:1px 1px}.sv-dia .rows .s{width:13px}.sv-tr{grid-template-columns:repeat(3,34px);grid-template-rows:repeat(3,28px)}.sv-tc{width:34px;height:28px;font-size:14px}}`;
+@media (max-width:640px){#solver{padding:8px}.sv-state{min-height:4.35em}#solver .topbar{flex-wrap:wrap}.sv-side{flex:1 1 100%}.sv-dia{gap:4px}.sv-dia .rows{font-size:15px;padding:2px 3px}.sv-n,.sv-s{grid-column:1/-1}.sv-dia .rows .s{width:13px}.sv-tr{grid-template-columns:repeat(3,34px);grid-template-rows:repeat(3,28px)}.sv-tc{width:34px;height:28px;font-size:14px}}`;
 
 function svBuild() {
   if (svEl('solver')) return;
@@ -372,6 +374,15 @@ function svRenderPlay(justPlayed) {
     <div class="sv-ctl"><button class="btn small" data-svstart="1" ${play.tricks.length ? '' : 'disabled'} title="Back to the opening lead (Home)"><span aria-hidden="true">|◀</span> Start</button><button class="btn small" data-svback="1" ${play.tricks.length ? '' : 'disabled'} title="Back one card (←)"><span aria-hidden="true">◀</span> Back</button><button class="btn small" data-svfwd="1" ${SV.redo.length && mover ? '' : 'disabled'} title="Forward one card (→)">Forward <span aria-hidden="true">▶</span></button><button class="btn small primary" data-svbest="1" ${mover && r ? '' : 'disabled'} title="Play a best card (B)">Best card</button><span class="note sv-keys">Keys: ← → Home, B</span></div>
     <div class="sv-move" aria-live="off">${move}</div>
     ${rows ? `<details class="lt-deal"${SV.openTricks ? ' open' : ''} id="svTricks"><summary>The tricks</summary><table class="bp-cmp sv-tricks"><tr><th>#</th><th>Lead</th><th>2nd</th><th>3rd</th><th>4th</th></tr>${rows}</table></details>` : ''}`;
+  // the diagram keeps the tallest height it had since this contract's play began (at this width): hands only get
+  // shorter as cards go, and each wrapped line less moved the card buttons below by 24 px (review r31 F5)
+  const dia = document.querySelector('#solver .sv-dia');
+  if (dia) {
+    const dk = SEATS.map(x => SV.hands[x].join('')).join('|') + c.declarer + c.strain + '@' + window.innerWidth;
+    if (SV.diaKey !== dk) { SV.diaKey = dk; SV.diaH = 0; }
+    if (SV.diaH) dia.style.minHeight = SV.diaH + 'px';
+    SV.diaH = Math.max(SV.diaH, dia.offsetHeight);
+  }
   const det = svEl('svTricks'); if (det) det.addEventListener('toggle', () => { SV.openTricks = det.open; });
   if (focusSel) { const f = document.querySelector(focusSel); if (f && !f.disabled) f.focus({ preventScroll: true }); else { const g = document.querySelector('#solver .sv-cards button') || document.querySelector('#solver [data-svback]'); if (g) g.focus({ preventScroll: true }); } }
   if (justPlayed && typeof srQueue === 'function') { const last = svCards(play).slice(-1)[0]; const seat = play.tricks[play.tricks.length - 1].cards.slice(-1)[0].seat; srQueue(`${SEAT_NAME[seat]} ${cardWords(last)}`); }

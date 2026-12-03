@@ -84,6 +84,10 @@ for (const [vp, scheme] of [['phone', 'light'], ['phone', 'dark'], ['desktop', '
   check(await page.evaluate(() => document.querySelector('#svSide [data-svplay="SS"]').classList.contains('on')), `${L}: the contract is outlined in the table`);
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-${scheme}-solver-play.png`), fullPage: true });
   check(await overflow() <= 0, `${L}: play, no sideways scroll`);
+  // r31: the hand diagram's playable ranks are 24x24 targets (were 12x24 on a phone), every rank as wide, and the level menu 16 px
+  const tgt = await page.evaluate(() => { const rk = [...document.querySelectorAll('.sv-dia .rk')].map(e => e.getBoundingClientRect()), pl = [...document.querySelectorAll('.sv-dia .rk.play')].map(e => e.getBoundingClientRect()), lv = document.getElementById('svLevel'), lr = lv.getBoundingClientRect();
+    return { n: pl.length, small: pl.filter(r => r.width < 24 || r.height < 24).length, narrow: rk.filter(r => r.width < 24).length, lvl: [Math.round(lr.height), getComputedStyle(lv).fontSize] }; });
+  check(tgt.n > 0 && !tgt.small && !tgt.narrow && tgt.lvl[0] >= 28 && tgt.lvl[1] === '16px', `${L}: (r31) playable ranks 24x24, every rank 24 wide, level menu ${tgt.lvl}`);
   if (axeSrc) {
     await page.addScriptTag({ content: axeSrc });
     const v = await page.evaluate(async () => (await axe.run(document.getElementById('solver'), { resultTypes: ['violations'] })).violations.map(x => `${x.impact} ${x.id} ${x.nodes.map(n => n.target).join(' ')}`));
@@ -169,6 +173,36 @@ for (const [vp, scheme] of [['phone', 'light'], ['phone', 'dark'], ['desktop', '
   check(await page.evaluate(() => { const b = document.querySelector('#modalRoot [data-svrec]'); return !!b && b.svH && b.svH.board === 5; }), `${L}: a History record has it too`);
   await page.keyboard.press('Escape');
   check(!errs.length, `${L}: no page errors ${errs.join(' | ')}`);
+  await ctx.close();
+}
+// review r31 F5: a play-out with long suits (8 spades North, 7 hearts East, 6 clubs West) at 360 and 390 px: the card
+// buttons under the diagram never move (the diagram keeps its height from the start of the play), and no layout shift
+// at all, input or not
+for (const W of [360, 390]) {
+  const ctx = await browser.newContext({ viewport: { width: W, height: 800 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => { localStorage.removeItem('bridge-sv'); window.__ls = []; new PerformanceObserver(l => { for (const e of l.getEntries()) { window.__ls.push(e.value); (window.__lsw = window.__lsw || []).push(e.sources.map(x => (x.node && (x.node.id || x.node.className || x.node.nodeName)) + ':' + Math.round(x.previousRect.top) + '>' + Math.round(x.currentRect.top)).join(' ')); } }).observe({ type: 'layout-shift', buffered: true }); });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(srv.base, { waitUntil: 'load' });
+  await page.waitForFunction(() => typeof startSolver === 'function', null, { timeout: 10000 });
+  await page.evaluate(() => startSolver());
+  const D = { N: 'AKQJT987 2 432 2', E: '6 AKQJT98 AK 543', S: '432 543 8765 876', W: '5 76 QJT9 AKQJT9' };
+  for (const s of ['N', 'E', 'S', 'W']) await page.fill('#svIn' + s, D[s]);
+  await page.waitForFunction(() => document.querySelectorAll('#svSide [data-svplay]').length === 20, null, { timeout: 15000 });
+  await page.tap('#svSide [data-svplay="NS"]');
+  await page.waitForFunction(() => SV.phase === 'play' && document.querySelectorAll('#solver .sv-cards button').length > 0, null, { timeout: 5000 });
+  await sleep(300); // (the tap's own change, from the deal to the play, is done)
+  await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__ls = []; window.__lsw = []; });
+  const tops = new Set(), heights = new Set(); let shift = 0;
+  for (let i = 0; i < 52; i++) {
+    await page.waitForFunction(() => !svMover() || SV.res.has(svKey(SV.hands, SV.contract, SV.play)), null, { timeout: 10000 });
+    const g = await page.evaluate(() => [Math.round(document.querySelector('#solver .sv-move').getBoundingClientRect().top + scrollY), Math.round(document.querySelector('#solver .sv-dia').getBoundingClientRect().height)]);
+    tops.add(g[0]); heights.add(g[1]);
+    if (i === 51) shift = await page.evaluate(() => window.__ls.reduce((a, v) => a + v, 0)); // (the last card ends the play: the move panel gives way to the result)
+    await page.keyboard.press('b');
+  }
+  if (shift) console.log(await page.evaluate(() => JSON.stringify(window.__lsw.slice(-6))));
+  check(tops.size === 1 && shift === 0, `${W} long suits: the card buttons stay put up to the last card (tops ${[...tops].join(', ')}; diagram ${[...heights].join(', ')}; layout shift ${shift.toFixed(4)})`);
+  check(!errs.length, `${W} long suits: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }
 // offline: the service worker keeps solver.js (CORE.push); offline, the screen opens and solves (table and card numbers)
