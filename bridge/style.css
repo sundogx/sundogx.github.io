@@ -396,6 +396,11 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
    again (stab3 had made it 37 px lower for a two-row bar). Online tables: unchanged. Phones and phones held sideways put these in More. */
 @media (min-width: 561px) and (not ((orientation: landscape) and (max-height: 520px))) {
   .topbar:has(#ltMoreBtn:not(.hidden)) :is(#lastTrickBtn, #undoBtn, #claimBtn, #skipBtn).hidden { display: inline-block !important; visibility: hidden; }
+  /* qa30: online tables too. At 768-1000 px their bar (title, code, Options, Sound, Table settings, Copy invite link,
+     Leave table, More) took one more row whenever Undo or Claim showed, moving the table about 46 px mid-board. Here the
+     table's title and code take only the room left (cut short with ...), so at 900-1024 px all of it keeps one row. */
+  #tableView .topbar :is(#lastTrickBtn, #undoBtn, #claimBtn).hidden { display: inline-block !important; visibility: hidden; }
+  #tableView .topbar :is(.tt, .code) { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* ux4: on wide screens the practice tools (Lead practice, Your mistakes, System card, Bidding explorer, What do you bid?,
    Deal setup, Counting practice, Played cards) open from More, as a menu under it at the right end of the bar. With them
@@ -420,8 +425,13 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
    (and its menu) at the right end */
 @media (min-width: 561px) and (max-width: 860px) and (not ((orientation: landscape) and (max-height: 520px))) {
   #tableView .topbar { gap: 6px; }
-  #tableView .topbar .tt { flex-basis: 100%; margin-right: 0; }
+  #tableView .topbar .tt { flex-basis: 100%; max-width: none; margin-right: 0; }
   #tableView .topbar .btn.small { padding: 4px 8px; }
+}
+/* qa30: an online table's bar (with Table settings and Copy invite link) fits one row only from about 1100 px: below that
+   the title has the first row, so it isn't cut down to "T..." to make room */
+@media (min-width: 861px) and (max-width: 1100px) and (not ((orientation: landscape) and (max-height: 520px))) {
+  #tableView .topbar:has(#inviteBtn:not(.hidden)) .tt { flex-basis: 100%; max-width: none; margin-right: 0; }
 }
 @media (max-width: 560px) { #dailyLeave:not(.hidden) { display: inline-block; order: 1; } } /* ux3: after More, at the right end */
 @media (max-width: 560px) {
@@ -431,6 +441,9 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
   #moreBtn { display: inline-block; }
   .topbar .more { display: none; }
   .topbar.open .more { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+  /* qa30: at an online table "Code ABCDE" shares the buttons' row; with Last trick, Undo and Claim it wrapped More to a
+     third row whenever Undo came and went, moving the table 45 px mid-board. It takes only the room left (with ...) */
+  #tableView .topbar .code { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #exLeave, #bpLeave, #fcLeave, #ltLeave, #dailyLeave, #ctLeave, #drLeave, #sqLeave, #dfLeave { margin-left: auto; } /* ux2: the way out of a practice screen sits at the right end, where Options is on home, not between its controls */
 }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

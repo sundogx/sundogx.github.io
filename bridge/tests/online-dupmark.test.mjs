@@ -26,15 +26,17 @@ async function client(code, name, secret) {
 const HOST = 'dupmark-host-secret-' + Math.random();
 const r = await fetch(BASE + '/api/tables', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: HOST, name: 'South', tableName: 'dupmark' }) });
 const { code } = await r.json();
-const s = await client(code, 'South', HOST), n = await client(code, 'North');
+const s = await client(code, 'South', HOST), n = await client(code, 'North'), w = await client(code, 'West');
 await sleep(500);
 s.send({ name: 'sit', args: ['S'] }); await sleep(300);
 n.send({ name: 'sit', args: ['N'] }); await sleep(300);
 s.send({ name: 'robot', args: ['E'] }); await sleep(300);
-s.send({ name: 'robot', args: ['W'] });
-// North bids whenever it is its turn (so the auction never ends with passes); wait for South's turn
-const northBids = () => { const t = n.st; if (t && turn(t) === 'N' && n.at !== t.auction.length) { n.at = t.auction.length; n.send({ name: 'call', args: [higher(t)] }); } };
-const sTurn = () => s.until(t => { northBids(); return turn(t) === 'S'; });
+w.send({ name: 'sit', args: ['W'] });
+// (round 30: West was a robot, and its pass after North's opening 1C and South's pass ended the auction about one run
+// in six: board 1's dealer is North. West now bids too, so the auction always comes back to South.)
+// North and West bid whenever it is their turn (so the auction never ends with passes); wait for South's turn
+const bids = (c, seat) => { const t = c.st; if (t && turn(t) === seat && c.at !== t.auction.length) { c.at = t.auction.length; c.send({ name: 'call', args: [higher(t)] }); } };
+const sTurn = () => s.until(t => { bids(n, 'N'); bids(w, 'W'); return turn(t) === 'S'; });
 check(await sTurn(), 'South to call'); if (!s.st || turn(s.st) !== 'S') console.log(JSON.stringify(s.st && { seats: s.st.seats, phase: s.st.phase, auction: s.st.auction, dealer: s.st.dealer }));
 const pm = mark(s.st), len0 = s.st.auction.length;
 s.send({ name: 'call', args: ['P'], pm }); // the copy sent again
@@ -47,6 +49,6 @@ check(s.st.auction.length === len1 && turn(s.st) === 'S', 'the late copy with th
 s.send({ name: 'call', args: ['P'] }); // a page without pm
 check(await s.until(t => t.auction.length > len1), 'a call without a mark (older page) is applied');
 check(s.st.auction.filter(a => a.by === 'S').length === 2, 'South has exactly two calls');
-for (const c of [s, n]) { clearInterval(c.ping); c.ws.close(); }
+for (const c of [s, n, w]) { clearInterval(c.ping); c.ws.close(); }
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);

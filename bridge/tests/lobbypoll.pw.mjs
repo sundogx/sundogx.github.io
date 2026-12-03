@@ -15,23 +15,25 @@ try {
   await page.goto(srv.base);
   await page.waitForFunction(() => document.querySelector('#tableList .empty'));
   await sleep(300);
-  const settle = async () => { await sleep(400); return asks; };
+  // (round 30: a fixed 400 ms wait missed asks still on their way on a loaded machine, "3 more asks: 2". Wait up to
+  // 5 s for the asks expected, then 400 ms more for any extra one.)
+  const settle = async (want = 0) => { for (let i = 0; i < 50 && asks < want; i++) await sleep(100); await sleep(400); return asks; };
   let a0 = await settle();
   check(a0 >= 1, `the list is asked for when the page opens (${a0})`);
-  await page.clock.runFor(95e3); let a1 = await settle();
+  await page.clock.runFor(95e3); let a1 = await settle(a0 + 3);
   check(a1 - a0 === 3, `visible for 95 s: 3 more asks (every 30 s; was 9 at every 10 s): ${a1 - a0}`);
   await page.evaluate(() => { window.__hidden = true; document.dispatchEvent(new Event('visibilitychange')); });
   await page.clock.runFor(120e3); let a2 = await settle();
   check(a2 === a1, `hidden for 2 minutes: no asks (${a2 - a1})`);
   await page.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
-  let a3 = await settle();
+  let a3 = await settle(a2 + 1);
   check(a3 - a2 === 1, `back to the tab: asked at once (${a3 - a2})`);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   let a4 = await settle();
   check(a4 === a3, `window focus right after: not asked again (${a4 - a3})`);
   await page.clock.runFor(6000);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  let a5 = await settle();
+  let a5 = await settle(a4 + 1);
   check(a5 - a4 === 1, `window focus 6 s later: asked (${a5 - a4})`);
 } finally { await browser.close(); await srv.close(); }
 C.done();

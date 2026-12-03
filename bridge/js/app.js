@@ -327,9 +327,14 @@ async function adoptIdentityFromLink() {
   history.replaceState(null, '', location.pathname);
   if (m[1] === me.secret) return;
   if (me.secret && !confirm('This link will make this device play as a different player, and you will lose your current seats and recent tables on this device. Continue?')) return;
+  const oldId = me.id;
   me.secret = m[1]; me.id = await idFromSecret(me.secret);
   if (m[2]) { try { me.name = decodeURIComponent(m[2]).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 20); } catch (e) { /* keep the old name */ } }
   saveMe(); $('nameInput').value = me.name || '';
+  // qa30: the link opened in a tab with a table open. A practice (or daily) table keeps you in your seat, as Continue
+  // practice does (it lost you, and the board waited for a seat nobody had); an online table hears the new identity.
+  if (T && T.local) { for (const s of SEATS) if (T.seats[s] && T.seats[s].kind === 'human' && T.seats[s].id === oldId) T.seats[s] = { ...T.seats[s], id: me.id }; for (const c of T.chat || []) if (c.from === oldId) c.from = me.id; render(); }
+  else if (T && Net.code) { history.replaceState(null, '', '#' + Net.code); Net.reconnect(); } // (the address keeps the table's code)
   toast(`This device now plays as ${me.name || 'you'}`);
 }
 
