@@ -6,6 +6,10 @@
   // src/game.js is generated from the same js/ files the web page loads
   "build": { "command": "node build.mjs", "watch_dir": ["js"] },
   "compatibility_date": "2025-10-01",
+  // (round 30 load30) no __name() wrappers: with keep_names (wrangler's default) every named arrow or function made
+  // inside another function calls __name (Object.defineProperty) each time it is created, ~470 places in the robots'
+  // code. Off: Worker startup (warm.js) and robot steps use less CPU; nothing reads a function's .name.
+  "keep_names": false,
   "assets": { "directory": ".", "binding": "ASSETS" },
   "durable_objects": {
     "bindings": [

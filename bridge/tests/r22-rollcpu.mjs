@@ -19,7 +19,7 @@ if (process.env.BOT_OFF != null) globalThis.BOT_OFF = process.env.BOT_OFF.split(
 const G = await import(pathToFileURL(resolve(root, process.env.GAME || 'src/game.js')).href); // GAME=path: another bundle (round 24: budget variants)
 const cpu = process.env.CPU === 'thread' ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1e3; } : () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
 let warmMs = 0;
-if (process.env.WARM !== '0') { const { warmRobots } = await import(pathToFileURL(resolve(root, 'src/warm.js')).href); const a = cpu(); warmRobots(G, +(process.env.WARMB || 1), +(process.env.WARMN || 1500), +(process.env.WARMA || 1), process.env.WARMROLL != null ? +process.env.WARMROLL : undefined); warmMs = cpu() - a; }
+if (process.env.WARM !== '0') { const { warmRobots } = await import(pathToFileURL(resolve(root, 'src/warm.js')).href); const a = cpu(); warmRobots(G, +(process.env.WARMB || 1), +(process.env.WARMN || 1500), +(process.env.WARMA || 1), process.env.WARMROLL != null ? +process.env.WARMROLL : undefined, process.env.WARMC ? process.env.WARMC.split('/').map(Number) : undefined); warmMs = cpu() - a; }
 const off = globalThis.BOT_OFF || ['trlead', 'holdup']; // (js/bots.js BOT_DEFAULT_OFF)
 G.setMe({ id: 'h', name: 'H' });
 const t = G.newTable({ name: 'cpu', priv: false, local: false });

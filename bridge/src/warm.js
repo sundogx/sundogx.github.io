@@ -13,15 +13,21 @@
 // rollouts are pure apart from caches of pure results and the solver's scratch tables; the knobs it sets (END_NODES,
 // ROLL_WARMUP) are restored in finally. tests/perfsim.mjs WARM=n checks that the decisions stay the same (also with
 // ROLL_WARM / ROLL_RAMP set: the rollout try count is untouched).
-export function warmRobots(G, boards = 1, nodes = 15000, auctions = 1, roll = 4) {
+// (round 30 load30) The warm-up's rollouts use budgets of 150 / 200 cards (2 layouts) instead of 300 / 500: the same
+// code paths run (layout pool, play-outs, DD finish) with fewer layouts; leads where fewer than 2 layouts fit the budget are skipped (bots.js ~281), so about 11 of the 20 rollouts run. With wrangler.jsonc keep_names off (same round):
+// warm-up 148 -> 81 ms of main-thread CPU in Node, and an isolate's first 30 rollout leads p95 5.8 -> 5.0 ms, max 7.6 ->
+// 6.2 (tests/r23-warmcmp.mjs CPU=thread, 6 seeds x 3; HANDOFF-r30-load30.md). Startup (workerd, npx wrangler check
+// startup): see the same note.
+export function warmRobots(G, boards = 1, nodes = 15000, auctions = 1, roll = 4, cards = [150, 200]) {
   // boards: played boards with claim checks and endgame searches; roll: played boards with rollout leads (the first
   // `boards` of them do both; the others stop at 7 cards left); auctions: at least this many robot auctions
   // (passed-out deals count as auctions, not as played boards)
   // (round 24: nodes 1500 -> 15000, the server's END_NODES (at 20000: the first endgame decisions in a new isolate
   // max ~8.4 -> ~6.4 ms of main-thread CPU, tests/r23-warmcmp.mjs ORD=end WARMN); startup +~30-60 ms in Node; END_NODES is botEndgame's harness knob)
   const g = globalThis, keep = {};
-  for (const k of ['END_NODES', 'ROLL_WARMUP']) keep[k] = [k in g, g[k]];
+  for (const k of ['END_NODES', 'ROLL_WARMUP', 'ROLL_CARDS', 'ROLL_CARDSD']) keep[k] = [k in g, g[k]];
   g.END_NODES = nodes; g.ROLL_WARMUP = 1;
+  if (cards) { g.ROLL_CARDS = cards[0]; g.ROLL_CARDSD = cards[1]; }
   try {
     const t = G.newTable({ name: 'warm', priv: false, local: false });
     for (const s of G.SEATS) t.seats[s] = { kind: 'robot' };
@@ -36,7 +42,7 @@ export function warmRobots(G, boards = 1, nodes = 15000, auctions = 1, roll = 4)
       for (let i = 0; i < (end ? 32 : 24) && t.phase === 'play'; i++) {
         const s = G.turnSeat(t), left = 13 - Math.floor(i / 4);
         if (end && i % 4 === 0 && left <= 8) G.robotClaimCount(t, G.controllerOf(t, s), nodes);
-        // leads after the first trick with 8-12 cards left: botPlay's rollouts (ROLL_WARMUP: full budget, not counted)
+        // leads after the first trick with 8-12 cards left: botPlay's rollouts (ROLL_WARMUP: not counted; budget: cards)
         G.A.card(t, s, left <= 7 || (rl && i % 4 === 0 && i >= 4) ? G.botPlay(t, s) : G.botPlayH(t, s));
       }
     }
