@@ -146,6 +146,7 @@ const PracticeModes = {
       ${radio('pmGame', 'mini', g, 'MiniBridge', 'No bidding. The side with more points declares and chooses a part-score or game.')}</fieldset>
       <fieldset class="pm"><legend>Scoring</legend>
       ${radio('pmScore', 'duplicate', sc, 'Duplicate', 'Each board on its own, compared with the robots in IMPs.')}
+      ${radio('pmScore', 'match8', sc, '8-board match', 'Eight boards against a table of four robots playing the same deals, with a running score in IMPs.')}<!-- feature: match8 -->
       ${radio('pmScore', 'rubber', sc, 'Rubber', 'Games and part-scores add up; the first side to two games wins the rubber.')}
       ${radio('pmScore', 'chicago', sc, 'Chicago', 'Four deals with set vulnerability, then a new Chicago.')}
       <label class="row" style="gap:8px;margin:2px 0 0 24px"><input type="checkbox" id="pmHon" ${Prefs.pmHon ? 'checked' : ''}> Honours</label></fieldset>
@@ -166,10 +167,12 @@ const PracticeModes = {
     if (p.score === 'rubber' || p.score === 'chicago') t.rubber = { mode: p.score, honours: !!p.honours, log: [] };
     const sc = { rubber: 'rubber', chicago: 'Chicago' }[p.score];
     t.name = p.mini ? 'MiniBridge' + (sc ? ', ' + sc : '') : sc ? sc[0].toUpperCase() + sc.slice(1) + ' practice' : 'Practice';
+    if (typeof Match8 !== 'undefined') Match8.apply(t, p); /* feature: match8 */
   },
   afterAct(t) {
     if (typeof RubberUI !== 'undefined') RubberUI.afterAct(t); // first: it sets the new board's dealer and vulnerability
     Mini.afterAct(t);
+    if (typeof Match8 !== 'undefined') Match8.afterAct(t); /* feature: match8: after Mini, which marks the board */
   },
 };
 

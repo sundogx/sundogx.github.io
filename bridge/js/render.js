@@ -527,6 +527,7 @@ function resultBanner(t) {
     : `<div class="row"><button class="btn primary" data-next="1">Next board</button>${seatsBtn}</div>`;
   if (t.daily) go = Daily.resultButtons(t, go); /* feature: daily */
   if (t.whatIf && typeof PlayFrom !== 'undefined') go = PlayFrom.resultButtons(t, go); /* feature: playfrom */
+  if (typeof Match8 !== 'undefined') go = Match8.resultButtons(t, go); /* feature: match8 */
   // one compact panel: contract and result, tricks and score, then the buttons (it must fit the middle of a phone's table)
   return `<div class="banner result"><h2>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h2>
     <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br>` : ''}${label} <b class="sc">${sideScore > 0 ? '+' : ''}${sideScore}</b>${h.vs ? `<br>${vsText(h)}` : ''}</div>
@@ -621,7 +622,7 @@ function renderSide(force) {
 }
 function renderAuctionPane(t) {
   if (t.masked) { $('pane-auction').innerHTML = '<p class="empty">In a team match, onlookers see each board once both rooms have played it.</p>'; return; }
-  $('pane-auction').innerHTML = t.board ? (typeof Mini !== 'undefined' && Mini.on(t) ? '' /* feature: minibridge */ : auctionGridHTML(t)) + pinfoHTML(t) + (t.phase === 'auction' ? '<p class="note">Calls with a red outline are alerted; gold-outlined calls are explained. Tap any to read it.</p>' : '') : '<p class="empty">The auction appears here once the board is dealt.</p>';
+  $('pane-auction').innerHTML = t.board ? (typeof Mini !== 'undefined' && Mini.on(t) ? '' /* feature: minibridge */ : auctionGridHTML(t)) + pinfoHTML(t) + (t.phase === 'auction' ? '<p class="note">Calls with a red outline are alerted; gold-outlined calls are explained. Tap any to read it.</p>' : '') + (typeof Match8 !== 'undefined' ? Match8.stripHTML(t) : '') /* feature: match8 */ : '<p class="empty">The auction appears here once the board is dealt.</p>';
 }
 /* feature: perf */ // The chat sticks to its latest line while you are at the bottom. "At the bottom" comes from the log's own scroll
 // events, and the scroll to the bottom waits for a ResizeObserver's first call on the newest line (after the browser's
@@ -700,8 +701,8 @@ function renderResultsPane(t) {
     if (!DD.failed) note += ' Par fills in once the analysis finishes.';
   }
   const any = t.history.length || (t.match && otherRoom && otherRoom.history.length);
-  const totals = t.match ? '' : t.local ? `<div class="totals"><span>${t.history.length} board${t.history.length === 1 ? '' : 's'}</span><span>${impN ? sgn(imps) + ' IMP' + (Math.abs(imps) === 1 ? '' : 's') : ''}</span></div>` : `<div class="totals"><span>N-S ${ns}</span><span>E-W ${ew}</span></div>`;
-  const rubber = typeof RubberUI !== 'undefined' ? RubberUI.sheetHTML(t) : ''; /* feature: rubber */
+  const totals = t.match || (typeof Match8 !== 'undefined' && Match8.on(t)) /* feature: match8: its strip has the total */ ? '' : t.local ? `<div class="totals"><span>${t.history.length} board${t.history.length === 1 ? '' : 's'}</span><span>${impN ? sgn(imps) + ' IMP' + (Math.abs(imps) === 1 ? '' : 's') : ''}</span></div>` : `<div class="totals"><span>N-S ${ns}</span><span>E-W ${ew}</span></div>`;
+  const rubber = (typeof RubberUI !== 'undefined' ? RubberUI.sheetHTML(t) : '') /* feature: rubber */ + (typeof Match8 !== 'undefined' ? Match8.sheetHTML(t) : ''); /* feature: match8 */
   const pane = $('pane-results');
   if (!any) { pane.innerHTML = rubber + redSym('<p class="empty">Finished boards appear here.</p>'); resLast = null; return; }
   const pre = rubber + redSym(`${totals}${summary}\n    `), rows = rowsR.map(redSym);
