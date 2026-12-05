@@ -528,6 +528,7 @@ function resultBanner(t) {
   if (t.daily) go = Daily.resultButtons(t, go); /* feature: daily */
   if (t.whatIf && typeof PlayFrom !== 'undefined') go = PlayFrom.resultButtons(t, go); /* feature: playfrom */
   if (typeof Match8 !== 'undefined') go = Match8.resultButtons(t, go); /* feature: match8 */
+  if (typeof Chal !== 'undefined') go = Chal.resultButtons(t, go); /* feature: challenge */
   // one compact panel: contract and result, tricks and score, then the buttons (it must fit the middle of a phone's table)
   return `<div class="banner result"><h2>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h2>
     <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br>` : ''}${label} <b class="sc">${sideScore > 0 ? '+' : ''}${sideScore}</b>${h.vs ? `<br>${vsText(h)}` : ''}</div>
@@ -732,7 +733,7 @@ function renderTop() {
   $('lastTrickBtn').disabled = !(t.play && completedTricks(t.play).length);
   $('lastTrickBtn').classList.toggle('hidden', $('lastTrickBtn').disabled);
   const probe = { ...t, play: { ...t.play }, chat: [] };
-  $('undoBtn').disabled = !(mine && !t.undoReq && (t.local || t.allowUndo !== false) && doUndo(probe, mine) !== false && (t.phase === 'auction' || t.phase === 'play'));
+  $('undoBtn').disabled = !(mine && !t.undoReq && (t.local || t.allowUndo !== false) && !t.challenge /* feature: challenge */ && doUndo(probe, mine) !== false && (t.phase === 'auction' || t.phase === 'play'));
   $('settingsBtn').classList.toggle('hidden', !isHost(t));
   $('roomBtn').classList.toggle('hidden', !t.match);
   if (t.match) setText($('roomBtn'), `Go to ${t.match.room === 'Open' ? 'Closed' : 'Open'} room`);
@@ -773,6 +774,7 @@ function render() {
     if (el) el.focus({ preventScroll: true });
   }
   if (T.daily) Daily.onRender(T); /* feature: daily */
+  if (T.challenge && typeof Chal !== 'undefined') Chal.onRender(T); /* feature: challenge */
   if (typeof Mini !== 'undefined') Mini.onRender(T); /* feature: minibridge */
   if (T.hands && T.phase === 'done' && SEATS.every(s => T.hands[s].every(c => c[0] !== '?'))) requestDD(T.hands, true, T.contract ? T.contract.strain : null);
   const mt = isMyTurn(T);

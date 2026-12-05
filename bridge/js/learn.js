@@ -24,7 +24,7 @@ const Learn = {
   cur: null, // the position being solved
   w: null, failed: false, aided: new Set(), wait: 0,
 
-  ok: t => !!(t && t.local && !t.daily),
+  ok: t => !!(t && t.local && !t.daily && !t.challenge /* feature: challenge */),
   showAll(t) { return !!(Prefs.learnAll && Learn.ok(t) && t.phase === 'play'); },
   tricksOn(t) { return !!(Prefs.learnTricks && Learn.ok(t) && t.phase === 'play' && !Learn.failed); },
 

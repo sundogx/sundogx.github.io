@@ -40,6 +40,7 @@
     <div class="row">
       <input type="text" id="tableName" maxlength="30" placeholder="Table name (optional)" aria-label="Table name (optional)" autocomplete="off" style="max-width:260px">
       <button class="btn primary" id="createBtn">Open a table</button>
+      <button class="btn" id="chalBtn" data-chal="1">Challenge a friend</button><!-- feature: challenge -->
     </div>
     <details class="more-opts">
       <summary>More options</summary>
@@ -97,6 +98,7 @@
     <button class="btn small" data-defence="1">Defence practice</button><!-- feature: defence -->
     <button class="btn small" data-declarer="1">Declarer practice</button><!-- feature: declarer -->
     <button class="btn small" data-played="1">Played cards</button><!-- feature: played -->
+    <button class="btn small" data-chal="1">Challenge a friend</button><!-- feature: challenge -->
     </span>
     <button class="btn small" id="soundBtn" aria-pressed="false">Sound: off</button>
     <button class="btn small hidden" id="roomBtn"></button>
@@ -170,6 +172,7 @@
 <script src="js/min/rubber.js"></script><!-- feature: rubber -->
 <script src="js/min/minibridge.js"></script><!-- feature: minibridge -->
 <script src="js/min/match8.js"></script><!-- feature: match8 -->
+<script src="js/min/challenge.js"></script><!-- feature: challenge -->
 <script src="js/min/learn.js"></script><!-- feature: learn -->
 <script src="js/min/dealgen.js"></script><!-- feature: dealgen -->
 <script src="js/min/render.js"></script><!-- the page's main script is js/render.js then js/app.js (shared globals; render.js explains) -->

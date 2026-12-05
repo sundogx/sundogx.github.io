@@ -52,7 +52,7 @@ function showRecord(i, review) { // review: the card-by-card replay takes the di
     ${h.mini ? '' /* feature: minibridge */ : auctionGridHTML(T, h.auction, h.dealer, h.vul, null)}${typeof BidReview !== 'undefined' ? BidReview.html(h) : '' /* feature: bidreview */}
     ${otherLine(h)}${h.vs ? `<p>${vsText(h)}.</p>` : ''}
     <h3 style="font-size:16px;margin-top:12px">Double-dummy analysis</h3><div id="ddBox">${ddHTML(h)}</div>${tt}
-    <div class="row" style="margin-top:10px"><span class="note">Save this board:</span><button class="btn small" data-export="pdf">PDF</button><button class="btn small" data-export="doc">Word (.doc)</button><button class="btn small" data-export="pbn">PBN file</button><button class="btn small" id="pbnOne">Copy PBN</button><button class="btn small" id="shareOne">Share link</button>${h.tricks && h.tricks.length && !review ? '<button class="btn small" id="replayBtn">Replay the play</button>' : ''}${T.phase === 'done' && !T.match && (T.local || isHost(T)) ? '<button class="btn small" id="playAgain">Play this deal again</button>' : ''}</div>${review ? '' : '<div id="replayBox"></div>'}`);
+    <div class="row" style="margin-top:10px"><span class="note">Save this board:</span><button class="btn small" data-export="pdf">PDF</button><button class="btn small" data-export="doc">Word (.doc)</button><button class="btn small" data-export="pbn">PBN file</button><button class="btn small" id="pbnOne">Copy PBN</button><button class="btn small" id="shareOne">Share link</button>${h.tricks && h.tricks.length && !review ? '<button class="btn small" id="replayBtn">Replay the play</button>' : ''}${T.phase === 'done' && !T.match && !T.challenge /* feature: challenge: its boards are dealt in order */ && (T.local || isHost(T)) ? '<button class="btn small" id="playAgain">Play this deal again</button>' : ''}</div>${review ? '' : '<div id="replayBox"></div>'}`);
   openRecord = i;
   if (typeof BidReview !== 'undefined') BidReview.wire(); /* feature: bidreview */
   $('pbnOne').addEventListener('click', () => copyText(pbnBoard(h, T)));
@@ -464,7 +464,7 @@ function showWatchers() { setText($('watchers'), watchers ? `${watchers} watchin
 // choice, as the robots pick theirs, else the heuristic's). The suggestion gets a thin gold outline until you act.
 let hint = null; // { key, call } or { key, card }
 const hintKey = t => [t.id, t.board, t.phase, t.auction.length, t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0)].join(':');
-const hintOK = t => !!(Prefs.hint && t && t.local && isMyTurn(t) && !t.timeUp && (t.phase === 'auction' || t.phase === 'play'));
+const hintOK = t => !!(Prefs.hint && t && t.local && !t.challenge /* feature: challenge */ && isMyTurn(t) && !t.timeUp && (t.phase === 'auction' || t.phase === 'play'));
 const isHint = c => !!(hint && hint.card === c && T && hint.key === hintKey(T));
 async function showHint() {
   if (!hintOK(T)) return;
