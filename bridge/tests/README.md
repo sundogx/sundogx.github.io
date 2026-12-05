@@ -195,6 +195,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `xpull30.js` | Round 30: where pulling partner's 3+-level penalty double gains or loses at card play (`END=1`), grouped by a feature of the pull | minutes |
 | `bidshow.js` | Print auctions with hands (`node tests/bidshow.js 10 1 "^1S P 1N"`) | <1 s |
 | `bidwhy.js` | Why one robot call (`node tests/bidwhy.js "K7.JT74.94.AQT87" N N "P P 1D 1S"`) | <1 s |
+| `slamtext37.js` | Seeded robot auctions: a hash of every call (robot calls unchanged after a text-only edit) and the generic texts on slam-auction calls (`node tests/slamtext37.js 10000 40`; `ALL=1` lists the slam placement texts instead) | 3 s |
 | `bidsim18.js` | Superseded: wrapper reproducing round 18's numbers with bidsim.js | |
 
 ## Card play and lead harnesses

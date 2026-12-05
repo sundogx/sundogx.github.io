@@ -2838,6 +2838,7 @@ function describeCall(auction, i, vul, metas) {
     const body = parts.join(', '), lv = isBid ? +call[0] : 0, game = isBid && lv >= gameLevel(st);
     const natural = !m.art && isBid;
     const earlier = auction.slice(0, i).map((x, k) => ({ x, m: metas[k] })).filter(o => bidValue(o.x.call) >= 0 && o.x.call[1] === st && !(o.m && o.m.art));
+    const sp = slamText(auction, i, metas, m, call); if (sp) return sp; // (r32 slamtext37: the key-card asker's placement and the 6NT answer to a quantitative 4NT)
     let head = null;
     if (m.tag === 'pre') head = 'Preemptive';
     else if (m.tag === 'raise' || m.tag === '1NPH') return capFirst((body ? body + ' ' : '') + `(${TAGS[m.tag]})`);
@@ -2856,6 +2857,28 @@ function describeCall(auction, i, vul, metas) {
     if (TAGS[m.tag]) s += ` (${TAGS[m.tag]})`;
     return capFirst(s);
   } catch (e) { return null; }
+}
+// A slam auction's natural-looking calls that the system gives a specific meaning: the key-card asker placing the
+// contract after partner's answer (tag 'place', no alert), and accepting a quantitative 4NT.
+function slamText(auction, i, metas, m, call) {
+  if (bidValue(call) < 0) return null;
+  const by = auction[i].by, lv = +call[0], st = call[1];
+  let tr = null;
+  if (m.tag === 'place') for (let k = i - 1; k >= 0 && !tr; k--) { const x = metas[k]; if (x && x.trump && sameSide(auction[k].by, by)) tr = x.trump; }
+  if (tr && st === tr) {
+    const S = SNAME[tr];
+    if (lv === 5) return `Sign-off in 5${SSYM[tr]}: slam is off (two key cards missing, or one and the ${S} queen)`;
+    if (lv === 6) { // (over an answer above five of the trump suit the asker bids six even with two key cards missing)
+      let j = i - 1; while (j >= 0 && auction[j].call === 'P') j--;
+      const forced = j >= 0 && auction[j].by === partnerOf(by) && bidValue(auction[j].call) > bidValue('5' + tr) && metas[j] && metas[j].tag === 'rkr';
+      return forced ? `Small slam in ${S}: placed after partner's key-card answer` : 'Small slam: at most one key card is missing, and no grand slam';
+    }
+    if (lv === 7) return `Grand slam: all key cards and the ${S} queen are held`;
+  }
+  if (st === 'N' && lv === 6) { // accepting partner's quantitative 4NT (or 5NT) with a maximum
+    for (let j = i - 1; j >= 0; j--) { if (auction[j].call === 'P') continue; if (auction[j].by === partnerOf(by) && metas[j] && metas[j].tag === 'quant') return 'Accepts the slam invitation: maximum for the range shown'; break; }
+  }
+  return null;
 }
 function capFirst(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
 function describePts(lo, hi) {

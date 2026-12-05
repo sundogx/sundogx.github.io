@@ -215,6 +215,12 @@ const MEAN = [
   M('card', '5NT grand slam try', '2C P 2D P 2H P 4N P 5D P 5N P 7H', { alert: /^Accepts the grand slam try: two side kings, or one side king and 5\+ trumps/, desc: /^Accepts the grand slam try/ }),
   M('card', '5NT grand slam try', '2C P 2D P 2H P 4N P 5D P 5N P 6H', { alert: /^Declines the grand slam try/, desc: /^Declines the grand slam try/ }),
   M('card', '5NT grand slam try', '1S P 3S P 4N P 5S P 5N P 7S', { desc: /^Accepts the grand slam try/ }),
+  // (r32 slamtext37) the asker's placement after the key-card answer says what it means (it read 'To play' / 'Raise to slam')
+  M('card', 'Roman Key Card Blackwood 1430: 5{C} 1/4', '1S P 3S P 4N P 5H P 6S', { desc: /^Small slam: at most one key card is missing/ }),
+  M('card', 'Roman Key Card Blackwood 1430: 5{C} 1/4', '1S P 2C P 2H P 2S P 4N P 5H P 5S', { desc: /^Sign-off in 5♠: slam is off/ }),
+  M('card', 'Roman Key Card Blackwood 1430: 5{C} 1/4', '1S P 3S P 4N P 5D P 5H P 6S P 7S', { desc: /^Grand slam: all key cards and the spades queen/ }),
+  M('card', 'Kickback for a minor', '1H P 2C P 2D P 4S P 5D P 6D', { desc: /^Small slam: at most one key card is missing/ }),
+  M('card', 'Quantitative 4NT when no suit is agreed and partner last bid notrump', '1C P 1S P 1N P 4N P 6N', { desc: /^Accepts the slam invitation/ }),
   // (r32 text37) their double of our artificial 4NT ask (or 5NT try) reads lead-directing, as over Kickback, not penalty
   M('card', 'When they interfere over our key-card ask (4NT or Kickback)', '2C P 2D P 2H P 4N X', { desc: /^Lead-directing: shows values/ }),
   M('card', 'When they interfere over our key-card ask (4NT or Kickback)', '1S 2D 3S P 4N X', { desc: /^Lead-directing: asks for a diamond lead/ }),
