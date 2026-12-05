@@ -46,6 +46,7 @@ const by = Object.fromEntries(seats.map((s, i) => [s, cl[i]]));
 for (let i = 1; i < 4; i++) { cl[i].act('sit', seats[i]); await sleep(200); }
 await sleep(400);
 const T = () => cl[0].t();
+for (let w = 0; w < 50 && !cl.every(c => c.t() && c.t().hands); w++) await sleep(100); // the deal can arrive late over the internet
 let leaks = 0;
 cl.forEach((c, i) => { for (const s of order) if (s !== seats[i] && (c.t().hands[s] || []).some(x => !x.startsWith('?'))) leaks++; });
 check(leaks === 0, 'nobody sees another player\'s hand during the auction');
