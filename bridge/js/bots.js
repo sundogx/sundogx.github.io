@@ -214,7 +214,7 @@ function botPlay(t, seat, want) {
 // per-step CPU p99 ~5 ms and max 8-11 ms (tests/perfsim.mjs WARM=1 CPU=thread): too close to the 10 ms limit.
 // Not better: another card of the heuristic's suit as a candidate (-0.008 +- 0.025), ROLL_DD 6 (+0.031 +- 0.034 at
 // ~+80% rollout CPU), follow rollouts at 500 cards (ROLL_CARDSF: +0.007 +- 0.010). See HANDOFF-r31-roll31.md.
-const ROLL_K = 6, ROLL_CARDS = 600, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 2;
+const ROLL_K = 6, ROLL_CARDS = 600, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 0;
 // (round 29 defroll29) The defenders' switches (two hidden hands, declarer's among them) gain from more layouts: ROLL_KD 5
 // layouts within ROLL_CARDSD 500 cards from a pool of ROLL_POOLD 64 (declarer's leads keep K 3 / 300 / 32). tests/r19-stim.js
 // SIDE=def against 3 / 300 / 32: +0.058 / +0.083 / +0.055 / +0.065 IMPs a board (+- 0.023, 4 seeds of 8-10k boards; pool 32:
@@ -223,6 +223,18 @@ const ROLL_K = 6, ROLL_CARDS = 600, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, R
 // from 4 or 6 cards (ROLL_DDD 4: -0.04, 6: -0.02). Rollout CPU (r23-warmcmp CPU=thread): p95 1.7 -> 2.3 ms, max 2.9 -> 4.0.
 // Test knobs (defenders only): ROLL_KD, ROLL_CARDSD, ROLL_POOLD, ROLL_NCD, ROLL_DDD, ROLL_DCAND ('p', 'd').
 const ROLL_KD = 5, ROLL_CARDSD = 500, ROLL_POOLD = 64;
+// (round 32 sw32) The defenders' rollouts carry almost no double-dummy signal (tests/r32-swdiag.js: their changes are neutral in
+// DD tricks; even heuristic play-outs on the real layout recover only ~1/4 of what the best of the three candidates would),
+// so a candidate's rollout value now adds the fitted switch weights' score against the heuristic's card as a prior:
+// ROLL_PRIOR IMPs a layout per unit of score (bpDot with BOT_SWITCH_W; NT / suit contracts), and the margin ROLL_MD 2 -> 0
+// IMPs a layout. tests/r19-stim.js SIDE=def against main, 10,000 boards a seed, IMPs a board (tricks a board):
+// sw32h +0.048 +- 0.020 (+0.021 +- 0.005), sw32i +0.057 +- 0.021 (+0.024 +- 0.005), sw32j +0.091 +- 0.020 (+0.024 +- 0.005),
+// pooled +0.065 +- 0.012 (+0.023 +- 0.003); sw32g (before round 32 perf34) +0.074 +- 0.021. Margin 0 without the prior: -0.026 /
+// -0.046 (+- 0.025); the prior with margin 2: -0.031 / +0.026 (+- 0.017).
+// Prior 1 / 2 (NT / suit): +0.077 (sw32f), +0.071 (sw32g); 2 / 4: +0.061 (sw32f, +- 0.025-0.030).
+// Not better: double dummy straight after each candidate at 8-card leads (3 layouts, ~18k nodes a call: -0.011 +- 0.014),
+// DD finish from 6 cards. No CPU cost (a few dot products). Test knobs: ROLL_PRN, ROLL_PRS (0: off), ROLL_MD.
+const ROLL_PRIOR = { N: 1, S: 1 };
 const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
 // (round 30 play30) Following at 8-12 cards left, where tests/r30-defprobe.js found the heuristic's next biggest double-dummy
 // losses after the leads: in second hand (ROLL_FPOS '1') the heuristic's card against the lowest, the cheapest card that
@@ -271,7 +283,7 @@ function botRollout(t, seat, rc) {
   if (left <= END_TRICKS || left > (+globalThis.ROLL_MAXLEFT || 12)) return null;
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
-  let cands;
+  let cands, prior = null;
   if (pos) { // (round 30) following: the heuristic's card against the lowest, the cheapest winner and the highest
     const led = tr0.cards[0].card[0], fs = my.filter(x => x[0] === led);
     if (!rollFolOn(onDecl, fs.length ? pos : 'x' + pos)) return null;
@@ -303,6 +315,8 @@ function botRollout(t, seat, rc) {
   const others = F.opts.filter(o => suitOf(o.card) !== suitOf(rc)).map(o => ({ card: o.card, v: W ? bpDot(o.f, W) : 0 })).sort((a, b) => b.v - a.v);
   const nc = onDecl ? (+globalThis.ROLL_NC || ROLL_NC) : (+globalThis.ROLL_NCD || +globalThis.ROLL_NC || ROLL_NC);
   cands = [rc, ...others.slice(0, nc - 1).map(o => o.card)];
+  { const kp = c.strain === 'N' ? globalThis.ROLL_PRN : globalThis.ROLL_PRS, lam = onDecl ? 0 : kp != null ? +kp : ROLL_PRIOR[c.strain === 'N' ? 'N' : 'S']; // (round 32) the fitted weights' score as a prior, lam IMPs a layout a unit
+    if (lam && W) { const o0 = F.opts.find(o => suitOf(o.card) === suitOf(rc)), v0 = o0 ? bpDot(o0.f, W) : 0; prior = cands.map((x, i) => i ? lam * (others[i - 1].v - v0) : 0); } }
   if (!onDecl && globalThis.ROLL_DCAND) { // (experiment) also partner's suit (the opening lead's) / the suit dummy is shortest in
     const ex = [], opl = play.tricks[0].cards[0];
     if (/p/.test(globalThis.ROLL_DCAND) && opl.seat === partnerOf(seat)) ex.push(suitOf(opl.card));
@@ -327,7 +341,7 @@ function botRollout(t, seat, rc) {
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
   const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
-  const E = !onDecl && globalThis.ROLL_DDD != null ? +globalThis.ROLL_DDD : globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : ROLL_DD;
+  const E = rollE(onDecl, left);
   const per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
   const K = warm ? 1 : Math.min((pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (K < (warm ? 1 : 2)) return null;
@@ -365,12 +379,18 @@ function botRollout(t, seat, rc) {
   lays = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]).slice(0, K).map(i => lays[i]);
   const M = pos ? (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
   if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
-  return rollPick(t, seat, rc, cands, lays, visible, playedBy, M);
+  return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior);
+}
+// the cards a hand holds when a play-out's double-dummy finish starts (ROLL_DDREL: the defenders' finish starts that many cards
+// below the decision's; test knob)
+function rollE(onDecl, left) {
+  if (!onDecl && globalThis.ROLL_DDREL != null) return Math.max(1, left - +globalThis.ROLL_DDREL);
+  return !onDecl && globalThis.ROLL_DDD != null ? +globalThis.ROLL_DDD : globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : ROLL_DD;
 }
 // Plays each candidate in each layout (the hidden hands' whole 13 cards: the cards they played plus the layout's) and
 // the rest of the hand by the heuristic for all four seats; the candidate with the best mean IMPs against the
 // heuristic's card rc if that is more than M a layout, else rc.
-function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
+function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) {
   const play = t.play, c = t.contract, hands = t.hands, onDecl = sameSide(seat, c.declarer);
   const left = remainingHand(hands, play, seat).length, tr0 = currentTrick(play), pos = tr0 ? tr0.cards.length : 0;
   const wu = !!globalThis.ROLL_WARMUP; // (src/warm.js: not counted)
@@ -378,7 +398,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
   const tm0 = bpNow();
   const U = globalThis.ROLL_U || 'imp', ri = cands.indexOf(rc);
   const val = cands.map(() => 0);
-  const E = !onDecl && globalThis.ROLL_DDD != null ? +globalThis.ROLL_DDD : globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : ROLL_DD, ENODES = +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = +globalThis.ROLL_DDT || ROLL_DDT;
+  const E = rollE(onDecl, left), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = (!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT;
   let nd = 0; // (nodes so far)
   for (const h of lays) {
     const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
@@ -393,7 +413,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
         const S = claimSolver(claimPos({ play: p2, contract: c }, rh), dside, Math.min(ENODES, ETOT - nd), tts), v = S.value();
         nd += S.nodes();
         if (!wu) { botRollStats.nodes = (botRollStats.nodes || 0) + S.nodes(); botRollStats.solves = (botRollStats.solves || 0) + 1; }
-        if (v !== null) d = bpTricksWon(p2, c).decl + v;
+        if (v !== null) d = bpTricksWon(p2, c).decl + v; else if (!wu) botRollStats.fails = (botRollStats.fails || 0) + 1;
       }
       if (d < 0) { for (; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); } d = bpTricksWon(p2, c).decl; }
       if (!wu) botRollStats.cards += 4 * left - 1 - pos - j;
@@ -401,6 +421,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M) {
     });
     for (let i = 0; i < cands.length; i++) val[i] += U === 'imp' ? toImps(res[i] - res[ri]) : res[i] - res[ri];
   }
+  if (prior) for (let i = 0; i < cands.length; i++) val[i] += (prior[i] || 0) * lays.length;
   let best = ri, bs = M * lays.length;
   for (let i = 0; i < cands.length; i++) if (val[i] > bs + 1e-9) { bs = val[i]; best = i; }
   if (wu) return cands[best];

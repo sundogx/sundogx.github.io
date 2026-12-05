@@ -60,8 +60,12 @@ if (isMainThread) {
           const pt = partnerOf(s), side = (onDecl ? 'decl' : 'def') + (ct.strain === 'N' ? 'N' : 'S');
           const lng = order.slice().sort((a, b) => (lenOf(rem[s], suitOf(b)) + (onDecl ? lenOf(rem[pt], suitOf(b)) : 0)) - (lenOf(rem[s], suitOf(a)) + (onDecl ? lenOf(rem[pt], suitOf(a)) : 0)))[0];
           const k = side + ' L' + left;
+          const lg = legalPlays(hands, t.play, ct, s), sAny = su => Math.min(...lg.filter(x => suitOf(x) === su).map(L));
+          const anyK = kk2 => Math.min(...order.slice(0, kk2).map(x => sAny(suitOf(x))));
+          const cont = t.play.tricks.some(tr => tr.cards.length === 4 && sameSide(tr.cards[0].seat, s) && suitOf(tr.cards[0].card) === suitOf(rc)) ? 'cont' : 'new';
+          vals.push([side + ' ' + cont + ' rc', L(rc)], [side + ' ' + cont + ' played', L(card)], [side + ' ' + cont + ' rcSuitAny', sAny(suitOf(rc))], [side + ' ' + cont + ' top3', best(3)], [side + ' ' + cont + ' top3any', anyK(3)]);
           for (const kk of [side, k]) {
-            vals.push([kk + ' rc', L(rc)], [kk + ' played', L(card)], [kk + ' top2', best(2)], [kk + ' top3', best(3)], [kk + ' all', best(order.length)], [kk + ' top2+long', Math.min(best(2), L(lng))], [kk + ' nopts', order.length]);
+            vals.push([kk + ' rc', L(rc)], [kk + ' played', L(card)], [kk + ' top2', best(2)], [kk + ' top3', best(3)], [kk + ' all', best(order.length)], [kk + ' top2+long', Math.min(best(2), L(lng))], [kk + ' nopts', order.length], [kk + ' rcSuitAny', sAny(suitOf(rc))], [kk + ' top3any', anyK(3)], [kk + ' allany', anyK(order.length)]);
             if (card !== rc) vals.push([kk + ' chg dL', L(card) - L(rc)]);
           }
         }
@@ -69,7 +73,7 @@ if (isMainThread) {
       }
       applyPlay(t.play, ct, s, bp(t, s, false));
     }
-    const st = B.botRollStats(); vals.push(['~rollMs', st.ms], ['~rollMax', st.max], ['~rollCalls', st.calls], ['~nodes', st.nodes || 0], ['~solves', st.solves || 0], ['~cards', st.cards]); for (const k in st) st[k] = 0;
+    const st = B.botRollStats(); for (const k in st) if (typeof st[k] === 'number') vals.push(['~' + k, st[k]]); for (const k in st) st[k] = 0;
     parentPort.postMessage({ vals });
   });
   globalThis.bpDot = (f, W) => { let a = 0; for (let i = 0; i < f.length; i++) a += f[i] * W[i]; return a; };
