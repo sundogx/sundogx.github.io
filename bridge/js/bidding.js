@@ -54,9 +54,12 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   crl3      10                 crlLo                      r19 b579862 12-01: no throw on a fully doubled seven-level auction; three-level cue raise...
 //   k   fitx      off                judgeX                     r7 081737e 11-18: tests: bidding round 7 tools (basebid7 baseline, fit-what-they-showed ...
 //   k   g4        24                 natural                    r4 d4cfa5d 11-18: Bridge: bidding round 4 (lighter slam tries, slow raises and control b...
-//   k   g5        (BID_OFF('sl19')?32:31) rkcbPlace                  r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
+//   k   g5        (BID_OFF('sl19')?32:31) G5                         r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
+//   k   g5f       0                  G5                         r32 slam32 12-06: test knob (not shipped): g5 (queen ask / 5NT grand try) less g5f with a known 9-card fit; g5f 2 DD +309 ± 143 / 1.2M, card -68 ± 103; with g7t see g7t
 //   k   g5m       27                 natural                    r4 1d5776a 11-18: round 4 WIP: five of a minor on 27 combined points
-//   k   g7        (BID_OFF('sl19')?36:35) rkcbTable,depoPlace,rkcbPlace r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
+//   k   g7        (BID_OFF('sl19')?36:35) depoPlace,G7               r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
+//   k   g7f       2                  G7                         r32 slam32 12-06: grand slam points g7 less g7f when a 9-card trump fit is known (own length + partner's shown): DD +955 ± 194 / 600k, card play -133 ± 184 (flat); g7f 3 DD +1388, card -658 ± 242; g7=34 for all DD +930, card -376 ± 126
+//   k   g7t       0                  G7                         r32 slam32 12-06: test knob (not shipped): with a known 10-card fit g7t fewer grand points again; g7t 3 DD +787 ± 199 / 900k on tuning seeds, but with g5f 2 on fresh seeds DD +286 ± 200 and card play -641 ± 207 / 600k
 //   k   j3h       17                 reb1M1N                    r31 bid32 12-04: 1S-1NT-3H jump shift (4+ hearts, game forcing) from this many HCP (0: off, the old 2H 11-18); cp 17 +229 ± 80 / 100k s1
 //   k   j3hr      1                  reb1M1N                    r31 bid33 12-04: 1S-1NT-2H read 11-(j3h-1) when the 3H jump shift is on (0: 11-18); reading only, cp 200k -11 ± 45, DD +22 ± 31
 //   k   j3n       19                 reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
@@ -173,6 +176,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off j3ns      -                  reb1m                      3851d93 11-28: human-safe pass. Drop r6n, six6 (direct 6-level routes that lost partn...
 //   off j4m       -                  reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off jumpshift -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
+//   off k1h       -                  rkcbTable,rkcbPlace        r32 slam32 12-06: RKCB 5C (1 or 4) opposite the asker's one key card is read 1 (signoff in five of the trump suit; also the Kickback 1/4 step): the answerer with 4 key cards then bids six (DD +248 ± 57 / 1.2M, Kickback part +120 ± 45 / 1.5M)
 //   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
@@ -223,7 +227,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off six2n     -                  resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off six5      -                  ntSystem                   1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
 //   off sixn      -                  resp1mReb                  e8f64f5 11-28: r6n, nsf4, sixn; c26 and six6b dropped
-//   off sl19      -                  rkcbTable,depoPlace,rkcbPlace,SP_,slamZone,natural r19 470ecbe 12-01: old (one point heavier) slam and grand thresholds; +4141 ± 547 IMPs / 300,000 DD
+//   off sl19      -                  depoPlace,G5,G7,SP_,slamZone,natural r19 470ecbe 12-01: old (one point heavier) slam and grand thresholds; +4141 ± 547 IMPs / 300,000 DD
 //   off slamask   -                  slamAsk                    a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off slamzone  -                  slamZone                   a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off slow      -                  natMean,natural            r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
@@ -1886,7 +1890,9 @@ function rkcbTable(ctx) {
   }
   if (pl.m.tag === 'qask5') { const t2 = pl.m.trump, hq = h => h.has[t2].includes('Q') || h.L[t2] >= 5, sk = h => SUITS.filter(s => s !== t2 && h.has[s].includes('K')).length;
     return [...((BID_K('q5k') ?? 1) === 1 ? [T_('7' + t2, h => hq(h) && (sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5)), MM(0, 37, { t: 'place', a: `Has the ${SNAME[t2]} queen (or 5+ trumps) and two side kings, or one side king and 5+ trumps` }))] : []), T_('5N', hq, MM(0, 37, { art: true, t: 'qr5', trump: t2, a: `Has the ${SNAME[t2]} queen` })), T_('6' + t2, () => true, MM(0, 37, { t: 'place', a: `No ${SNAME[t2]} queen` }))]; } // (r30 kh5: the queen answer; q5k=1: seven at once with the queen and the grand try's kings)
-  if (ml && ml.m && ml.m.tag === 'qask5' && pl.m.tag === 'qr5') return [T_('7' + tr, h => supPts(h, tr) + ctx.P.lo >= (BID_K('g7') ?? (BID_OFF('sl19') ? 36 : 35)), MM(0, 37, { t: 'place' })), T_('6' + tr, () => true, MM(0, 37, { t: 'place' }))];
+  if (ml && ml.m && ml.m.tag === 'qask5' && pl.m.tag === 'qr5') return [T_('7' + tr, h => supPts(h, tr) + ctx.P.lo >= G7(ctx, h, tr), MM(0, 37, { t: 'place' })), T_('6' + tr, () => true, MM(0, 37, { t: 'place' }))];
+  if (pl.m.tag === 'place' && !BID_OFF('k1h') && ml && ml.m && ml.m.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.kc && ml.m.kc[0] === 1 && ml.m.kc[1] === 4 && ml.m.trump && pl.call === '5' + ml.m.trump && ctx.ok('6' + ml.m.trump)) // round 32 (k1h): partner signed off over my 1-or-4 answer (read 1): with 4 key cards bid the slam
+    return Object.assign([T_('6' + ml.m.trump, h => keycards(h, ml.m.trump) >= 4, MM(0, 37, { t: 'place', a: '4 key cards (the 1-or-4 answer was 4)' })), T_('P', () => true, ANY())], { k1h: true });
   if (pl.m.tag === 'place') return [T_('P', () => true, ANY())];
   if (pl.m.tag === 'kcask') { // answer the control ask: 4NT key cards with the control, else sign off
     const t2 = pl.m.trump, s = pl.m.askS, so = kcAskSignoff(pl.call, t2), c = h => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
@@ -1960,15 +1966,18 @@ function depoPlace(ctx, pl, tr) {
     ...['6' + tr, '7' + tr].filter(c => ctx.ok(c)).map(c => T_(c, h => decide(h) === c, MM(0, 37, { t: 'place' }))),
     T_(dfd, () => true, MM(0, 37, { t: 'place' }))];
 }
+const G5 = (ctx, h, tr) => (BID_K('g5') ?? (BID_OFF('sl19') ? 32 : 31)) - (h.L[tr] + ctx.P.mn[tr] >= 9 ? (BID_K('g5f') ?? 0) : 0); // (r32 g5f test knob: the queen ask / grand try with fewer points and a known 9-card fit)
+const G7 = (ctx, h, tr) => (BID_K('g7') ?? (BID_OFF('sl19') ? 36 : 35)) - (h.L[tr] + ctx.P.mn[tr] >= 9 ? (BID_K('g7f') ?? 2) : 0) - (h.L[tr] + ctx.P.mn[tr] >= 10 ? (BID_K('g7t') ?? 0) : 0); // the grand slam points (r32 g7f: fewer with a known 9-card fit; g7t test knob: 10-card fit)
 function rkcbPlace(ctx, pl, tr) {
   const opts = pl.m.kc;
   const q5 = pl.m.q !== undefined || pl.m.kc.length !== 1 ? null : tr === 'H' && pl.call === '5H' && !BID_OFF('kh5') ? '5S' : tr === 'D' && pl.call === '5D' && (BID_K('kbs') ?? 1) === 1 ? '5H' : null; // (r30: the 2 key card answer without the queen, the next call asks for it)
+  const k1h = !BID_OFF('k1h') && opts[0] === 1 && opts[1] === 4 && ctx.cheap(tr) === 5 && ctx.myLast && ctx.myLast.m && (ctx.myLast.m.tag === 'rkcb' || ctx.myLast.m.tag === 'kback');
   const decide = h => {
     const mine = keycards(h, tr);
     let theirs = opts[0];
     // round 29 (rki): 5C (1 or 4) opposite my one key card is read as 4 from 12 points shown, not 9; the higher answer needs the points for it
     const rki = !BID_OFF('rki'), lo9 = BID_OFF('rkinfer') ? 12 : rki && opts[0] === 1 ? (BID_K('rk1') ?? 12) : 9;
-    if (opts.length > 1 && mine + opts[1] <= 5 && (mine + opts[0] <= 2 && ctx.P.lo >= lo9 || mine + opts[0] < 2) && (!rki || ctx.P.hi >= 4 * opts[1] - 1)) theirs = opts[1];
+    if (opts.length > 1 && mine + opts[1] <= 5 && (mine + opts[0] <= 2 && ctx.P.lo >= lo9 || mine + opts[0] < 2) && (!rki || ctx.P.hi >= 4 * opts[1] - 1) && !(k1h && mine === 1 && opts[0] === 1)) theirs = opts[1]; // (r32 k1h: with one key card read 1 and sign off; partner with 4 bids the slam)
     if (!BID_OFF('rkhcp')) { // round 26: the opponents cannot hold the key cards the lower answer leaves them (2C 2D 2N 3C 3H 4N 5D: 0 opposite 22+ is 3 or 5)
       const oppMax = 40 - h.H - ctx.P.lo, hasK = h.has[tr].includes('K'), cost = n => n <= 0 ? 0 : hasK ? 4 * n : 3 + 4 * (n - 1);
       for (const o of opts) if (o >= theirs && mine + o <= 5) { theirs = o; if (cost(5 - mine - o) <= oppMax - (BID_K('rkm') ?? 2)) break; }
@@ -1984,9 +1993,9 @@ function rkcbPlace(ctx, pl, tr) {
       if (ask) return ask;
       return '6' + tr;
     }
-    if (!qKnown && q5 && tot >= (BID_K('g5') ?? (BID_OFF('sl19') ? 32 : 31))) return q5; // (r30 kh5: all key cards, ask for the queen)
-    if (qKnown && tot >= (BID_K('g7') ?? (BID_OFF('sl19') ? 36 : 35))) return '7' + tr;
-    if (qKnown && tot >= (BID_K('g5') ?? (BID_OFF('sl19') ? 32 : 31)) && ctx.ok('5N') && !BID_OFF('kask')) return '5N';
+    if (!qKnown && q5 && tot >= G5(ctx, h, tr)) return q5; // (r30 kh5: all key cards, ask for the queen)
+    if (qKnown && tot >= G7(ctx, h, tr)) return '7' + tr;
+    if (qKnown && tot >= G5(ctx, h, tr) && ctx.ok('5N') && !BID_OFF('kask')) return '5N';
     return '6' + tr;
   };
   const T = [];
@@ -2728,7 +2737,7 @@ function chooseCall(hand, seat, auction, vul) {
   call = slamAsk(ctx, h, T, call) || slamCtl(ctx, h, T, call) || natRescue(ctx, h, T, call) || call;
   call = kcAsk(ctx, h, T, call) || call;
   call = kbAsk(ctx, h, T, call) || call;
-  if (kcPlaced(ctx, call)) call = 'P';
+  if (kcPlaced(ctx, call) && !(T && T.k1h && callSrc === 'table')) call = 'P';
   let why = null; // a judgement double says why: the defence it expects
   const jx = extra => { if (!judgeX(ctx, h, extra)) return false; why = penaltyWhy(judgeX.last); return true; };
   if (call === 'P' && !(callSrc === 'table' && T.some(d => d.c === 'P' && isDepo(d.m))) && jx(0) && !BID_OFF('pjx')) call = 'X'; // (r32 kci: not over the DEPO pass, which shows key cards)

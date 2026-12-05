@@ -174,6 +174,9 @@ const MEAN = [
   M('card', 'Their 1NT doubled by partner: penalty', '1N X', { alert: /^Penalty/ }),
   // Slams
   M('card', 'Roman Key Card Blackwood 1430: 5{C} 1/4', '1S P 2N P 3N P 4N P 5C', { alert: /^1 or 4 key cards/ }),
+  M('card', 'partner with 4 key cards bids six', '1S P 2N P 3N P 4N P 5C P 5S P 6S', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
+  M('card', 'partner with 4 key cards bids six', '1D P 2C P 3C P 4D P 4H P 5C P 6C', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
+  M('card', 'partner with 4 key cards bids six', '1H P 2N P 3N P 4N P 5C P 5H P 6H', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', 'Kickback for a minor', '1D P 2C P 3C P 4D', { alert: /^Kickback \(1430\) for clubs/ }),
   M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D X', { alert: /^DEPO over their bid: 0, 2 or 4 key cards/ }),
   M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D P', { alert: /^DEPO over their bid: 1, 3 or 5 key cards/ }),
@@ -401,6 +404,7 @@ robot('card', T1430, RK, '5S', (e, h) => kc(h, 'S') === 2 && hasQ(h, 'S'), { min
 robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D', 'X', (e, h) => kc(h, 'S') % 2 === 0, { min: 30, own: false });
 robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D', 'P', (e, h) => kc(h, 'S') % 2 === 1, { min: 30, own: false });
 robot('card', 'over a double the answers are unchanged', '1H P 1S P 2C P 4D X', '4H', (e, h) => kc(h, 'C') === 1 || kc(h, 'C') === 4, { min: 20, own: false });
+robot('card', 'partner with 4 key cards bids six', '1H P 2N P 3N P 4N P 5C P 5H P', '6H', (e, h) => kc(h, 'H') >= 4, { min: 5, own: false });
 robot('card', 'With hearts as trumps, 5{H} shows 2 key cards with or without the queen', '1H P 2N P 3N P 4N P', '5H', (e, h) => kc(h, 'H') === 2, { min: 50, own: false });
 robot('rkcb', '1430: 5♣ 1 or 4, 5♦ 0, 3 or 5, 5♥ 2 without the trump queen, 5♠ 2 with it', '1H P 2N P 3N P 4N P', '5D', (e, h) => [0, 3, 5].includes(kc(h, 'H')), { min: 50, own: false });
 // Control ask: the asker holds two or more cards in the asked suit without the ace or king; with the ask switched off
