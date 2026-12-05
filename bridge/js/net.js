@@ -3,7 +3,7 @@
 // so it can use js/render.js helpers ($, toast, render, T, ...).
 
 const Net = {
-  ws: null, code: null, retry: 0, gotState: false, pingTimer: null, lastMsg: 0, onFirst: null, hist: [], other: [], chat: [], chatSent: [],
+  ws: null, code: null, retry: 0, gotState: false, out: null, outTimer: null, pingTimer: null, lastMsg: 0, onFirst: null, hist: [], other: [], chat: [], chatSent: [],
   open(code, onFirst) {
     this.close();
     this.code = code; this.retry = 0; this.gotState = false; this.onFirst = onFirst;
@@ -49,6 +49,7 @@ const Net = {
           this.chatSent = this.chatSent.filter(c => !this.chatSeen(c) && Date.now() - c.at < 120e3);
           if (back) for (const c of this.chatSent) if (c.ws !== ws && ws.readyState === 1) { ws.send(JSON.stringify(c.msg)); c.ws = ws; }
         }
+        if (this.out && (outDone(this.out, T) || Date.now() - this.out.at > OUT_MS)) this.setOut(null, true); // the table has answered the move on its way (drawn just below)
         if (this.pending) { const p = this.pending; this.pending = null; if (p.mark === playMark(T) && ws.readyState === 1) { ws.send(JSON.stringify(p.msg)); if (RESEND.has(p.msg.name)) this.sent = { msg: p.msg, mark: p.mark, ws, at: Date.now() }; } else toast('The table moved on while you were reconnecting, so your move wasn\'t sent.'); }
         render();
       } else if (m.type === 'think') { // friends mode: work out a robot's card for the server
@@ -59,7 +60,7 @@ const Net = {
         // chat lines sent on this connection and not seen in the chat were dropped by the flood limit: put them back in an empty box (round 26)
         const box = $('chatInput'), lost = slow ? this.chatSent.filter(c => c.ws === ws && !this.chatSeen(c)) : [];
         if (lost.length && box && !box.value.trim()) box.value = lost.map(c => String(c.msg.args[0] ?? '')).join(' ').slice(0, 200);
-        this.chatSent = []; toast(m.msg);
+        this.chatSent = []; if (!slow) this.setOut(null); toast(m.msg);
       }
       else if (m.type === 'notfound') {
         const wasOpen = this.gotState, gone = this.code; this.close(); forgetTable(gone); setJoinState(null); goneTables.set(gone, Date.now());
@@ -103,8 +104,12 @@ const Net = {
   },
   send(msg) {
     if (msg.type === 'act' && RESEND.has(msg.name) && T && !T.local && !T.masked && msg.pm === undefined) msg = { ...msg, pm: progMark(T) };
+    // a second card, call, undo, claim or Next while the first is still on its way: dropped (see OUT)
+    const o = this.out;
+    if (msg.type === 'act' && o && o.name === msg.name && T && !outDone(o, T) && Date.now() - o.at < OUT_MS) return false;
     if (this.ws && this.ws.readyState === 1) {
       this.ws.send(JSON.stringify(msg));
+      if (msg.type === 'act' && OUT.has(msg.name) && T && !T.local) this.setOut({ name: msg.name, card: msg.name === 'card' ? msg.args[1] : null, t: T, at: Date.now() });
       if (msg.type === 'act' && msg.name !== 'chat') this.sent = null; // only the latest move may be sent again (a card then an undo: never the card again)
       if (msg.type === 'act' && RESEND.has(msg.name) && T && !T.local) { this.sent = { msg, mark: playMark(T), ws: this.ws, at: Date.now() }; this.probe(8000); }
       else if (msg.type === 'act' && msg.name === 'chat') { this.chatSent = this.chatSent.concat({ msg, ws: this.ws, at: Date.now() }).slice(-10); this.probe(8000); }
@@ -116,7 +121,17 @@ const Net = {
     toast('Not connected yet. Your move wasn\'t sent, so try again in a moment.');
     return false;
   },
+  // A move on its way: the page shows it at once (the card picked, the bidding box or the button greyed, see style.css
+  // #tableView.out-*) and doesn't send it twice, until the table's answer comes (or OUT_MS).
+  setOut(o, quiet) {
+    const was = this.out; this.out = o; clearTimeout(this.outTimer);
+    const tv = $('tableView'); if (tv) for (const n of OUT) tv.classList.toggle('out-' + n, !!o && o.name === n);
+    if (o && o.card) { selCard = o.card; renderHand(); renderFelt(); } // the card shows picked (as a card chosen with confirm-before-play)
+    else if (was && was.card && selCard === was.card) { selCard = null; if (T && !quiet) render(); } // (an error: the card is back in the hand)
+    if (o) this.outTimer = setTimeout(() => { if (this.out === o) this.setOut(null); }, OUT_MS);
+  },
   close() {
+    if (this.out) this.setOut(null);
     const ws = this.ws; this.ws = null; this.code = null; this.pending = null; this.sent = null; this.chatQueue = []; this.chatSent = []; clearInterval(this.pingTimer); setConn('');
     if (ws) try { ws.close(1000); } catch (e) { }
   },
@@ -131,6 +146,21 @@ window.addEventListener('offline', () => { if (Net.ws && Net.code) Net.reconnect
 // Each carries pm (the server's progressMark when it was made): the server ignores it at another position, so a
 // first copy that arrives late after the copy sent again is not applied twice.
 const RESEND = new Set(['card', 'call', 'next']);
+// Moves the page waits for the table to answer before it sends another of the same kind (round 32: with 2.3 s round
+// trips two taps on Undo took back two cards; a second tap on a card or call did nothing but looked dead). OUT_MS: give
+// up waiting (the connection checks in probe/reconnect deal with a move lost on a dead connection).
+const OUT = new Set(['card', 'call', 'undo', 'claim', 'next']), OUT_MS = 15000;
+// Has the table answered move o (made at table o.t)? A card, call or Next: the game has moved on. An undo: a call or card
+// fewer, or a request open (robots' cards arriving meanwhile are no answer). A claim: any later table (robots
+// answer one at once, so the open claim may never be seen).
+const nMoves = t => t.auction.length + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
+function outDone(o, t) {
+  const a = o.t;
+  if (t.id !== a.id || t.board !== a.board || t.phase !== a.phase) return true;
+  if (o.name === 'undo') return nMoves(t) < nMoves(a) || !!t.undoReq !== !!a.undoReq;
+  if (o.name === 'claim') return t.version !== a.version;
+  return progMark(t) !== progMark(a) || !!t.claim !== !!a.claim || !!t.undoReq !== !!a.undoReq;
+}
 const progMark = t => t.board + ':' + t.auction.length + ':' + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
 let watchers = 0;
 // Tables found closed in the last minute: the lobby leaves them out (the server's list can lag a few seconds behind

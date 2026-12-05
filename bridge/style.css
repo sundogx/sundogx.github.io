@@ -301,6 +301,12 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .bcard.dbl { background: var(--dbl); color: #fff; }
 .bcard.rdbl { background: var(--rdbl); color: #fff; }
 #bidArea.idle .bbox { opacity: .75; } /* between your turns in the auction: kept in place, greyed out */
+/* a move on its way to the server (js/net.js setOut; slow connections): the box greys out as between turns, the hand and
+   the button wait for the answer (the card sent shows picked) */
+#tableView.out-call #bidArea .bbox { opacity: .75; pointer-events: none; }
+#tableView.out-card :is(#myHand, #felt) .card, #tableView.out-card #felt .rk.play { pointer-events: none; }
+#tableView.out-card :is(#myHand, #felt) :is(.card, .rk).sel { opacity: .7; } /* (fainter than a card only picked with confirm-before-play) */
+#tableView.out-undo #undoBtn, #tableView.out-claim #claimBtn { opacity: .6; pointer-events: none; }
 .confirmrow { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
 .confirmrow .btn { min-width: 110px; font-size: 16px; }
 .alertrow { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; }

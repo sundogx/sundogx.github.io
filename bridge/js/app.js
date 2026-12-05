@@ -986,7 +986,10 @@ function openOnline(code) {
     $('myHand').innerHTML = ''; $('bidArea').classList.add('hidden'); closeModal();
   }
   wasMyTurn = false; $('alertChk').checked = false; $('alertText').classList.add('hidden');
-  setTimeout(() => { if (Net.code === code && !Net.gotState) toast('Still trying to reach the table. Check your connection.', 4000); }, 5000);
+  // no table after 5 s: say so if the connection has failed; one still opening (a slow network: wss takes about 4 round
+  // trips, 9 s at the 2.3 s seen in round 32) gets until 12 s
+  const still = () => Net.code === code && !Net.gotState;
+  setTimeout(() => { if (still()) setTimeout(() => { if (still()) toast('Still trying to reach the table. Check your connection.', 4000); }, Net.retry > 0 ? 0 : 7000); }, 5000);
   // from the lobby: say that something is happening (the table opens once it answers), with a way to give up
   if (!$('home').classList.contains('hidden')) setJoinState(code);
   Net.open(code, () => {

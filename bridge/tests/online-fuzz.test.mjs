@@ -30,6 +30,11 @@ async function client(code, name) {
   return c;
 }
 const post = body => fetch(BASE + '/api/tables', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+// waits scale with the round trip (a slow network: node tests/lib/lagproxy.mjs 8873 8872 1150 300, BRIDGE_URL=http://localhost:8873)
+let RTT = Infinity;
+for (let i = 0; i < 3; i++) { const t0 = Date.now(); await (await fetch(BASE + '/api/tables')).arrayBuffer(); RTT = Math.min(RTT, Date.now() - t0); }
+const WAIT = Math.max(4000, 4 * RTT + 3000);
+const until = async (cond, ms = WAIT) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await sleep(50); return !!cond(); };
 const SEATS = ['N', 'E', 'S', 'W'];
 const CALLS = ['P', 'X', 'XX', '1C', '1D', '1H', '1S', '1N', '2C', '2N', '3N', '4H', '4S', '6N', '7N', '8C', '0N', '1Z'];
 const JUNK = [null, undefined, 0, -1, 1e308, 'N', 'Z', '__proto__', 'constructor', 'toString', '', 'x'.repeat(3000), {}, [], { __proto__: { x: 1 } }, { replay: 1 }, { replay: '__proto__' }, true, 'SA', 'S2', ['S'], { boardLimit: 'Infinity' }, { friends: true, locked: true, kibSee: false, undoAsk: true, allowUndo: true, boardLimit: 5 }];
@@ -66,7 +71,7 @@ function sane(t, label) {
 }
 const { code } = await (await post({ secret: sec('Ann'), name: 'Ann', tableName: 'fuzz ' + SEED, priv: true })).json();
 const a = await client(code, 'Ann'), b = await client(code, 'Bob');
-await sleep(500); b.act('sit', 'N'); a.act('robot', 'E'); a.act('robot', 'W'); await sleep(800);
+await until(() => a.st && b.st); b.act('sit', 'N'); a.act('robot', 'E'); a.act('robot', 'W'); await until(() => a.t().seats.N && a.t().seats.E && a.t().seats.W); await sleep(800);
 const players = [a, b], boards = new Set();
 for (let round = 1; round <= ROUNDS; round++) {
   // fill empty seats with robots (a kick or a stand-up mid-board leaves one), so the boards go on
@@ -78,9 +83,9 @@ for (let round = 1; round <= ROUNDS; round++) {
     else sensible(c);
     await sleep(40 + rnd() * 80);
   }
-  await sleep(600);
+  await sleep(600 + RTT);
   const o = await client(code, 'Look' + round);
-  let got = false; for (let i = 0; i < 80 && !got; i++) { if (o.st) got = true; else await sleep(50); }
+  const got = await until(() => o.st);
   const t = o.t();
   if (!check(got, `round ${round}: a new onlooker gets the table`)) break;
   sane(t, `round ${round}`);
