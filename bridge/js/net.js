@@ -18,13 +18,20 @@ const Net = {
       if (this.ws !== ws) return;
       this.retry = 0; this.lastMsg = Date.now(); setConn('');
       ws.send(JSON.stringify({ type: 'hello', secret: me.secret, name: me.name }));
+      pingAt = Date.now(); ws.send('ping'); // (its pong times the round trip: see sendRtt)
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.check(ws), 25000);
     };
     let fresh = true; // this connection's first table state not seen yet
+    // The round trip of the ping sent with the hello (the runtime answers it, so the page's own network time), told to
+    // the table once it knows who we are (after the first state): it sizes how long the table waits for this page's
+    // answer to a robot's card (src/table-room.js thinkWait). Older tables ignore the message.
+    let pingAt = 0, rtt = null;
+    const sendRtt = () => { if (rtt != null && this.ws === ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'rtt', ms: rtt })); rtt = null; } };
     ws.onmessage = e => {
       if (this.ws === ws) this.lastMsg = Date.now();
-      if (e.data === 'pong' || this.ws !== ws) return;
+      if (e.data === 'pong') { if (pingAt && this.ws === ws) { rtt = Date.now() - pingAt; pingAt = 0; if (!fresh) sendRtt(); } return; }
+      if (this.ws !== ws) return;
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m.type === 'state') {
         const first = !this.gotState; this.gotState = true;
@@ -40,6 +47,7 @@ const Net = {
         // a move sent on a connection that turned out to be dead (no close seen yet: a network change, a phone
         // waking up) never arrived if the table is where it was: send it again once, on the new connection
         const sent = this.sent, back = fresh; fresh = false;
+        if (back) sendRtt();
         if (sent && (sent.ws !== ws || sent.mark !== playMark(T))) {
           this.sent = null;
           if (back && sent.ws !== ws && !this.pending && sent.mark === playMark(T) && Date.now() - sent.at < 120e3) this.pending = sent;
@@ -86,7 +94,7 @@ const Net = {
   check(ws = this.ws) {
     if (!ws || this.ws !== ws) return;
     if (ws.readyState === 1) {
-      if (Date.now() - this.lastMsg > 60000) { this.probe(10000); return; }
+      if (Date.now() - this.lastMsg > (document.hidden ? 60000 : 30000)) { this.probe(10000); return; }
       ws.send('ping');
     }
   },

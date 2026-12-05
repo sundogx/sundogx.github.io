@@ -238,6 +238,9 @@ export class TableRoom extends DurableObject {
     let u = this.att(ws) || {};
     if (u.uid && Date.now() - (u.seen || 0) > Math.min(20e3, staleMs / 4)) { u = { ...u, seen: Date.now() }; this.setAtt(ws, u); } // (see stale)
     if (u.uid && m.type === 'thought') { this.thought(m, u, ws); return; }
+    // the page's own round trip (js/net.js: the ping sent with its hello): kept if it is below the one measured at
+    // hello, which also counts any delay before the page said hello
+    if (u.uid && m.type === 'rtt') { const ms = Math.round(Number(m.ms)); if (ms >= 0 && ms < 20e3 && !(u.rtt <= ms)) this.setAtt(ws, { ...u, rtt: ms }); return; }
     if (!u.uid || m.type !== 'act') return;
     // rate limits per person and per connection (a new identity on the same connection gets no fresh allowance)
     const isChat = m.name === 'chat';

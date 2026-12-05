@@ -207,6 +207,9 @@ if (STALE) {
     const t = a.t();
     if (t.phase === 'done') { a.act('next'); await sleep(500); continue; }
     if (t.phase === 'auction') { if (auctionTurn(t.dealer, t.auction) === 'N') r.act('call', 'P'); await sleep(200); continue; }
+    // a robot declarer's claim waits for Rex too when he is its dummy (he sees both hands): accept it, or the board
+    // never ends and no try comes (a robot South declaring failed about one run in five, round 32)
+    if (t.claim && t.claim.need.includes('N') && !t.claim.acc.N) { r.act('respond', true); await sleep(300); continue; }
     const tr = t.play.tricks[t.play.tricks.length - 1];
     if (t.claim || t.undoReq || waitingFor(t) !== 'N') { await sleep(100); continue; }
     if (tr && tr.cards.length === 3) { const s0 = playTurn(t.play, t.contract); r.act('card', s0, legal(r, s0)[0]); await sleep(300); continue; } // (a trick's last card: the next pause differs)
