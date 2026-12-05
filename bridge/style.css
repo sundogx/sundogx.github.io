@@ -58,7 +58,7 @@ html[data-contrast="high"] {
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
 button { font: inherit; color: inherit; cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, #tCode:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button:disabled { cursor: not-allowed; opacity: .4; }
 input[type=text] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; }
 .red { color: var(--card-red); }
@@ -960,7 +960,8 @@ ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-heigh
 .minipick .bcard:focus-visible { box-shadow: 0 0 0 1.5px var(--brass); }
 .waitmsg .note { color: inherit; opacity: .8; font-family: var(--sans, inherit); font-size: 13px; margin-top: 4px; }
 /* feature: claimrest: Claim the rest, under "South to lead" when every card in the hand on lead is a winner */
-.waitmsg .crest { margin-top: 8px; font-family: var(--sans, inherit); color: var(--ink); border: 1px solid var(--brass); }
+.waitmsg .crest, .crestslot .crest { margin-top: 8px; font-family: var(--sans, inherit); color: var(--ink); border: 1px solid var(--brass); }
+.crestslot .crest { margin: 0; width: calc(var(--tw) * var(--tk)); height: calc(var(--th) * var(--tk)); padding: 2px; min-width: 0; white-space: normal; line-height: 1.25; } /* mid-trick: card-sized, where the card to play goes */
 fieldset.pm { border: 0; padding: 0; margin: 0 0 10px; }
 fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
 @media (max-width: 560px) { .banner.minipick { padding: 6px; } .minipick .mgrid { gap: 3px; margin-top: 3px; } .minipick .bcard { font-size: 14px; padding: 3px 0; } .minipick .ml { font-size: 11px; margin-top: 0; } }

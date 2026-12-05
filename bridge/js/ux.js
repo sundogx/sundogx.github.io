@@ -49,7 +49,12 @@ document.documentElement.classList.add('home-ready'); // style.css shows the hom
   if (!code || !title || typeof MutationObserver === 'undefined') return;
   const line = document.createElement('span'); line.className = 'code'; line.id = 'moreCode';
   title.after(line);
-  const sync = () => { if (line.textContent !== code.textContent) line.textContent = code.textContent; };
+  // small36 (review r31 F3): a button for the keyboard too (Tab, then Enter or Space shows the code), while it has a code;
+  // still the span, so it looks the same
+  code.setAttribute('role', 'button');
+  const sync = () => { if (line.textContent !== code.textContent) line.textContent = code.textContent; code.tabIndex = code.textContent ? 0 : -1; };
   new MutationObserver(sync).observe(code, { childList: true, characterData: true, subtree: true }); sync();
-  code.addEventListener('click', () => { if (code.textContent && code.scrollWidth > code.clientWidth + 1 && typeof toast === 'function') toast(code.textContent); });
+  const show = all => { if (code.textContent && (all || code.scrollWidth > code.clientWidth + 1) && typeof toast === 'function') toast(code.textContent); };
+  code.addEventListener('click', () => show(false));
+  code.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(true); } });
 })();

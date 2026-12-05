@@ -422,7 +422,7 @@ function renderFelt() {
       center = `<div class="trick ${full && t.phase === 'play' ? 'full' : ''}" ${full && t.phase === 'play' ? 'data-cleartrick="1" title="Tap to clear"' : ''}>${tr.cards.map(pc => {
         const pos = Object.keys(o).find(k => o[k] === pc.seat);
         return `<div class="tslot ${pos}">${cardHTML(pc.card, pc.seat === win ? 'win' : '', 'tabindex="-1"')}</div>`;
-      }).join('')}</div>`;
+      }).join('')}${!full && typeof ClaimRest !== 'undefined' ? ClaimRest.midHTML(t, Object.keys(o).find(k => o[k] === turnSeat(t))) : '' /* feature: claimrest */}</div>`;
     } else if (t.phase === 'play') {
       if (!tricks.some(x => x.cards.length)) {
         const ld = nextSeat(t.contract.declarer);

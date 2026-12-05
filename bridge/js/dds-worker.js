@@ -69,6 +69,7 @@ async function warm() {
 }
 self.onmessage = async e => {
   const m = e.data;
+  if (!m || typeof m !== 'object') return;
   if (m.wasm) { if (!modP) modP = Promise.resolve(m.wasm); return; }
   if (m.warm) { try { await warm(); } catch (err) { } return; }
   if (m.leadSamples) { // opening lead: results stream back one by one, so the page keeps them if time runs out
@@ -103,6 +104,7 @@ self.onmessage = async e => {
     } catch (err) { self.postMessage({ k, card: null, prefer, claim, error: String(err && err.message || err) }); }
     return;
   }
+  if (!m.h) return; // small36: not a message it knows (e.g. a test's probe); before, strain(undefined) threw to worker.onerror
   const { k, h, st } = m;
   try { await strain(h, st, (decl, s2, v) => self.postMessage({ k, decl, st: s2, v })); }
   catch (err) { setTimeout(() => { throw err; }); return; } // reaches the page's worker.onerror

@@ -1,4 +1,5 @@
-// Claim the rest (js/claimrest.js): offered at the start of a trick when every card in the hand on lead is a winner; one tap claims them all.
+// Claim the rest (js/claimrest.js): offered at the start of a trick when every card in the hand on lead is a winner, and in the
+// middle of a trick when the hand to play surely wins it and holds only winners; one tap (or key C) claims them all.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/claimrest.pw.mjs [--shots=dir]
 import { chromium, serve, sleep } from './lib/pw.mjs';
 const shots = (process.argv.find(a => a.startsWith('--shots=')) || '').slice(8);
@@ -13,43 +14,54 @@ for (const [name, w, h] of [['desk', 1280, 800], ['phone', 390, 844], ['side', 8
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(srv.base); await sleep(1000);
   await page.evaluate(() => startPractice(true)); await sleep(500);
-  // play boards (first legal card, robots claims declined by the page's own flow) until the offer shows
+  for (const mode of ['mid', 'start']) {
+  const how = mode === 'start' && !mob ? 'key' : mob ? 'tap' : 'click';
+  // play boards (highest legal card, robots' claims accepted) until the offer shows: mid = in the middle of a trick, start = on lead
   let found = false, wrong = 0;
   for (let i = 0; i < 600 && !found; i++) {
-    const r = await page.evaluate(() => {
-      // as play starts, South gets thirteen top cards at 7NT: after West's lead South is on lead with only winners
-      if (T.phase === 'play' && !T.play.tricks.length && !T.crSet) {
+    const r = await page.evaluate(mode => {
+      // as play starts, South gets thirteen top cards at 7NT: South's first card wins trick 1 and leaves only winners
+      if (T.phase === 'play' && !T.play.tricks.length && T.crSet !== T.board) {
         const S = ['SA', 'SK', 'SQ', 'SJ', 'HA', 'HK', 'HQ', 'HJ', 'DA', 'DK', 'DQ', 'CA', 'CK'], rest = [];
         for (const su of SUITS) for (const r of RANKS) if (!S.includes(su + r)) rest.push(su + r);
-        T.hands = { S, N: rest.slice(0, 13), E: rest.slice(13, 26), W: rest.slice(26) }; T.contract = { level: 7, strain: 'N', doubled: 0, declarer: 'S' }; T.crSet = 1; render(); return 'set';
+        T.hands = { S, N: rest.slice(0, 13), E: rest.slice(13, 26), W: rest.slice(26) }; T.contract = { level: 7, strain: 'N', doubled: 0, declarer: 'S' }; T.crSet = T.board; render(); return 'set';
       }
       if (T.phase === 'done') { doAct('next'); return 'next'; }
       if (T.claim) { if (T.claim.need && T.claim.need.includes(mySeat(T)) && !(T.claim.acc || {})[mySeat(T)]) doAct('respond', true); return 'claim'; }
+      const ts = turnSeat(T), tr = T.play && T.play.tricks[T.play.tricks.length - 1], mid = !!tr && tr.cards.length < 4;
       const b = document.querySelector('#felt [data-claimrest]');
-      if (b) return 'offer';
-      const ts = turnSeat(T); if (!ts || controllerOf(T, ts) !== mySeat(T)) return 'wait';
+      if (b && (mode === 'mid') === mid) return 'offer';
+      if (!ts || controllerOf(T, ts) !== mySeat(T)) return 'wait';
       if (T.phase === 'auction') { doAct('call', 'P'); return 'call'; }
       const l = myLegal(T, ts); if (!l.length) return 'wait';
       // offered must mean: the side really takes every trick left double dummy (checked here with the claim solver)
-      if (ClaimRest.offered(T)) return claimHolds(T, ts, 13 - completedTricks(T.play).length) === false ? 'false-offer' : 'offer-hidden';
+      if (ClaimRest.offered(T) && !b) return 'wait'; // a finished trick still shown: the offer comes as it clears
+      if (b && claimHolds(T, mySeat(T), 13 - completedTricks(T.play).length) === false) return 'false-offer';
       doAct('card', ts, l.reduce((a, c) => rankOf(c) > rankOf(a) ? c : a)); return 'card';
-    });
-    if (r === 'false-offer') wrong++; if (r === 'offer') found = true; else await sleep(r === 'wait' ? 120 : 40);
+    }, mode);
+    if (r === 'false-offer') { wrong++; console.log(r); break; }
+    if (r === 'offer') found = true; else await sleep(r === 'wait' ? 120 : 40);
   }
-  check(found, `${name}: Claim the rest offered`); check(!wrong, `${name}: no offer that fails double dummy`);
-  if (!found) { await ctx.close(); continue; }
+  check(found, `${name}: Claim the rest offered (${mode} of a trick)`); check(!wrong, `${name}: no offer that fails double dummy (${mode})`);
+  if (!found) continue;
   await sleep(300);
-  if (shots) await page.screenshot({ path: `${shots}/claimrest-${name}.png` });
+  if (shots) await page.screenshot({ path: `${shots}/claimrest-${name}-${mode}.png` });
   const btn = await page.$('#felt [data-claimrest]');
   const box = await btn.boundingBox();
-  check(box && box.x >= 0 && box.x + box.width <= w && box.y >= 0 && box.y + box.height <= h, `${name}: the button is on screen`);
-  const before = await page.evaluate(() => ({ left: 13 - completedTricks(T.play).length, side: sideOf(controllerOf(T, turnSeat(T))), b: T.board, n: T.history.length }));
-  if (mob) await btn.tap(); else await btn.click();
+  check(box && box.x >= 0 && box.x + box.width <= w && box.y >= 0 && box.y + box.height <= h, `${name}: the button is on screen (${mode})`);
+  // the button covers no card in the trick
+  const cover = await page.evaluate(() => { const b = document.querySelector('#felt [data-claimrest]').getBoundingClientRect();
+    return [...document.querySelectorAll('#felt .tslot:not(.crestslot) .card')].some(c => { const r = c.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; }); });
+  check(!cover, `${name}: the button covers no card of the trick (${mode})`);
+  const before = await page.evaluate(() => ({ left: 13 - completedTricks(T.play).length, b: T.board, n: T.history.length }));
+  if (how === 'key') { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.keyboard.press('c'); }
+  else if (how === 'tap') await btn.tap(); else await btn.click();
   await sleep(800);
   const after = await page.evaluate(() => ({ phase: T.phase, lt: !!document.querySelector('#modalRoot .modal'), last: T.history[T.history.length - 1] }));
-  check(after.phase === 'done' && after.last && after.last.board === before.b, `${name}: the claim of ${before.left} was accepted and the board ended`);
-  check(!after.lt, `${name}: the tap didn't open the last trick`);
-  if (shots) await page.screenshot({ path: `${shots}/claimrest-${name}-done.png` });
+  check(after.phase === 'done' && after.last && after.last.board === before.b, `${name}: the claim of ${before.left} (${how}) was accepted and the board ended`);
+  check(!after.lt, `${name}: the ${how} didn't open the last trick`);
+  if (shots) await page.screenshot({ path: `${shots}/claimrest-${name}-${mode}-done.png` });
+  }
   check(!errs.length, `${name}: no errors ${errs.join(' | ')}`);
   await ctx.close();
 }

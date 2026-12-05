@@ -619,7 +619,7 @@ function showOptions() {
     <div class="row" style="margin:4px 0 8px"><button class="btn small" data-import="1">Import a deal (PBN or LIN)</button></div><!-- feature: share -->
     <div class="kbdhelp"><h3 style="font-size:16px;margin-top:14px">Keyboard shortcuts</h3>
     <table class="reslist"><tr><td>Bidding</td><td><b>1</b>–<b>7</b> then <b>C D H S N</b> to bid, <b>P</b> pass, <b>X</b> double or redouble, <b>Enter</b> to confirm</td></tr>
-    <tr><td>Playing</td><td><b>←</b> <b>→</b> choose a card, <b>Enter</b> to play it</td></tr>
+    <tr><td>Playing</td><td><b>←</b> <b>→</b> choose a card, <b>Enter</b> to play it, <b>C</b> claim the rest (when offered)</td></tr>
     <tr><td>Anytime</td><td><b>L</b> last trick, <b>H</b> hint (when hints are on), <b>N</b> next board, <b>?</b> this window, <b>Esc</b> close a window</td></tr>
     <tr><td>Replay</td><td><b>←</b> <b>→</b> step through the play</td></tr></table></div>`);
   m.querySelectorAll('[data-pref]').forEach(cb => cb.addEventListener('change', () => {
@@ -685,6 +685,7 @@ document.addEventListener('keydown', e => {
   if (k === 'Escape' && selCard) { selCard = null; renderHand(); renderFelt(); }
   if (k === 'l' && !$('lastTrickBtn').disabled) showLastTrick();
   else if (k === 'h' && hintOK(T)) { showHint(); e.preventDefault(); }
+  else if (k === 'c' && typeof ClaimRest !== 'undefined' && ClaimRest.offered(T)) { ClaimRest.claim(); e.preventDefault(); } /* feature: claimrest */
   else if (k === 'n' && T.phase === 'done' && $('tableView').querySelector('[data-next]')) { doAct('next'); e.preventDefault(); } // a phone held sideways shows the panel under the hand (#playInfo)
   else if (k === '?') { showOptions(); e.preventDefault(); }
 });

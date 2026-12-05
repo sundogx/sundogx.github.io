@@ -8,10 +8,16 @@
 // The test is plain and sure: in each suit every card of the leader's beats every other card still in play (partner's too,
 // so the suit can't block), and in a suit contract the opponents can't ruff: they have no trumps left, or the leader's
 // trumps are all top and at least as many as all trumps out, so drawing them first leaves the rest good.
+// In the middle of a trick (round 32, crest36) it is offered when the hand to play has a card that surely wins the trick
+// and leaves only winners, or (declarer's side) the partner's card already played surely wins and partner's hand is all
+// winners: "surely" again from visible cards only (every card out may be held by any later player, who may ruff).
+// Key C claims too (js/app.js keyboard).
 const ClaimRest = {
   // all of `hand` wins, leading from it; `out`: cards that may be in an opponent's hand; `partner`: partner's known cards
   allWinners(hand, out, partner, strain) {
-    if (hand.length < 2) return false; // the last trick plays itself
+    return hand.length >= 2 && this.sure(hand, out, partner, strain); // the last trick plays itself
+  },
+  sure(hand, out, partner, strain) {
     const others = out.concat(partner);
     for (const s of SUITS) {
       const mine = hand.filter(c => suitOf(c) === s);
@@ -25,11 +31,30 @@ const ClaimRest = {
     }
     return true;
   },
+  // card x, played after y, beats y whatever was led: higher in y's suit, or a trump on a plain card
+  beats(x, y, strain) { return suitOf(x) === suitOf(y) ? rankOf(x) > rankOf(y) : strain !== 'N' && suitOf(x) === strain; },
+  // the hand to play (`hand`, seat ts) in the middle of trick `tr`: some card gives the claimer's side this trick and every one after.
+  // known: partner's cards are seen (declarer and dummy); otherwise they are in `out`.
+  mid(tr, ts, hand, out, partner, known, strain) {
+    if (hand.length < 2) return false;
+    const led = suitOf(tr.cards[0].card), pt = partnerOf(ts), after = [];
+    for (let s = ts, i = tr.cards.length; i < 3; i++) after.push(s = nextSeat(s));
+    const bs = trickWinner(tr, strain), best = tr.cards.find(pc => pc.seat === bs).card;
+    const follow = a => { const f = a.filter(c => suitOf(c) === led); return f.length ? f : a; };
+    // card w, winning now, stays winning: no card out beats it, and a seen partner still to play can go under it
+    const holds = w => !out.some(x => this.beats(x, w, strain)) && (!after.includes(pt) || follow(partner).some(x => !this.beats(x, w, strain)));
+    for (const c of follow(hand)) {
+      const rest = hand.filter(x => x !== c);
+      if (this.beats(c, best, strain)) { if (holds(c) && this.sure(rest, out, partner, strain)) return true; }
+      else if (known && bs === pt && holds(best) && this.sure(partner, out, rest, strain)) return true;
+    }
+    return false;
+  },
   // what the player at seat `mine` sees: the leader's cards, partner's known cards and the cards out (null if not offered)
   view(t, mine) {
     if (!t || t.phase !== 'play' || t.claim || t.timeUp || !mine || !t.contract) return null;
     const tricks = t.play.tricks, tr = tricks[tricks.length - 1];
-    if (!tr || tr.cards.length !== 4) return null; // the start of a trick, after the first
+    if (!tr) return null; // after the opening lead
     const ts = turnSeat(t);
     if (!ts || controllerOf(t, ts) !== mine) return null;
     const dm = dummySeat(t), pt = partnerOf(ts);
@@ -40,13 +65,16 @@ const ClaimRest = {
     for (const x of tricks) for (const pc of x.cards) seen.add(pc.card);
     const out = [];
     for (const s of SUITS) for (const r of RANKS) if (!seen.has(s + r)) out.push(s + r);
-    return { hand, partner, out, left: 13 - completedTricks(t.play).length };
+    return { hand, partner, out, known: known(pt), tr: tr.cards.length < 4 ? tr : null, ts, left: 13 - completedTricks(t.play).length };
   },
   offered(t) {
     const v = this.view(t, mySeat(t));
-    return !!v && v.left === v.hand.length && this.allWinners(v.hand, v.out, v.partner, t.contract.strain);
+    if (!v || v.left !== v.hand.length) return false;
+    return v.tr ? this.mid(v.tr, v.ts, v.hand, v.out, v.partner, v.known, t.contract.strain) : this.allWinners(v.hand, v.out, v.partner, t.contract.strain);
   },
-  html(t) { return this.offered(t) ? '<br><button class="btn small crest" data-claimrest="1" title="All your cards are winners">Claim the rest</button>' : ''; },
+  button: () => '<button class="btn small crest" data-claimrest="1" title="All your cards are winners (C)">Claim the rest</button>',
+  html(t) { return this.offered(t) ? '<br>' + this.button() : ''; },
+  midHTML(t, pos) { return pos && this.offered(t) ? `<div class="tslot ${pos} crestslot">${this.button()}</div>` : ''; }, // mid-trick: in the empty place of the card to play
   claim() {
     if (!this.offered(T)) return;
     const left = 13 - completedTricks(T.play).length, lc = T.chat[T.chat.length - 1];
