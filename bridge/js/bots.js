@@ -1409,6 +1409,10 @@ const clTop = m => 31 - Math.clz32(m); // highest rank in a mask, -1 if none
 const clLow = m => 31 - Math.clz32(m & -m);
 const clPC = new Uint8Array(1 << 13); for (let m = 1; m < 1 << 13; m++) clPC[m] = clPC[m >> 1] + (m & 1); // bits set in a 13-bit rank mask (speed)
 
+// A suit's key (claimSolver's suitKey) with the card of rank r taken out (M: the suit's cards below r, others may be
+// set): its 2 bits go, the bits of the cards below it stay and the rest moves down 2 (speed: suitKey from the key before)
+function clKeyDel(v, r, M) { const i2 = 2 * clPC[M & ((1 << r) - 1)]; return ((v >>> (i2 + 2)) << i2) | (v & ((1 << i2) - 1)); }
+
 // The position on a table: remaining cards as rank masks h[seat * 4 + suit] (seats in SEATS order), the trump suit
 // (-1 at no trumps), the leader of the trick in progress and the cards already played to it. `hands` (remaining
 // cards by seat) replaces the real ones, for trying other layouts.
@@ -1423,7 +1427,6 @@ function claimPos(t, hands) {
 // side: 0 for N-S, 1 for E-W. Returns { win(n), value(), nodes() }: win(n) says whether `side` takes at least n of
 // the remaining tricks (the one in progress included), value() how many it takes; both null past maxNodes.
 let clTable = null, clBufs = null;
-const clPw = new Int32Array(4), clLw = new Int32Array(4);
 function clTT() { // 2^16 entries, made once; entry i is E[8i ... 8i + 7]: the 4 key words, the solve's gen, lo, hi, best (one cache line half)
   if (!clTable) { const n = 1 << 16; clTable = { E: new Int32Array(n * 8), mask: n - 1, gen: 0 }; }
   return clTable;
@@ -1446,53 +1449,63 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   const L0 = (cards + k0) / 4;
   let leader = pos.leader, left = L0, nodes = 0;
 
-  // Tricks a hand can cash in a suit while it keeps the lead: its cards above every other card in the suit, and
-  // all of them once the opponents are out of the suit and partner can't be forced to overtake.
-  function cash(X, su) {
-    const m = h[X * 4 + su]; if (!m) return 0;
-    const pm = h[(X ^ 2) * 4 + su], a = h[((X + 1) & 3) * 4 + su], b = h[((X + 3) & 3) * 4 + su];
-    const tops = clPC[m >>> (clTop(pm | a | b) + 1)];
-    return tops >= Math.max(clPC[a], clPC[b]) && (!pm || clTop(pm) < clLow(m)) ? clPC[m] : tops;
-  }
-  // Tricks the side on lead (L) can surely take straight off. In a trump contract where the opponents have trumps,
-  // only the leader's top trumps count, plus its side winners if those top trumps draw the opponents' trumps.
+  // Bounds on the tricks `side` takes from a trick's start, into bLo / bHi (round 32: one pass over the hands for
+  // what were quick(), topTrumps() and most(), same values) (speed).
+  // quick: tricks the side on lead (L) can surely take straight off. In a trump contract where the opponents have
+  // trumps, only the leader's top trumps count, plus its side winners if those top trumps draw the opponents' trumps.
   // Otherwise: the leader's winners, or the leader's winners, then a low card to partner's winners in one suit and
-  // partner's winners elsewhere (when neither hand has to throw a counted winner meanwhile).
-  function quick(L) {
-    const P = L ^ 2;
-    let oppTr = 0;
-    if (trump >= 0) oppTr = Math.max(clPC[h[((L + 1) & 3) * 4 + trump]], clPC[h[((L + 3) & 3) * 4 + trump]]);
-    if (oppTr) {
-      const m = h[L * 4 + trump], others = h[P * 4 + trump] | h[((L + 1) & 3) * 4 + trump] | h[((L + 3) & 3) * 4 + trump];
-      const tops = m ? clPC[m >>> (clTop(others) + 1)] : 0;
-      if (tops < oppTr) return tops;
+  // partner's winners elsewhere (when neither hand has to throw a counted winner meanwhile). A hand's winners in a
+  // suit while it keeps the lead (cash): its cards above every other card in the suit, and all of them once the
+  // opponents are out of the suit and partner can't be forced to overtake.
+  // topTrumps: sure tricks for a side however play goes: in a trump contract, trumps in one hand above all the
+  // other side's trumps. most: at most this many tricks for a side: a trick won in a suit uses up a card of it in
+  // each of its hands, so no more than the longer holding (plus, in a trump contract, one trick per trump it holds).
+  let bHi = 0;
+  function bounds() {
+    const L = leader, P = L ^ 2, A = (L + 1) & 3, B = (L + 3) & 3, mine = (L & 1) === side;
+    let q = -1;
+    let tS = 0, tO = 0; // topTrumps(side), topTrumps(side ^ 1)
+    if (trump >= 0) {
+      const tL = h[L * 4 + trump], tP = h[P * 4 + trump], tA = h[A * 4 + trump], tB = h[B * 4 + trump];
+      const oppTr = Math.max(clPC[tA], clPC[tB]);
+      if (oppTr) {
+        const tops = tL ? clPC[tL >>> (clTop(tP | tA | tB) + 1)] : 0;
+        if (tops < oppTr) q = tops;
+      }
+      const hiO = clTop(tA | tB) + 1, hiM = clTop(tL | tP) + 1; // (above the leader's opponents' trumps, above the leader's side's)
+      const tMine = Math.max(clPC[tL >>> hiO], clPC[tP >>> hiO]), tOpp = Math.max(clPC[tA >>> hiM], clPC[tB >>> hiM]);
+      if (mine) { tS = tMine; tO = tOpp; } else { tS = tOpp; tO = tMine; }
     }
-    let lc = 0; const pw = clPw, lw = clLw; // (scratch tables: quick() never runs inside itself)
-    for (let su = 0; su < 4; su++) { lc += (lw[su] = cash(L, su)); pw[su] = cash(P, su); }
-    let best = lc;
-    const pc = pw[0] + pw[1] + pw[2] + pw[3];
-    for (let s = 0; s < 4; s++) {
-      if (!pw[s] || !h[L * 4 + s] || clTop(h[L * 4 + s]) > clTop(h[P * 4 + s])) continue; // needs a low card to cross with
-      const lcs = lc - lw[s];
-      if (lcs + pc <= left && lcs + pc > best) best = lcs + pc;
-    }
-    return Math.min(best, left);
-  }
-  // Sure tricks for side X however play goes: in a trump contract, trumps in one hand above all the other side's trumps.
-  function topTrumps(X) {
-    if (trump < 0) return 0;
-    const opp = h[((X + 1) & 3) * 4 + trump] | h[((X + 3) & 3) * 4 + trump], hi = clTop(opp) + 1;
-    return Math.max(clPC[h[X * 4 + trump] >>> hi], clPC[h[(X ^ 2) * 4 + trump] >>> hi]);
-  }
-  // At most this many tricks for side X: a trick won in a suit uses up a card of it in each of X's hands, so no
-  // more than the longer holding (plus, in a trump contract, one trick per trump X holds).
-  function most(X) {
-    let n = 0;
+    let nM = 0, nO = 0; // most(): the leader's side, the other side (before the cap at left)
+    let lc = 0, pc = 0, lw0 = 0, lw1 = 0, lw2 = 0, lw3 = 0, pw0 = 0, pw1 = 0, pw2 = 0, pw3 = 0;
     for (let su = 0; su < 4; su++) {
-      const a = clPC[h[X * 4 + su]], b = clPC[h[(X ^ 2) * 4 + su]];
-      n += su === trump ? a + b : a > b ? a : b;
+      const mL = h[L * 4 + su], mP = h[P * 4 + su], mA = h[A * 4 + su], mB = h[B * 4 + su];
+      const cL = clPC[mL], cP = clPC[mP], cA = clPC[mA], cB = clPC[mB];
+      if (su === trump) { nM += cL + cP; nO += cA + cB; } else { nM += cL > cP ? cL : cP; nO += cA > cB ? cA : cB; }
+      if (q < 0) {
+        const ab = cA > cB ? cA : cB;
+        let lw = 0, pw = 0;
+        if (mL) { const tops = clPC[mL >>> (clTop(mP | mA | mB) + 1)]; lw = tops >= ab && (!mP || clTop(mP) < clLow(mL)) ? cL : tops; }
+        if (mP) { const tops = clPC[mP >>> (clTop(mL | mA | mB) + 1)]; pw = tops >= ab && (!mL || clTop(mL) < clLow(mP)) ? cP : tops; }
+        lc += lw; pc += pw;
+        if (su === 0) { lw0 = lw; pw0 = pw; } else if (su === 1) { lw1 = lw; pw1 = pw; } else if (su === 2) { lw2 = lw; pw2 = pw; } else { lw3 = lw; pw3 = pw; }
+      }
     }
-    return n < left ? n : left;
+    if (q < 0) {
+      let best = lc;
+      for (let s = 0; s < 4; s++) {
+        const pw = s === 0 ? pw0 : s === 1 ? pw1 : s === 2 ? pw2 : pw3, mL = h[L * 4 + s];
+        if (!pw || !mL || clTop(mL) > clTop(h[P * 4 + s])) continue; // needs a low card to cross with
+        const lcs = lc - (s === 0 ? lw0 : s === 1 ? lw1 : s === 2 ? lw2 : lw3);
+        if (lcs + pc <= left && lcs + pc > best) best = lcs + pc;
+      }
+      q = Math.min(best, left);
+    }
+    if (nM > left) nM = left;
+    if (nO > left) nO = left;
+    const mostS = mine ? nM : nO, mostO = mine ? nO : nM;
+    bHi = Math.min(mine ? left : left - q, left - tO, mostS);
+    return Math.max(mine ? q : 0, tS, left - mostO);
   }
   // The transposition table (shared by all solvers, one at a time: entries of another solve count as empty). The key
   // is, suit by suit, who holds each remaining card from the top (relative ranks only), and the leader. An entry
@@ -1510,9 +1523,6 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     return v;
   }
   function keyOf() { key0 = suitKey(0) | (leader << 28); key1 = suitKey(1); key2 = suitKey(2); key3 = suitKey(3); }
-  // A suit's key with the card of rank r taken out (M: the suit's cards below r, others may be set): its 2 bits go, the
-  // bits of the cards below it stay and the rest moves down 2 (speed: suitKey from the key before)
-  function keyDel(v, r, M) { const i2 = 2 * clPC[M & ((1 << r) - 1)]; return ((v >>> (i2 + 2)) << i2) | (v & ((1 << i2) - 1)); }
   // At the 4th card of a trick each candidate card changes only its own suit's key: the suits' keys after the first
   // three cards, tKA[4 * (b + 2) ...], kept as each card is played (round 22: the card's suit's key with its 2 bits
   // deleted, keyDel, from the keys before it, tKA[4 * (b + k - 1) ...] or tK[b ...] at the trick's first card) (speed)
@@ -1529,14 +1539,14 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   function put(i, lo, hi, best) { const j = i << 3; ES[j] = key0; ES[j + 1] = key1; ES[j + 2] = key2; ES[j + 3] = key3; ES[j + 4] = gen; ES[j + 5] = lo; ES[j + 6] = hi; ES[j + 7] = best; }
   let lastBest = -1; // the lead that settled the last trick searched from its start
   // The cards worth trying at place i of the search path (one of each run of equals), likeliest best first, into
-  // mvBuf[i * 14 ...] (the move in the low 8 bits); returns how many.
+  // mvBuf[i * 14 ...] (the move in the low 8 bits); returns how many. Leads and cards out of the led suit only:
+  // trick() makes the follow-suit list itself (round 32: the unused copy here dropped).
   function moves(seat, k, b, best) {
     const o0 = (b + k) * 14;
     let n = 0;
     const led = k ? tSuit[b] : -1;
     const w = k ? tWin[b + k - 1] : b;
     const partnerWins = k > 0 && (tSeat[w] & 1) === (seat & 1);
-    const follow = k > 0 && h[seat * 4 + led] !== 0;
     // The scores of one suit's cards all differ (on lead my cards above all the others' are one run, so one card),
     // so the cards are made from the lowest up, for fewer moves in the sort (the order is the same: equal scores only
     // come from different suits, made in suit order) (speed)
@@ -1558,36 +1568,18 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       }
       return n;
     }
-    if (follow) { // NOTE (r30): trick() now builds the follow-suit list inline (its only caller); keep both copies in step.
-      // (round 22) one suit: the cards that beat the trick so far (when partner isn't winning it), lowest
-      // first, then the others, lowest first, as the sort below puts them (all scores differ), without the sort (speed)
-      const m = h[seat * 4 + led];
-      const others = h[((seat + 1) & 3) * 4 + led] | h[((seat + 2) & 3) * 4 + led] | h[((seat + 3) & 3) * 4 + led] | tM[b + led];
-      const thr = partnerWins ? 13 : led === tSuit[w] ? tRank[w] : led === trump ? -1 : 13; // (a card above thr wins the trick so far)
-      const lowM = thr < 0 ? 0 : m & ((1 << (thr + 1)) - 1); // (a run of equals never spans thr: the card at thr is in the trick)
-      for (let x = m ^ lowM; x;) {
-        const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
-        if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue; // equal to my next card up, which stands for both
-        mvBuf[o0 + n++] = (led << 4) | r;
-      }
-      for (let x = lowM; x;) {
-        const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
-        if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue;
-        mvBuf[o0 + n++] = (led << 4) | r;
-      }
-      return n;
-    }
+    // Out of the led suit (trick() calls this only then, so su !== led): a card that wins the trick so far scores
+    // 60 - r, others 3 * (cards in the suit) - r, less 30 for a trump; here as s + 128 with each suit's parts
+    // worked out once (round 32, speed; the same scores as before)
+    const wS = tSuit[w], wR = tRank[w];
     for (let su = 0; su < 4; su++) {
       const m = h[seat * 4 + su]; if (!m) continue;
       const others = h[((seat + 1) & 3) * 4 + su] | h[((seat + 2) & 3) * 4 + su] | h[((seat + 3) & 3) * 4 + su] | tM[b + su];
+      const c1 = 128 + 3 * clPC[m] - (su === trump ? 30 : 0), thr = partnerWins ? 13 : su === wS ? wR : su === trump ? -1 : 13, sb = su << 4; // (a card above thr wins the trick so far)
       for (let x = m; x;) {
         const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
         if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue; // equal to my next card up, which stands for both
-        let s;
-        if (partnerWins) s = -r - (su === trump && su !== led ? 30 : 0) + (su !== led ? 3 * clPC[m] : 0);
-        else if (su === tSuit[w] ? r > tRank[w] : su === trump) s = 60 - r;
-        else s = -r - (su === trump ? 30 : 0) + (su !== led ? 3 * clPC[m] : 0);
-        const pk = ((s + 128) << 12) | ((15 - n) << 8) | (su << 4) | r;
+        const pk = ((r > thr ? 188 - r : c1 - r) << 12) | ((15 - n) << 8) | sb | r;
         let i = n++;
         while (i > 0 && mvBuf[o0 + i - 1] < pk) { mvBuf[o0 + i] = mvBuf[o0 + i - 1]; i--; }
         mvBuf[o0 + i] = pk;
@@ -1599,7 +1591,9 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     if (++nodes > maxNodes) throw CL_BUDGET;
     const b = (L0 - left) * 4, seat = (leader + k) & 3, isMax = (seat & 1) === side, o0 = (b + k) * 14;
     let n = 0;
-    if (k && h[seat * 4 + tSuit[b]]) { // following suit (most nodes): moves()'s follow branch here, without the call (round 30, speed)
+    if (k && h[seat * 4 + tSuit[b]]) { // following suit (most nodes; round 30, speed: not in moves()): the cards that beat
+      // the trick so far (when partner isn't winning it), lowest first, then the others, lowest first (round 22: the
+      // order a sort by score gave, all scores differing; a run of equals never spans thr, the card at thr being in the trick)
       const led = tSuit[b], w = tWin[b + k - 1], m = h[seat * 4 + led];
       const others = h[((seat + 1) & 3) * 4 + led] | h[((seat + 2) & 3) * 4 + led] | h[((seat + 3) & 3) * 4 + led] | tM[b + led];
       const thr = (tSeat[w] & 1) === (seat & 1) ? 13 : led === tSuit[w] ? tRank[w] : led === trump ? -1 : 13;
@@ -1617,27 +1611,25 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     } else n = moves(seat, k, b, k ? -1 : best);
     if (k === 3) { // a card that ends the trick in a position whose bounds settle it
       const q3 = 4 * (b + 2), sk0 = tKA[q3], sk1 = tKA[q3 + 1], sk2 = tKA[q3 + 2], sk3 = tKA[q3 + 3];
+      // (round 32, speed: the card stays in h and leader / left as they are; clKeyDel counts only the cards below it)
+      const w2 = tWin[b + 2], wS = tSuit[w2], wR = tRank[w2], wSeat = tSeat[w2], left1 = left - 1;
       for (let i = 0; i < n; i++) {
-        const mv = mvBuf[o0 + i] & 255, su = mv >> 4, bit = 1 << (mv & 15);
-        h[seat * 4 + su] ^= bit;
-        const w2 = tWin[b + 2], w = (su === tSuit[w2] ? (mv & 15) > tRank[w2] : su === trump) ? seat : tSeat[w2], old = leader, nd = need - ((w & 1) === side ? 1 : 0);
+        const mv = mvBuf[o0 + i] & 255, su = mv >> 4;
+        const w = (su === wS ? (mv & 15) > wR : su === trump) ? seat : wSeat, nd = need - ((w & 1) === side ? 1 : 0);
         kW[o0 + i] = w; // (kept for the search below)
-        leader = w; left--;
         let res = -1;
         kOk[o0 + i] = 0;
-        if (nd <= 0) res = 1; else if (nd > left) res = 0;
-        else if (left > 1) {
+        if (nd <= 0) res = 1; else if (nd > left1) res = 0;
+        else if (left1 > 1) {
           const M = h[su] | h[4 + su] | h[8 + su] | h[12 + su];
-          if (su === 0) { key0 = keyDel(sk0, mv & 15, M); key1 = sk1; key2 = sk2; key3 = sk3; }
-          else if (su === 1) { key0 = sk0; key1 = keyDel(sk1, mv & 15, M); key2 = sk2; key3 = sk3; }
-          else if (su === 2) { key0 = sk0; key1 = sk1; key2 = keyDel(sk2, mv & 15, M); key3 = sk3; }
-          else { key0 = sk0; key1 = sk1; key2 = sk2; key3 = keyDel(sk3, mv & 15, M); }
-          key0 |= leader << 28;
+          if (su === 0) { key0 = clKeyDel(sk0, mv & 15, M); key1 = sk1; key2 = sk2; key3 = sk3; }
+          else if (su === 1) { key0 = sk0; key1 = clKeyDel(sk1, mv & 15, M); key2 = sk2; key3 = sk3; }
+          else if (su === 2) { key0 = sk0; key1 = sk1; key2 = clKeyDel(sk2, mv & 15, M); key3 = sk3; }
+          else { key0 = sk0; key1 = sk1; key2 = sk2; key3 = clKeyDel(sk3, mv & 15, M); }
+          key0 |= w << 28;
           const q = (o0 + i) * 4, hx = keyHash(); kBuf[q] = key0; kBuf[q + 1] = key1; kBuf[q + 2] = key2; kBuf[q + 3] = key3; kOk[o0 + i] = 1; kH[o0 + i] = hx;
           const j = slot(hx); if (j >= 0) res = ES[(j << 3) + 5] >= nd ? 1 : ES[(j << 3) + 6] < nd ? 0 : -1;
         }
-        leader = old; left++;
-        h[seat * 4 + su] ^= bit;
         if (res === (isMax ? 1 : 0)) return isMax;
       }
     }
@@ -1654,14 +1646,15 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       }
       return !isMax;
     }
+    tSeat[b + k] = seat;
     for (let i = 0; i < n; i++) {
       const mv = mvBuf[o0 + i] & 255, su = mv >> 4, r = mv & 15, bit = 1 << r;
-      h[seat * 4 + su] ^= bit; tSeat[b + k] = seat; tSuit[b + k] = su; tRank[b + k] = r;
+      h[seat * 4 + su] ^= bit; tSuit[b + k] = su; tRank[b + k] = r;
       if (k < 3 && left > 2) { // the suits' keys after this card (only its own suit's changes; the 4th card's table look needs them with 2+ tricks left after it)
         const q = 4 * (b + k), p = k ? q - 4 : -1;
         if (k) { tKA[q] = tKA[p]; tKA[q + 1] = tKA[p + 1]; tKA[q + 2] = tKA[p + 2]; tKA[q + 3] = tKA[p + 3]; }
         else { tKA[q] = tK[b]; tKA[q + 1] = tK[b + 1]; tKA[q + 2] = tK[b + 2]; tKA[q + 3] = tK[b + 3]; }
-        tKA[q + su] = keyDel(tKA[q + su], r, h[su] | h[4 + su] | h[8 + su] | h[12 + su]);
+        tKA[q + su] = clKeyDel(tKA[q + su], r, h[su] | h[4 + su] | h[8 + su] | h[12 + su]);
       }
       let res;
       if (k) { const w = tWin[b + k - 1]; tWin[b + k] = (su === tSuit[w] ? r > tRank[w] : su === trump) ? b + k : w; } else tWin[b] = b;
@@ -1693,9 +1686,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     let i = slot(hx), lo, hi, best = -1;
     if (i >= 0) { lo = ES[(i << 3) + 5]; hi = ES[(i << 3) + 6]; best = ES[(i << 3) + 7]; }
     else {
-      const q = quick(leader), mine = (leader & 1) === side;
-      lo = Math.max(mine ? q : 0, topTrumps(side), left - most(side ^ 1));
-      hi = Math.min(mine ? left : left - q, left - topTrumps(side ^ 1), most(side));
+      lo = bounds(); hi = bHi;
       put(~i, lo, hi, -1);
     }
     if (lo >= need) return true;
