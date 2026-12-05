@@ -209,6 +209,15 @@ const MEAN = [
   M('card', 'With hearts trumps, 4{S} has no step: with the control partner shows key cards at once (4NT 1/4, 5{C} 0/3/5, 5{D} 2), without it 5{H}', '1N P 4D P 4H P 4S P 5H', { alert: /^No control in spades/ }),
   M('card', 'next step asks for the queen', '1S P 2N P 3N P 4N P 5C P 5D', { alert: /^Asks for the spades queen/ }),
   M('card', '5NT grand slam try', '1S P 2N P 3N P 4N P 5H P 5N', { alert: /^Grand slam try/ }),
+  // (r32 text37) the answers to the grand try say so (they read 'Rebids hearts' / 'To play')
+  M('card', '5NT grand slam try', '2C P 2D P 2H P 4N P 5D P 5N P 7H', { alert: /^Accepts the grand slam try: two side kings, or one side king and 5\+ trumps/, desc: /^Accepts the grand slam try/ }),
+  M('card', '5NT grand slam try', '2C P 2D P 2H P 4N P 5D P 5N P 6H', { alert: /^Declines the grand slam try/, desc: /^Declines the grand slam try/ }),
+  M('card', '5NT grand slam try', '1S P 3S P 4N P 5S P 5N P 7S', { desc: /^Accepts the grand slam try/ }),
+  // (r32 text37) their double of our artificial 4NT ask (or 5NT try) reads lead-directing, as over Kickback, not penalty
+  M('card', 'When they interfere over our key-card ask (4NT or Kickback)', '2C P 2D P 2H P 4N X', { desc: /^Lead-directing: shows values/ }),
+  M('card', 'When they interfere over our key-card ask (4NT or Kickback)', '1S 2D 3S P 4N X', { desc: /^Lead-directing: asks for a diamond lead/ }),
+  M('card', 'When they interfere over our key-card ask (4NT or Kickback)', '1S P 3S P 4N P 5S P 5N X', { desc: /^Lead-directing/ }),
+  M('card', 'When they interfere over our key-card ask (4NT or Kickback)', '1N P 4N X', { desc: /^Penalty/ }), // quantitative 4NT: natural, the double stays penalty
   M('card', 'Control ask before key cards: with slam values and one side suit with no ace or king, four of that suit asks partner for a control there', '1D P 2C P 2D P 3D P 4S', { f: 1, alert: /^Asks for a control in spades \(ace, king, singleton or void\) for a slam in diamonds: with one partner bids 4NT \(key cards\), without one 5♦ \(signoff\)/ }), // (r30: 4H there is Kickback)
   M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1C P 1S P 1N P 3S P 4D', { f: 1, alert: /^Asks for a control in diamonds .* for a slam in spades: with one partner bids 4♥, without one 4♠ \(signoff\)/ }),
   M('card', 'Also with spades as trumps where the call has no other meaning (not a control bid)', '1S P 3S P 4D', { alert: /^Control bid/ }), // a control bid keeps its meaning

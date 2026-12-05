@@ -432,7 +432,10 @@ function dblMeaning(ctx) {
   if (ctx.ours.some(x => x.call === 'XX')) return MM(8, 37, { mn: st === 'N' ? {} : { [st]: 4 }, a: 'Penalty', t: 'xpen' });
   if (st === 'N') {
     if (!ourBids.length && lv === 1 && ctx.first && ctx.first.call === '1N' && ctx.first === lb) return MM(15, 37, { a: 'Penalty: 15+ points', t: 'xpen' });
-    return MM(BID_K('xphn') ?? (BID_OFF('xp8') ? 10 : 8), 37, /* round 18 (xp8): 8+ HCP, see below */ { a: lv >= 3 ? 'Penalty: expects to beat the contract' : 'Penalty', t: 'xpen' });
+    // (r32 text37: text only) their 4NT key-card ask or 5NT grand try is artificial: the double is lead-directing, like the double of their Kickback or control ask
+    const nat = theirMeta.art && (theirMeta.tag === 'rkcb' || theirMeta.tag === 'kask') ? [...ourBids].reverse().find(x => x.call[1] !== 'N' && !(x.m && x.m.art)) : null;
+    const xa = theirMeta.art && (theirMeta.tag === 'rkcb' || theirMeta.tag === 'kask') ? (nat ? `Lead-directing: asks for a ${SNAME[nat.call[1]].replace(/s$/, '')} lead, shows values` : 'Lead-directing: shows values in a suit') : lv >= 3 ? 'Penalty: expects to beat the contract' : 'Penalty';
+    return MM(BID_K('xphn') ?? (BID_OFF('xp8') ? 10 : 8), 37, /* round 18 (xp8): 8+ HCP, see below */ { a: xa, t: 'xpen' });
   }
   const balancing = ctx.prefix.length >= 3 && ctx.rhoCall === 'P' && ctx.prefix[ctx.prefix.length - 2].call === 'P' && lb.by === ctx.lho;
   // our side has not bid yet: takeout
@@ -1912,7 +1915,7 @@ function rkcbTable(ctx) {
   if (ml && ml.m && ml.m.tag === 'kcask' && pl.m.tag === 'kcok') return [T_('4N', () => true, MM(0, 37, { t: 'rkcb', trump: tr, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king)` }))];
   if (pl.m.tag === 'kask') { // answer the grand slam try
     const t2 = pl.m.trump, sk = h => SUITS.filter(s => s !== t2 && h.has[s].includes('K')).length;
-    return [T_('7' + t2, h => sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5), MM(0, 37, { t: 'place' })), T_('6' + t2, () => true, MM(0, 37, { t: 'place' }))];
+    return [T_('7' + t2, h => sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5), MM(0, 37, { t: 'place', a: 'Accepts the grand slam try: two side kings, or one side king and 5+ trumps' })), T_('6' + t2, () => true, MM(0, 37, { t: 'place', a: 'Declines the grand slam try: at most one side king (none with 5+ trumps)' }))]; // (r32 text37: the answers' text)
   }
   if (ml && ml.m && (ml.m.tag === 'rkcb' || ml.m.tag === 'kcask' || ml.m.tag === 'kback') && pl.m.tag === 'rkr') return rkcbPlace(ctx, pl, tr);
   if (ml && ml.m && ml.m.tag === 'qask' && pl.m.tag === 'qr') {
