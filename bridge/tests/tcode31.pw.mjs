@@ -53,6 +53,19 @@ try {
     await page.click('#createBtn'); await page.waitForFunction(() => T && !T.local && Net.gotState, null, { timeout: 20000 });
     await page.click('#moreBtn'); await sleep(200);
     check(await page.evaluate(() => !(document.getElementById('moreCode') || {}).offsetParent), '1280: no code line in the More menu (the bar shows the code)');
+    await page.click('#moreBtn'); await sleep(200);
+    // qa32: at 861-1100 px the code was on the buttons' row and got what was left ("Co..." at 861 px, "Code JCH..." at
+    // 900); now it shares the title's row, and the bar keeps its height when Last trick, Undo and Claim come and go
+    for (const w of [861, 900, 1024, 1100]) {
+      await page.setViewportSize({ width: w, height: 800 }); await sleep(150);
+      const g = [];
+      for (const on of [false, true]) {
+        await page.evaluate(on => { $('tCode').textContent = 'Code WMWMW'; ['lastTrickBtn', 'undoBtn', 'claimBtn'].forEach(id => $(id).classList.toggle('hidden', !on)); }, on); await sleep(80);
+        g.push(await page.evaluate(() => { const c = $('tCode'); return { cut: c.scrollWidth > c.clientWidth + 1, bar: Math.round($('tableView').querySelector('.topbar').getBoundingClientRect().height), felt: Math.round($('felt').getBoundingClientRect().top) }; }));
+      }
+      check(!g[0].cut && !g[1].cut && g[0].bar === g[1].bar && g[0].felt === g[1].felt, `${w}: "Code WMWMW" whole, bar steady with Undo/Claim (${JSON.stringify(g)})`);
+    }
+    await page.evaluate(() => renderTop());
     await ctx.close();
   }
 } finally { await b.close(); C.done(); }

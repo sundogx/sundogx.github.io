@@ -380,7 +380,8 @@ export class TableRoom extends DurableObject {
   }
   // (round 21) A robot on lead at a trick start late in the play first checks whether to claim (A.robotStep, js/table.js
   // robotClaim: up to ROBOT_CLAIM_NODES solver nodes) and then works out its card (endgame search, rollouts): together
-  // up to ~10 ms of CPU, the free plan's limit for one request. So the check runs here on its own: its answer goes to
+  // they could near the free plan's 10 ms CPU limit for one request (round 21). So the check runs here on its own (since
+  // then the worst single alarm measures ~4-5 ms, review r31-roll31): its answer goes to
   // robotClaimNote (the same path the page's DD worker uses), and when it doesn't claim the alarm is set again at once,
   // so the card is worked out in the next alarm, where robotClaim reads the noted answer instead of searching again.
   // The conditions copy robotClaim's (a check it wouldn't make costs CPU but changes nothing: the note is keyed by the

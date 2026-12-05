@@ -315,6 +315,11 @@ console.log(`par: ${nPar} tables (${orderDep} where it depends on who bids first
     for (const n of [0, want, want + 1]) if (n <= left && B.claimAccept(t, claimer, n) !== (n <= want)) bad('claimAccept', n, want);
     nCl++; if (top) nTop++;
   }
+  { // qa32: South on lead with S8 S4 opposite North's SJ, notrump, the opponents void in spades: North wins the spade and West the diamond
+    const t = { hands: { N: ['SJ', 'D3'], E: ['HQ', 'H3'], S: ['S8', 'S4'], W: ['H4', 'DQ'] }, contract: { level: 1, strain: 'N', doubled: 0, declarer: 'E' }, auction: [], play: { tricks: [] } };
+    const top = B.claimTopTricks(t, 'N'), want = ref(t, 'N');
+    if (top > want) bad('claimTopTricks too high (partner overtakes)', top, want);
+  }
   console.log(`claims: ${nCl} endings of 1-7 tricks (${nTop} with a nonzero conservative count)`);
 }
 

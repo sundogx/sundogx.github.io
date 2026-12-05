@@ -438,6 +438,9 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
    the title has the first row, so it isn't cut down to "T..." to make room */
 @media (min-width: 861px) and (max-width: 1100px) and (not ((orientation: landscape) and (max-height: 520px))) {
   #tableView .topbar:has(#inviteBtn:not(.hidden)) .tt { flex-basis: 100%; max-width: none; margin-right: 0; }
+  /* qa32: the code shares the title's row too, as at 561-860 px: on the buttons' row it got what was left ("Co..." at 861) */
+  #tableView .topbar:has(#inviteBtn:not(.hidden)):has(#tCode:not(:empty)) .tt { flex: 1 1 calc(100% - 156px); }
+  #tableView .topbar:has(#inviteBtn:not(.hidden)) #tCode { flex: 0 1 auto; max-width: 150px; }
 }
 @media (max-width: 560px) { #dailyLeave:not(.hidden) { display: inline-block; order: 1; } } /* ux3: after More, at the right end */
 @media (max-width: 560px) {

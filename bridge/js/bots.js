@@ -1880,7 +1880,9 @@ function claimTopTricks(t, claimer) {
     const m = mine.filter(x => suitOf(x) === s), top = Math.max(topIn(opp, s), topIn(partner, s));
     const tops = m.filter(x => rankOf(x) > top).length;
     const oppLen = Math.max(...oppHands.map(h => h.filter(x => suitOf(x) === s).length));
-    return tops >= oppLen ? m.length : tops; // once the opponents are out of the suit, the rest are winners too
+    // once the opponents are out of the suit, the rest are winners too, unless partner may have to overtake one of them
+    // (qa32, rulesfuzz: in notrump S8 S4 opposite SJ, the opponents void, counted 2; North wins the spade and has no way back)
+    return tops >= oppLen && (!m.length || topIn(partner, s) < Math.min(...m.map(rankOf))) ? m.length : tops;
   };
   let n = 0;
   if (trump) {

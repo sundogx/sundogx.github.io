@@ -238,8 +238,11 @@ function claimAnswer(t, by, n, maxNodes = CLAIM_NODES) {
 const robotClaimPre = new Map(), claimAnswerPre = new Map();
 function robotClaimNote(c) {
   if (!c || typeof c.key !== 'string') return;
-  if (robotClaimPre.size >= 16) robotClaimPre.clear(); robotClaimPre.set(c.key, c.n);
-  if (typeof c.akey === 'string' && typeof c.ans === 'boolean') { if (claimAnswerPre.size >= 16) claimAnswerPre.clear(); claimAnswerPre.set(c.akey, c.ans); }
+  // (r32) the maps are shared by every table in a server isolate: drop only the oldest note, so a burst of other
+  // tables' checks between one table's check alarm and its card alarm doesn't wipe that table's note
+  const put = (m, k, v) => { m.delete(k); if (m.size >= 16) m.delete(m.keys().next().value); m.set(k, v); };
+  put(robotClaimPre, c.key, c.n);
+  if (typeof c.akey === 'string' && typeof c.ans === 'boolean') put(claimAnswerPre, c.akey, c.ans);
 }
 // A robot on lead at the start of a trick claims when the rest is clear (robotClaimCount in js/bots.js: the
 // double-dummy result, and the same however the cards it can't see lie). Only for its own side's play: a
