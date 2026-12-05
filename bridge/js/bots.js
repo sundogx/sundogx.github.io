@@ -1304,8 +1304,23 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         }
         const k = x => unseenAboveN(x), kmin = Math.min(...winners.map(k));
         let lim = voidIn(second, led) || (kmin === 0 && !OFF('3safe') && (() => { const q = suitCount(); return q.sure >= q.need; })()) ? kmin : Math.max(1, kmin);
+        // (round 32) finDrop: our side holds at least as many masters in the suit as the opponents hold unseen cards: every
+        // card of theirs falls under the masters, so the finesse can only lose a trick. tests/r32-stim.js SIDE=decl, server
+        // budget, against main: f34b 8k +0.043 +- 0.012 IMPs/board (+0.008 +- 0.002 tricks), fresh f34c 10k +0.018 +- 0.010
+        // (+0.006), f34d 10k +0.007 +- 0.008 (+0.002). (Limits on the unseen count instead, U <= 2 / 3 / 4: +0.016 / +0.034 /
+        // +0.041 on f34b; a guess for the drop with 2 masters against 3: no better.) BOT_OFF 'finDrop': off.
+        if (lim > kmin && !OFF('finDrop')) {
+          const b = BP_SUIT_IX[led] * 13; let U = 0, top = -1, M = 0;
+          for (let r = 12; r >= 0; r--) if (!(mk[b + r] & 3)) { U++; if (top < 0) top = r; }
+          for (let r = 12; r > top; r--) if (mk[b + r] & 48) M++;
+          if (M >= U) lim = kmin;
+        }
         // the auction says the second hand has few of the opponents' remaining high cards: don't finesse
         if (lim > kmin && !OFF('finAuc') && oppShare(second) < FIN_SHARE) lim = kmin;
+        // (round 32) p3fin: partner's card wins so far and is itself the finesse (no more unseen cards above it than we would
+        // finesse against, e.g. the ten led from KJT towards the ace): let it run. Against finDrop alone: f34d 10k +0.021 +-
+        // 0.009 IMPs/board (+0.004 +- 0.002 tricks), f34e 10k +0.011 +- 0.008 (+0.004). BOT_OFF 'p3fin': off.
+        if (partnerWinning && !OFF('p3fin') && lim > kmin && k(winCard) <= lim) return R('p3fin', low(follow));
         // partner's card is as good as our cheapest winner (no unseen card between them): don't overtake it (round 9)
         if (partnerWinning && k(winCard) === kmin && !OFF('p3eq')) return R('p3eq', low(follow));
         return R(lim > kmin ? '3rdFin' : '3rdTop', low(winners.filter(x => k(x) <= lim)));
