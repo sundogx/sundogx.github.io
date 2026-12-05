@@ -1962,7 +1962,7 @@ function depoPlace(ctx, pl, tr) {
     if (missing === 0 && qKnown && tot >= (BID_K('g7') ?? (BID_OFF('sl19') ? 36 : 35)) && ctx.ok('7' + tr)) return '7' + tr;
     return ctx.ok('6' + tr) ? '6' + tr : dfd;
   };
-  return [T_(dfd, h => decide(h) === dfd, MM(0, 37, { t: 'place', a: dfd === 'X' ? 'Penalty: two key cards are missing' : 'Leaves the double in: two key cards are missing' })),
+  return [T_(dfd, h => decide(h) === dfd, MM(0, 37, { t: 'place', a: (dfd === 'X' ? 'Penalty: ' : 'Leaves the double in: ') + ((BID_K('kcio') ?? 2) === 2 ? 'a key card is missing' : 'two key cards are missing') })),
     ...['6' + tr, '7' + tr].filter(c => ctx.ok(c)).map(c => T_(c, h => decide(h) === c, MM(0, 37, { t: 'place' }))),
     T_(dfd, () => true, MM(0, 37, { t: 'place' }))];
 }
@@ -2000,7 +2000,7 @@ function rkcbPlace(ctx, pl, tr) {
   };
   const T = [];
   const ask = qaskCall(pl.call, tr);
-  for (const c of ['P', '5' + tr, '6' + tr, '7' + tr]) if (c === 'P' || ctx.ok(c)) T.push(T_(c, h => decide(h) === c, MM(0, 37, { t: 'place' })));
+  for (const c of ['P', '5' + tr, '6' + tr, '7' + tr]) if (c === 'P' || ctx.ok(c)) T.push(T_(c, h => decide(h) === c, MM(0, 37, k1h && c === '5' + tr ? { t: 'place', a: 'Signoff: two or more key cards are missing if partner has 1 (with 4 partner bids six)' } : { t: 'place' }))); // (r32 k1h: say why the asker stops over 1-or-4)
   if (ctx.ok('5N')) T.push(T_('5N', h => decide(h) === '5N', MM(0, 37, { art: true, f: 1, t: 'kask', trump: tr, a: `Grand slam try: all key cards and the ${SNAME[tr]} queen are held; bid seven with a side king and extra trump length, or two side kings` })));
   if (ask) T.push(T_(ask, h => decide(h) === ask, MM(0, 37, { art: true, t: 'qask', trump: tr, a: `Asks for the ${SNAME[tr]} queen` })));
   if (q5) T.push(T_(q5, h => decide(h) === q5, MM(0, 37, { art: true, f: 1, t: 'qask5', trump: tr, a: `All key cards are held; asks for the ${SNAME[tr]} queen: 5NT with it, 6${SSYM[tr]} without, 7${SSYM[tr]} with it and two side kings (or one and 5+ trumps)` })));

@@ -36,7 +36,7 @@ const SYSCARD = [
   ]],
   ['Responses', [
     ['1{H} / 1{S}-1NT: forcing one round, 6-12 (not forcing by a passed hand). 1{S}-1NT-3{H}: 4+ hearts, 17+, game forcing', 'n', '1S P 1N'],
-    ['New suit at the two level: game forcing, 12+ (1{S}-2{H} shows five; not by a passed hand: its new suit at the two level shows 9-11 and six cards, not forcing). A jump shift is read as 17+, game forcing (the robots bid a 2/1 instead)', '', '1S P 2C'],
+    ['New suit at the two level: game forcing, 12+ (1{S}-2{H} shows five; not by a passed hand: its new suit at the two level shows 9-11 and six cards, not forcing). A jump shift is read as 17+, game forcing (the robots bid a 2/1 instead). Opener\'s notrump rebid after a 2/1: 2NT 11-14, 3NT 18-21, balanced or semi-balanced', '', '1S P 2C'],
     ['Single raise: 6-10 support points (also with four trumps and under 8 HCP); three of the major: limit raise (8-12 HCP), 4 trumps (3 by a passed hand); four of the major: preemptive, 5+ trumps', '', '1H P 3H'],
     ['Jacoby 2NT: 4+ trumps, game forcing. Opener: 3 of a new suit = singleton or void, 3M 17+, 3NT 14-16, 4M minimum', 'a', '1S P 2N'],
     ['Splinters: double jumps (1{H}-3{S} / 4{C} / 4{D}, 1{S}-4{C} / 4{D} / 4{H}): 4+ trumps, game values (11-15), a singleton or void', 'a', '1H P 4C'],
@@ -67,7 +67,7 @@ const SYSCARD = [
   ]],
   ['Slams', [
     ['Roman Key Card Blackwood 1430: 5{C} 1/4, 5{D} 0/3/5, 5{H} 2 no queen, 5{S} 2 with it; next step asks for the queen (only with all key cards held); 5NT grand slam try', '', '1S P 2N P 3N P 4N'],
-    ['Opposite the 1-or-4 answer (5{C}, or the first Kickback step) the asker with one key card signs off in five of the trump suit and partner with 4 key cards bids six', 'a', '1S P 2N P 3N P 4N P 5C P 5S'],
+    ['Opposite the 1-or-4 answer (5{C}, or the first Kickback step) the asker with one key card signs off in five of the trump suit and partner with 4 key cards bids six. With all key cards and the trump queen: seven from about 35 points together, 33 with a known 9-card fit', 'a', '1S P 2N P 3N P 4N P 5C P 5S'],
     ['When they interfere over our key-card ask (4NT or Kickback): over a double the answers are unchanged; over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO); the asker bids the slam only with all key cards, else defends (doubles, or passes partner\'s double)', 'a', '1S P 2N P 3S P 4N 5D'],
     ['With hearts as trumps, 5{H} shows 2 key cards with or without the queen (so we can stop in 5{H}); holding all key cards, 5{S} then asks for the queen: 5NT with it, 6{H} without, 7{H} with it and two side kings (or one and five trumps)', 'a', '1H P 3H P 4N P 5H'],
     ['Kickback for a minor: where 4NT would be key-card Blackwood for clubs (diamonds), 4{D} (4{H}) asks for key cards instead, once either of us has bid the minor naturally (no raise needed; 4{D} is Kickback even over our own diamonds; 4{H} not when we have bid hearts). Answers by steps: 1/4, 0/3/5, 2 no queen, 2 with it; the next step asks for the queen; two key cards missing: five of the minor. For diamonds when 4{H} is not available, 4{S} is Kickback: 4NT 1/4, 5{C} 0/3/5, 5{D} 2 (with all key cards 5{H} asks for the queen)', 'a', '1D P 2C P 3C P 4D'],
