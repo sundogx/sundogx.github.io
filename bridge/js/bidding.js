@@ -181,7 +181,8 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
 //   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
-//   off kci       -                  dblMeaning,kcAskDoubled,kcInt r32 bid34 12-04: opponents interfere over our key-card ask: doubled, the answers are unchanged; overcalled, DEPO (X 0/2/4, P 1/3/5), asker bids the slam missing at most one, else defends
+//   off kci       -                  dblMeaning,seeThrough,kcAskDoubled,kcInt r32 bid34 12-04: opponents interfere over our key-card ask: doubled, the answers are unchanged; overcalled, DEPO (X 0/2/4, P 1/3/5), asker bids the slam missing at most one, else defends
+//   off kcis      -                  seeThrough                 r32 depo37 12-06: their bid over our Kickback ask (game-forcing auction, below five) is answered by DEPO as over 4NT, not seen through (steps or penalty double)
 //   off kclo      -                  kcAskMeaning               r29 ctlmin29 12-03: the control ask shows slam values (points from SP_ less partner's expected)
 //   off kcstep    -                  rkcbTable,kcAskMeaning     r29 ctlmin29 12-03: answer to the control ask: a step below 4NT with the control (asker keeps asking)
 //   off kcx       -                  kcPlaced                   r29 kcslam29 12-03: after the key-card asker placed the contract, our side bids no more (even over their double of the signoff)
@@ -1632,6 +1633,7 @@ function seeThrough(ctx) {
     if (b.length < 2 || !gfBy(y.i)) return null;
     const last = b[b.length - 1];
     if (last.m && ASKS.includes(last.m.tag) && !(strong && b.length === 2 && last.m.tag !== 'rkcb')) return null;
+    if (last.m && last.m.tag === 'kback' && !BID_OFF('kcis') && !BID_OFF('kci')) return null; // r32 depo37 (kcis): a bid over Kickback is not seen through, so DEPO answers it as over 4NT (before, under five the answerer gave the steps or a penalty double)
     if (+y.call[0] >= 5) return null;
   }
   // partner (or I) doubled their bid for penalty: leave it in; if they run, bid naturally

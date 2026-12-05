@@ -187,6 +187,8 @@ const MEAN = [
   M('card', 'the asker bids the slam only with all key cards, else defends', '1S P 2N P 3S P 4N 5D X P P', { alert: /^Leaves the double in: a key card is missing/ }),
   M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D X', { alert: /^DEPO over their bid: 0, 2 or 4 key cards/ }),
   M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D P', { alert: /^DEPO over their bid: 1, 3 or 5 key cards/ }),
+  M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1D P 2C P 3C P 4D 4S X', { alert: /^DEPO over their bid: 0, 2 or 4 key cards/ }), // r32 depo37: over Kickback too, below five
+  M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1D P 2C P 3C P 4D 4H P', { alert: /^DEPO over their bid: 1, 3 or 5 key cards/ }),
   M('card', 'over a double the answers are unchanged', '1H P 1S P 2C P 4D X 4H', { alert: /^1 or 4 key cards/ }),
   M('card', 'over a double the answers are unchanged', '1H P 2C P 3H P 4N X 5C', { alert: /^1 or 4 key cards/ }),
   M('card', 'For diamonds when 4{H} is not available, 4{S} is Kickback', '1H P 2D P 3D P 4S', { f: 1, alert: /^Kickback \(1430\) for diamonds: .*5♦ 2/ }),
@@ -419,6 +421,8 @@ robot('card', T1430, RK, '5S', (e, h) => kc(h, 'S') === 2 && hasQ(h, 'S'), { min
 // r32 kci: interference over the key-card ask
 robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D', 'X', (e, h) => kc(h, 'S') % 2 === 0, { min: 30, own: false });
 robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D', 'P', (e, h) => kc(h, 'S') % 2 === 1, { min: 30, own: false });
+robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1D P 2C P 3C P 4D 4S', 'X', (e, h) => kc(h, 'C') % 2 === 0, { min: 30, own: false });
+robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1D P 2C P 3C P 4D 4S', 'P', (e, h) => kc(h, 'C') % 2 === 1, { min: 30, own: false });
 robot('card', 'over a double the answers are unchanged', '1H P 1S P 2C P 4D X', '4H', (e, h) => kc(h, 'C') === 1 || kc(h, 'C') === 4, { min: 20, own: false });
 robot('card', 'partner with 4 key cards bids six', '1H P 2N P 3N P 4N P 5C P 5H P', '6H', (e, h) => kc(h, 'H') >= 4, { min: 5, own: false });
 robot('card', 'With hearts as trumps, 5{H} shows 2 key cards with or without the queen', '1H P 2N P 3N P 4N P', '5H', (e, h) => kc(h, 'H') === 2, { min: 50, own: false });
