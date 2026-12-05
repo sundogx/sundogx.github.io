@@ -1419,7 +1419,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
 // of equals, a transposition table at the start of each trick keyed by the relative order of the cards left, and a
 // quick count of top winners for the side on lead. Up to 7 tricks left it always finishes within the server budget
 // (p99 about 2 ms), 8 tricks 90% (p99 5 ms; tests/claimtest.js); past its node budget it answers null and the
-// callers fall back to claimTopTricks.
+// callers fall back to claimTopTricks (the server first goes on searching over several requests: claimHoldsStep).
 const CL_SUIT = { S: 0, H: 1, D: 2, C: 3 }, CL_BUDGET = { budget: true };
 // Node budgets (about 0.1 microseconds a node in Node since round 21): answering a claim, and a robot deciding whether to claim (tried at
 // each of its leads). The server has 10 ms of CPU for a whole request; a practice table in the page has more time.
@@ -1448,8 +1448,9 @@ function claimPos(t, hands) {
 // side: 0 for N-S, 1 for E-W. Returns { win(n), value(), nodes() }: win(n) says whether `side` takes at least n of
 // the remaining tricks (the one in progress included), value() how many it takes; both null past maxNodes.
 let clTable = null, clBufs = null;
+const clNewTT = () => { const n = 1 << 16; return { E: new Int32Array(n * 8), mask: n - 1, gen: 0 }; };
 function clTT() { // 2^16 entries, made once; entry i is E[8i ... 8i + 7]: the 4 key words, the solve's gen, lo, hi, best (one cache line half)
-  if (!clTable) { const n = 1 << 16; clTable = { E: new Int32Array(n * 8), mask: n - 1, gen: 0 }; }
+  if (!clTable) clTable = clNewTT();
   return clTable;
 }
 function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share: {} kept by the caller (the same side and trumps), so its solves share the transposition table
@@ -1532,7 +1533,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   // is, suit by suit, who holds each remaining card from the top (relative ranks only), and the leader. An entry
   // holds bounds on the tricks this side takes from the position and the lead that settled it; an entry may be
   // overwritten by another position, which only loses the bounds.
-  const T = clTT();
+  const T = share && share.T || clTT(); // (share.T: a table of the caller's own, claimHoldsStep)
   const gen = share && share.gen === T.gen && share.trump === trump && share.side === side ? T.gen : (T.gen = (T.gen + 1) | 0);
   if (share) { share.gen = gen; share.trump = trump; share.side = side; }
   const ES = T.E, tmask = T.mask;
@@ -1747,6 +1748,22 @@ function claimHolds(t, by, n, maxNodes = CLAIM_NODES) {
   if (n > left) return false;
   return claimSolver(claimPos(t), SEATS.indexOf(by) & 1, maxNodes).win(n);
 }
+// claimHolds spread over several calls (round 32, the server's answer to a claim the first search can't settle:
+// js/table.js claimAnswer, src/table-room.js claimThink): each call searches up to maxNodes more nodes, going on
+// from the work of the calls before with the same st ({}, kept in memory by the caller) through a transposition
+// table of its own (st.T), which no other search uses; a claim answered in other requests in between only costs
+// some of that work (its solve starts a new gen). CLAIM_STEPS calls of CLAIM_NODES settle about as many claims as
+// one search of CLAIM_STEPS * CLAIM_NODES nodes (300,000, a practice table's CLAIM_NODES_PAGE): with 8 tricks left
+// all true claims on tests/claimtest.js-style positions, 9 99%, 10 87%, 11 64% (one search of CLAIM_NODES: 85%, 71%, 25%, 17%).
+const CLAIM_STEPS = 15;
+let clClaimTT = null;
+function claimHoldsStep(t, by, n, maxNodes, st) {
+  const left = 13 - completedTricks(t.play).length;
+  if (n <= 0) return true;
+  if (n > left) return false;
+  if (!st.T) st.T = clClaimTT || (clClaimTT = clNewTT());
+  return claimSolver(claimPos(t), SEATS.indexOf(by) & 1, maxNodes, st).win(n);
+}
 // A robot's answer to a claim of n tricks by `by`: exact when the search finishes, otherwise only a claim within
 // the conservative count of sure winners is accepted. A concession of everything is always accepted.
 function claimAccept(t, by, n, maxNodes = CLAIM_NODES) {
@@ -1925,4 +1942,4 @@ function simulateBoard(hands, dealer, vul) {
   const d = tricksWon(t.play, contract).decl;
   return { auction, contract, declTricks: d, scoreNS: scoreNS(contract, d, vul), tricks: t.play.tricks };
 }
-if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, botPlayOld, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
+if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, botPlayOld, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };

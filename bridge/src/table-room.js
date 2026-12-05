@@ -10,6 +10,7 @@ const MARKED = new Set(['card', 'call', 'next']); // moves checked against the m
 import { IDLE_DELETE_MS, live, staleMs, setTestKnobs, idleLimit, deadline, ACTIONS, progressMark, announceBoth, tidyPresence, passHost, hostDue, awayBlocking } from './table-rules.js';
 
 const { SEATS, A } = G;
+G.setClaimDefer(true); // a claim the robots can't settle in one search is worked out over several alarms (claimThink)
 const MAX_MSG = 4000;
 const THINK_MS = 2500;                   // friends mode: how long a robot waits for a player's browser to work out its card
 const MAX_BOARDS = 100;                  // finished boards kept per table (keeps the stored record far below the size limit)
@@ -356,6 +357,7 @@ export class TableRoom extends DurableObject {
   }
 
   async scheduleRobot() {
+    if (this.t && this.t.claim && this.t.claim.think) { await this.setAlarm(Date.now()); return; } // claimThink, at once
     if (this.robotPending()) {
       // A robot is already due for this position: keep its time (a chat line or a new watcher mustn't hold it up).
       const mark = progressMark(this.t) + ':' + !!this.t.timeUp, rd = this.robotDue;
@@ -407,6 +409,24 @@ export class TableRoom extends DurableObject {
     this.claimKey = key;
     if (n != null) return false; // it claims: robotStep makes the claim with the noted count, in this alarm
     await this.setAlarm(Date.now());
+    return true;
+  }
+  // (round 32) A claim the robots couldn't settle in one search (js/table.js claimVerdict, t.claim.think): one more
+  // search of CLAIM_NODES nodes in each alarm (about 3 ms of CPU at most), going on from the work before, until it is
+  // settled or CLAIM_STEPS searches (the first one in the claim's own request included) are used; then the robots
+  // answer (claimDecide). The count is kept in memory only: after a restart the work starts again (the claim waits a
+  // little longer). Returns true when this alarm is done.
+  async claimThink() {
+    const c = this.t.claim;
+    if (!c || !c.think) return false;
+    const key = c.by + c.tricks + ':' + G.playKey(this.t);
+    if (this.thinkKey !== key) { this.thinkKey = key; this.thinkN = 1; }
+    let ok = null;
+    try { ok = G.claimThink(this.t); } catch (e) { console.error(e); }
+    if (ok === null && ++this.thinkN < G.CLAIM_STEPS) { await this.setAlarm(Date.now()); return true; }
+    this.thinkKey = null;
+    const done = await this.apply({}, t => G.claimDecide(t));
+    if (!done) await this.setAlarm(Date.now() + 2000);
     return true;
   }
   // No robot to move: wake up when the board's time runs out, when a robot should stand in for an away player
@@ -571,6 +591,7 @@ export class TableRoom extends DurableObject {
       }));
       return;
     }
+    if (await this.claimThink()) return;
     if (this.robotPending()) {
       const th = this.getThink(), key = this.t.phase === 'play' ? G.playKey(this.t) : null;
       if (th && key && th.key === key && !th.done && Date.now() < th.at + THINK_MS) { await this.setAlarm(th.at + THINK_MS); return; } // still thinking

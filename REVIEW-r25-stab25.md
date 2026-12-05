@@ -1,0 +1,2 @@
+# Review r25-stab25 — MERGE WITH FIXES (fixed at merge)
+All tests pass on merged tree. Fixed at merge: write-back after a stale tab saved now also rewrites bt:practice-hist (app.js:520 practiceHistSig reset); 4-round auction reserve on phones scoped out of bidding practice (empty reserve pushed the bidding box down ~100 px). Known gap: stale tab via Play on from here -> Back reopens its older table (as before). stab.pw double-tap check failed once then passed twice.

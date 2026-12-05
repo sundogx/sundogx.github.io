@@ -238,7 +238,8 @@ export function tidyPresence(t) {
   // ... or when a robot stands in for someone who has to agree (a robot doesn't agree to undos)
   if (t.undoReq && t.undoReq.need.some(s => t.subs[s])) { t.undoReq = null; G.sysMsg(t, 'The undo request lapsed because a robot is playing for an opponent'); }
   // A claim lapses if the claimer's seat is empty; a robot (table robot or stand-in) answers for its seat, with the
-  // exact double-dummy check (G.claimAccept). Robots claim themselves in A.robotStep (js/table.js robotClaim).
+  // exact double-dummy check (G.claimVerdict; one the first search can't settle is worked out in later alarms,
+  // src/table-room.js claimThink). Robots claim themselves in A.robotStep (js/table.js robotClaim).
   if (t.claim && !t.seats[G.controllerOf(t, t.claim.by)]) { t.claim = null; G.sysMsg(t, 'The claim lapsed because the claimer left. Play continues.'); }
   const c = t.claim;
   if (c) for (const s of c.need) {
@@ -246,7 +247,8 @@ export function tidyPresence(t) {
     // (a robot declarer must not accept its own claim for a human dummy)
     const ctrl = sameSideSeat(s, c.by) ? s : G.controllerOf(t, s), o = t.seats[ctrl];
     if ((t.subs[ctrl] || (o && o.kind === 'robot')) && !c.acc[s] && t.claim) {
-      const ok = G.claimAnswer(t, c.by, c.tricks);
+      const ok = G.claimVerdict(t);
+      if (ok === null) break; // still being worked out (src/table-room.js claimThink)
       G.setMe({ id: '' });
       A.respond(t, s, ok);
       if (!ok) t.chat[t.chat.length - 1].text = `The robot ${t.subs[ctrl] ? 'playing for' : 'at'} ${G.SEAT_NAME[s]} rejected the claim. Play continues.`;

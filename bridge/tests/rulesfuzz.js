@@ -298,7 +298,7 @@ console.log(`par: ${nPar} tables (${orderDep} where it depends on who bids first
     }
     return go(open ? tr.cards.slice() : [], playTurn(t.play, t.contract));
   }
-  let nCl = 0, nTop = 0;
+  let nCl = 0, nTop = 0, nSteps = 0;
   for (let i = 0; i < Math.ceil(N / 6); i++) {
     const left = 1 + (i % 7), extra = i % 3 === 0 ? ri(4) : 0;
     const hands = deal(rand), contract = { level: 1, strain: STRAINS[ri(5)], doubled: 0, declarer: SEATS[ri(4)] };
@@ -312,7 +312,21 @@ console.log(`par: ${nPar} tables (${orderDep} where it depends on who bids first
     if (left <= 5 && st !== want) bad('sureTricks', left, extra, st, want);
     const top = B.claimTopTricks(t, claimer);
     if (top > want) bad('claimTopTricks too high', left, extra, top, want, JSON.stringify(SEATS.map(s => remainingHand(hands, t.play, s))), contract.strain, claimer);
-    for (const n of [0, want, want + 1]) if (n <= left && B.claimAccept(t, claimer, n) !== (n <= want)) bad('claimAccept', n, want);
+    // claimAccept (one search, then the conservative count) never accepts a false claim; a true claim it turns down
+    // must be one its search couldn't settle, and the server's answer (js/table.js claimVerdict / claimThink: up to
+    // CLAIM_STEPS searches going on from each other) accepts it (round 32, claim32)
+    for (const n of [0, want, want + 1]) {
+      if (n > left) continue;
+      const acc = B.claimAccept(t, claimer, n);
+      if (acc && n > want) bad('claimAccept accepts a false claim', n, want);
+      if (!acc && n <= want) {
+        if (B.claimHolds(t, claimer, n) !== null) bad('claimAccept', n, want);
+        const st = {}; let r = null;
+        for (let k = 0; k < B.CLAIM_STEPS && r === null; k++) r = B.claimHoldsStep(t, claimer, n, 20000, st);
+        if (r !== true) bad('server claim answer', n, want, r);
+        nSteps++;
+      }
+    }
     nCl++; if (top) nTop++;
   }
   { // qa32: South on lead with S8 S4 opposite North's SJ, notrump, the opponents void in spades: North wins the spade and West the diamond
@@ -320,7 +334,7 @@ console.log(`par: ${nPar} tables (${orderDep} where it depends on who bids first
     const top = B.claimTopTricks(t, 'N'), want = ref(t, 'N');
     if (top > want) bad('claimTopTricks too high (partner overtakes)', top, want);
   }
-  console.log(`claims: ${nCl} endings of 1-7 tricks (${nTop} with a nonzero conservative count)`);
+  console.log(`claims: ${nCl} endings of 1-7 tricks (${nTop} with a nonzero conservative count, ${nSteps} true claims settled only by the server's further searches)`);
 }
 
 console.log(fails ? `${fails} failures` : 'all ok');

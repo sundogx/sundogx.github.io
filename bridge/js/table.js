@@ -212,7 +212,8 @@ function resolveRobotClaim(t) {
     // the claimer's partner answers for themself (a robot declarer controls dummy, but a person at dummy decides)
     const o = occupant(t, sameSide(s, c.by) ? s : controllerOf(t, s));
     if (o && o.kind === 'robot') {
-      if (ok === null) ok = claimAnswer(t, c.by, c.tricks, t.local ? CLAIM_NODES_PAGE : CLAIM_NODES);
+      if (ok === null) ok = claimVerdict(t);
+      if (ok === null) return; // the server is still working it out (claimThink)
       if (!ok) { sysMsg(t, `Robot ${SEAT_NAME[s]} rejected the claim. Play continues.`); t.claim = null; return; }
       c.acc[s] = true;
     }
@@ -221,17 +222,61 @@ function resolveRobotClaim(t) {
 }
 // claimAccept, remembered: the answer depends only on the position, so a claim made again and again (a person
 // claiming, being turned down and claiming again, perhaps on purpose to load the server) costs one search.
+// think (the server, claimDefer): a claim the first search (maxNodes) can't settle answers null instead of falling
+// back to the conservative count; claimThink goes on with it, CLAIM_STEPS - 1 more searches of maxNodes nodes.
 const claimMemo = new Map();
-function claimAnswer(t, by, n, maxNodes = CLAIM_NODES) {
-  const c = t.contract;
-  const key = [playKey(t), SEATS.map(s => t.hands[s].join('')).join(''), c.strain + c.declarer, by + n, maxNodes].join('|');
+const claimMemoKey = (t, by, n, maxNodes) => { const c = t.contract; return [playKey(t), SEATS.map(s => t.hands[s].join('')).join(''), c.strain + c.declarer, by + n, maxNodes].join('|'); };
+function claimAnswer(t, by, n, maxNodes = CLAIM_NODES, think = false) {
+  const key = claimMemoKey(t, by, n, maxNodes);
   if (claimMemo.has(key)) return claimMemo.get(key);
   let ok; // the page's DD worker may have worked it out with the robot's claim (robotClaimNote), off the main thread
   if (claimAnswerPre.size) { const ak = robotClaimKey(t, by, maxNodes) + ';' + n; if (claimAnswerPre.has(ak)) ok = claimAnswerPre.get(ak); }
+  if (ok === undefined && think) { ok = claimWorkStep(key, t, by, n, maxNodes); if (ok === null) return null; }
   if (ok === undefined) ok = claimAccept(t, by, n, maxNodes);
-  if (claimMemo.size >= 64) claimMemo.clear();
-  claimMemo.set(key, ok);
+  claimRemember(key, ok);
   return ok;
+}
+function claimRemember(key, ok) { if (claimMemo.size >= 64) claimMemo.clear(); claimMemo.set(key, ok); }
+// (round 32) Claims the first search can't settle. In the page the robots answer at once (a practice table searches
+// CLAIM_NODES_PAGE nodes). The server (claimDefer, set by src/table-room.js) has about 10 ms of CPU a request, so
+// there the claim stays open (t.claim.think) and the Durable Object's alarm calls claimThink, one more search of
+// CLAIM_NODES nodes each time, going on from the work before (claimHoldsStep); after CLAIM_STEPS searches in all
+// it decides (claimDecide), by the conservative count if still unsettled. The work is kept in memory for one claim
+// at a time (claimWork); a restart or another claim in between costs only time.
+let claimDefer = false;
+function setClaimDefer(v) { claimDefer = !!v; }
+const claimWork = { key: '', st: null };
+function claimWorkStep(key, t, by, n, maxNodes) {
+  if (claimWork.key !== key) { claimWork.key = key; claimWork.st = {}; }
+  return claimHoldsStep(t, by, n, maxNodes, claimWork.st);
+}
+// The robots' answer to the claim on the table: true or false, or null while the server works it out (t.claim.think).
+function claimVerdict(t) {
+  const c = t.claim, nodes = t.local ? CLAIM_NODES_PAGE : CLAIM_NODES;
+  if (!claimDefer || t.local) return claimAnswer(t, c.by, c.tricks, nodes);
+  if (c.think) return null;
+  const ok = claimAnswer(t, c.by, c.tricks, nodes, true);
+  if (ok === null) c.think = true;
+  return ok;
+}
+// One more search for the open claim (the server's alarm; changes nothing on the table): true or false once settled
+// (remembered, so claimDecide and claimVerdict read it), null if not yet.
+function claimThink(t) {
+  const c = t.claim; if (!c || !c.think) return null;
+  const key = claimMemoKey(t, c.by, c.tricks, CLAIM_NODES);
+  if (claimMemo.has(key)) return claimMemo.get(key);
+  const ok = claimWorkStep(key, t, c.by, c.tricks, CLAIM_NODES);
+  if (ok !== null) claimRemember(key, ok);
+  return ok;
+}
+// The open claim's answer is settled, or the searches are used up: the robots answer it (unsettled: the
+// conservative count, as claimAccept), stand-ins too (src/table-rules.js tidyPresence reads the remembered answer).
+function claimDecide(t) {
+  const c = t.claim; if (!c || !c.think) return false;
+  const key = claimMemoKey(t, c.by, c.tricks, CLAIM_NODES);
+  if (!claimMemo.has(key)) claimRemember(key, c.tricks <= claimTopTricks(t, c.by));
+  delete c.think;
+  resolveRobotClaim(t);
 }
 // robotClaimCount answers from the page's DD worker (js/dds-worker.js robotClaimPre, passed on by js/analysis.js): key -> n
 // and claimAccept's answer to that claim, when a robot opponent will answer it: answer key -> true/false

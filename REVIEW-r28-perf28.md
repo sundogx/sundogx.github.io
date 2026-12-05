@@ -1,0 +1,1 @@
+# perf28 — MERGE (coordinator review: 22-line diff — h1 class via MutationObserver instead of a sibling selector, skip offsetHeight on empty auction boxes, one cached Intl.DateTimeFormat; a11y/layout/screens pw re-run on merged tree)

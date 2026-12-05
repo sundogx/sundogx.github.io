@@ -88,6 +88,7 @@ knobs cleared).
 | `sim.js` | 3,000 robot boards: no illegal call/card, no endless auction; last line = stats (`"errors":0`, `"long":0`) | `node tests/sim.js` | 1.5 s | npm |
 | `flashcards.js` | Flashcards and explorer helpers | `node tests/flashcards.js [n]` | 0.2 s | npm (from round 24) |
 | `playfromtest.js` | Play from here / Just declare helpers (js/playfrom.js) | `node tests/playfromtest.js` | 0.2 s | npm (from round 24) |
+| `claimthink32.js` | The server's stepped claim answer (js/table.js claimVerdict/claimThink/claimDecide) on the server bundle, 8-11 tricks left: true claims turned down with one search vs with the steps, no false claim accepted, CPU a step (needs `node build.mjs`) | `node tests/claimthink32.js [n]` | ~4 min at 150 | no |
 | `claimtest.js` | Claim solver vs minimax and DDS, claim CPU, claim flows (needs `node build.mjs`) | `node tests/claimtest.js` | 68 s | no |
 | `claimsim.js` | Robots claiming in whole games on the server bundle: claim = DD result | `node tests/claimsim.js [300]` | ~1-2 min | no |
 | `leadvul.js` | Round 20 one-off: vulnerability's effect on botLead / shown() | `node tests/leadvul.js` | ~10 s | no (obsolete: finding recorded in REVIEW-r20-playperf20) |
@@ -113,6 +114,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `online-net.test.mjs` | Sleeping phones, dead connections, claim/undo races | wrangler with `TEST_STALE_MS:3000`, then `BRIDGE_URL=... STALE_MS=3000 node tests/online-net.test.mjs` | ~2 min |
 | `online-stab.test.mjs` | Sleep through a robot move, floods, table limit | wrangler with `TEST_STALE_MS:3000` | ~2 min |
 | `online-restart.test.mjs` | Durable Object evicted mid-board (starts its own wrangler on a free port, or `PORT` if given and free) | `node tests/online-restart.test.mjs` | ~1 min |
+| `online-claim32.test.mjs` | A hard true and a hard false claim against robots, worked out over several alarms, answered right | wrangler with `--var ROBOT_DELAY_SCALE:0.1`, then `BRIDGE_URL=... node tests/online-claim32.test.mjs` | ~1-3 min |
 | `daily.test.mjs` | Daily results API: honest boards accepted, refusals | `BRIDGE_URL=... node tests/daily.test.mjs` | ~30 s |
 | `chatreturn.pw.mjs` | Playwright: leave an online table with the chat scrolled up, come back: the chat shows its latest line (phone, desktop) | wrangler, then `node tests/chatreturn.pw.mjs http://localhost:<port>/` | 15 s |
 | `online-sleep.pw.mjs` | Playwright: page sleeps mid-board, reconnects, takes its seat back | wrangler with `TEST_STALE_MS:30000` | ~1 min |
