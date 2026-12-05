@@ -66,7 +66,8 @@ const Match8 = {
     const cells = [];
     for (let k = 0; k < Match8.N; k++) {
       const x = b[k], im = s.imps[k];
-      if (x) cells.push(`<button class="m8c" data-record="${x.i}" aria-label="Board ${k + 1} of ${Match8.N}: ${im === null ? 'waiting for the robot table' : Match8.imps(im)}. Hand record"><i>${k + 1}</i><b>${im === null ? '…' : Match8.sgn(im)}</b></button>`);
+      // a11y37: the spoken name is the visible text plus hidden words (an aria-label hid "1 +3" from voice control)
+      if (x) cells.push(`<button class="m8c" data-record="${x.i}"><i><span class="sr">Board </span>${k + 1}<span class="sr"> of ${Match8.N}:</span></i><b>${im === null ? '<span aria-hidden="true">…</span><span class="sr"> waiting for the robot table</span>' : `${Match8.sgn(im)}<span class="sr"> IMP${Math.abs(im) === 1 ? '' : 's'}</span>`}<span class="sr">. Hand record</span></b></button>`);
       else cells.push(`<span class="m8c${k === cur ? ' cur' : ''}"${k === cur ? ' aria-current="step"' : ''}><i>${k + 1}</i><b></b></span>`);
     }
     return `<div class="m8" role="group" aria-label="Match: ${Match8.imps(s.total)} after ${s.played} of ${Match8.N}">${cells.join('')}<span class="m8c tot"><i>Total</i><b>${Match8.sgn(s.total)}</b></span></div>`;

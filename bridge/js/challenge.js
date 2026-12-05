@@ -213,7 +213,7 @@ const Chal = {
       <div class="row chszs" role="radiogroup" aria-label="Boards">${sizes}</div>
       <div class="row"><button class="btn primary" id="chNew">Start</button></div>
       <p class="note">Send the link when you've played. Undo, hints and the learning aids are off.</p>
-      ${rows ? `<h3 style="font-size:16px;margin-top:14px">Your challenges</h3><table class="reslist chlist"><tr><th>Against</th><th class="num"></th></tr>${rows}</table>` : ''}`);
+      ${rows ? `<h3 style="font-size:16px;margin-top:14px">Your challenges</h3><table class="reslist chlist"><tr><th>Against</th><th class="num"><span class="sr">Progress</span></th></tr>${rows}</table>` : ''}`);
     m.querySelector('#chNew').addEventListener('click', () => {
       const nm = m.querySelector('#chName');
       if (nm) { const v = nm.value.trim().slice(0, 20); if (!v) { toast('Enter your name first'); nm.focus(); return; } me.name = v; saveMe(); $('nameInput').value = v; }
@@ -261,7 +261,7 @@ const Chal = {
       const h = s.boards[i][k];
       if (!h) return '<td class="chc none">—</td>';
       const r = h.contract ? `${cShort(h.contract)} ${resultText(h.contract, h.declTricks)}` : 'Pass';
-      return `<td class="chc"><button class="chb" data-chb="${i}:${k}" aria-label="${i === meI ? 'Your' : esc(c.p[i].m) + "'s"} board ${k + 1}"><span>${r}</span><i>${Chal.sgn(h.scoreNS)}</i></button></td>`;
+      return `<td class="chc"><button class="chb" data-chb="${i}:${k}"><span><span class="sr">${i === meI ? 'Your' : esc(c.p[i].m) + "'s"} board ${k + 1}: </span>${r}</span><i>${Chal.sgn(h.scoreNS)}</i></button></td>`;
     };
     const others = s.played.some((n, j) => j !== meI && n);
     let head;
