@@ -959,6 +959,8 @@ ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-heigh
 .minipick .bcard { padding: 5px 0; font-size: 15px; cursor: pointer; min-width: 0; }
 .minipick .bcard:focus-visible { box-shadow: 0 0 0 1.5px var(--brass); }
 .waitmsg .note { color: inherit; opacity: .8; font-family: var(--sans, inherit); font-size: 13px; margin-top: 4px; }
+/* feature: claimrest: Claim the rest, under "South to lead" when every card in the hand on lead is a winner */
+.waitmsg .crest { margin-top: 8px; font-family: var(--sans, inherit); color: var(--ink); border: 1px solid var(--brass); }
 fieldset.pm { border: 0; padding: 0; margin: 0 0 10px; }
 fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
 @media (max-width: 560px) { .banner.minipick { padding: 6px; } .minipick .mgrid { gap: 3px; margin-top: 3px; } .minipick .bcard { font-size: 14px; padding: 3px 0; } .minipick .ml { font-size: 11px; margin-top: 0; } }

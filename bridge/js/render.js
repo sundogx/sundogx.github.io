@@ -427,7 +427,7 @@ function renderFelt() {
       if (!tricks.some(x => x.cards.length)) {
         const ld = nextSeat(t.contract.declarer);
         center = `<div class="announce"><div class="note">The contract is</div><div class="ac">${contractHTML(t.contract)}</div><div>${ld === mine ? '<b>You</b> lead' : SEAT_NAME[ld] + ' leads'}</div></div>`;
-      } else center = `<div class="waitmsg">${SEAT_NAME[win || nextSeat(t.contract.declarer)]} to lead</div>`;
+      } else center = `<div class="waitmsg">${SEAT_NAME[win || nextSeat(t.contract.declarer)]} to lead${typeof ClaimRest !== 'undefined' ? ClaimRest.html(t) : '' /* feature: claimrest */}</div>`;
     }
     const ts = turnSeat(t);
     if (t.phase === 'play' && !t.claim && ts && !occupant(t, controllerOf(t, ts))) bn += `<div class="banner"><h2>Game paused</h2>${SEAT_NAME[controllerOf(t, ts)]} is empty. Sit there or add a robot.</div>`;
