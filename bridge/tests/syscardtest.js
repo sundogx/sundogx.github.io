@@ -175,6 +175,10 @@ const MEAN = [
   // Slams
   M('card', 'Roman Key Card Blackwood 1430: 5{C} 1/4', '1S P 2N P 3N P 4N P 5C', { alert: /^1 or 4 key cards/ }),
   M('card', 'Kickback for a minor', '1D P 2C P 3C P 4D', { alert: /^Kickback \(1430\) for clubs/ }),
+  M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D X', { alert: /^DEPO over their bid: 0, 2 or 4 key cards/ }),
+  M('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D P', { alert: /^DEPO over their bid: 1, 3 or 5 key cards/ }),
+  M('card', 'over a double the answers are unchanged', '1H P 1S P 2C P 4D X 4H', { alert: /^1 or 4 key cards/ }),
+  M('card', 'over a double the answers are unchanged', '1H P 2C P 3H P 4N X 5C', { alert: /^1 or 4 key cards/ }),
   M('card', 'For diamonds when 4{H} is not available, 4{S} is Kickback', '1H P 2D P 3D P 4S', { f: 1, alert: /^Kickback \(1430\) for diamonds: .*5♦ 2/ }),
   M('card', 'For diamonds when 4{H} is not available, 4{S} is Kickback', '1H P 2D P 3D P 4S P 5D', { alert: /^2 key cards/ }),
   M('card', 'With hearts as trumps, 5{H} shows 2 key cards with or without the queen', '1H P 3H P 4N P 5H', { alert: /^2 key cards \(the queen not shown\)/ }),
@@ -393,6 +397,10 @@ robot('card', T1430, RK, '5C', (e, h) => [1, 4].includes(kc(h, 'S')), { min: 50,
 robot('card', T1430, RK, '5D', (e, h) => [0, 3, 5].includes(kc(h, 'S')), { min: 50, own: false });
 robot('card', T1430, RK, '5H', (e, h) => kc(h, 'S') === 2 && !hasQ(h, 'S'), { min: 50, own: false });
 robot('card', T1430, RK, '5S', (e, h) => kc(h, 'S') === 2 && hasQ(h, 'S'), { min: 20, own: false });
+// r32 kci: interference over the key-card ask
+robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D', 'X', (e, h) => kc(h, 'S') % 2 === 0, { min: 30, own: false });
+robot('card', 'over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO)', '1S P 2N P 3S P 4N 5D', 'P', (e, h) => kc(h, 'S') % 2 === 1, { min: 30, own: false });
+robot('card', 'over a double the answers are unchanged', '1H P 1S P 2C P 4D X', '4H', (e, h) => kc(h, 'C') === 1 || kc(h, 'C') === 4, { min: 20, own: false });
 robot('card', 'With hearts as trumps, 5{H} shows 2 key cards with or without the queen', '1H P 2N P 3N P 4N P', '5H', (e, h) => kc(h, 'H') === 2, { min: 50, own: false });
 robot('rkcb', '1430: 5♣ 1 or 4, 5♦ 0, 3 or 5, 5♥ 2 without the trump queen, 5♠ 2 with it', '1H P 2N P 3N P 4N P', '5D', (e, h) => [0, 3, 5].includes(kc(h, 'H')), { min: 50, own: false });
 // Control ask: the asker holds two or more cards in the asked suit without the ace or king; with the ask switched off

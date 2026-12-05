@@ -56,7 +56,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   g4        24                 natural                    r4 d4cfa5d 11-18: Bridge: bidding round 4 (lighter slam tries, slow raises and control b...
 //   k   g5        (BID_OFF('sl19')?32:31) rkcbPlace                  r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
 //   k   g5m       27                 natural                    r4 1d5776a 11-18: round 4 WIP: five of a minor on 27 combined points
-//   k   g7        (BID_OFF('sl19')?36:35) rkcbTable,rkcbPlace        r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
+//   k   g7        (BID_OFF('sl19')?36:35) rkcbTable,depoPlace,rkcbPlace r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
 //   k   j3h       17                 reb1M1N                    r31 bid32 12-04: 1S-1NT-3H jump shift (4+ hearts, game forcing) from this many HCP (0: off, the old 2H 11-18); cp 17 +229 ± 80 / 100k s1
 //   k   j3hr      1                  reb1M1N                    r31 bid33 12-04: 1S-1NT-2H read 11-(j3h-1) when the 3H jump shift is on (0: 11-18); reading only, cp 200k -11 ± 45, DD +22 ± 31
 //   k   j3n       19                 reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
@@ -66,6 +66,8 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   kbf       4                  kbMeaning                  r30 bid30 12-03: Kickback: fit shown (both hands) needed before 4D/4H takes over (7: +614, 4: +1006, 0: +994 per 400k DD)
 //   k   kbn       off                kbMeaning                  r30 bid30 12-03: kbn=2: no Kickback over a diamond suit we bid (DD +426 vs +707 when only hearts blocks, 600k)
 //   k   kbs       1                  rkcbPlace,kbMeaning,kbAsk  r30 slam30 12-03: diamonds with 4H not available (hearts ours): 4S Kickback, steps 4NT 1/4, 5C 0/3/5, 5D 2; 5H queen ask (DD +476 ± 130 / 1.2M given q5k; card play with q5k +302 ± 112 / 600k)
+//   k   kcil      0|off              kcInt                      r32 bid34 12-06: they bid over partner's key-card answer: 2 = the asker doubles them unless he goes on to a grand (7 or 5NT try); 1 = places as usual, doubling only instead of an impossible call or a stop at five (kcint32 late i5 -1035 ± 259); 0 = natural (before). 2 vs 0: i5 +3849 ± 268, i6 +3505 ± 250 / 30k forced, but in real robot auctions (they bid over the answer with a fit) bidslam19 -67 ± 39 / 1.1M: off
+//   k   kcio      2                  kcInt,depoPlace            r32 bid34 12-04: overcall of our key-card ask: 0 = no DEPO (natural, as before), 1 = DEPO, slam missing at most one key card, 2 = DEPO, slam only with all key cards
 //   k   lb3n      20                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   k   lb4       19                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
 //   k   lbM       20                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
@@ -116,9 +118,10 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   r2i       12                 resp1mReb                  r31 bid32 12-04: 1x-1M-2M: responder's 3M invitation from this many support points
 //   k   r2l       r2i                resp1mReb                  r31 bid33 12-04: 1m-1M-2M-3M read from this many support points (default r2i - 1 = 11; r2l=12 is main's exactly 12); opener goes on with 13+ instead of 12+
 //   k   r2m       1                  reb1m,resp1mReb            r31 bid32 12-04: 1m-1M-2M/3M: the ranges read follow r2g/r2i/o2i/o2g (0: main's 10-11 / 12+ / 15-18); r2m=0 measured +1207 vs +818 (s4 100k), shipped honest
+//   k   r3nl      1                  reb21                      r32 bid34 12-04: after a 2/1, the semi-balanced 3NT (18+) is read 18-21, as the robots bid it (was 18-19; 0 robot auctions change / 200k); 2 = robots cap it at 19 (DD +44 ± 44 / 3.2M, flat)
 //   k   r4o       15                 resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
 //   k   rk1       12                 rkcbPlace                  r29 kcslam29 12-03: test knob, points partner must have shown before 5C (1 or 4) opposite my one key card is read as 4 (was 9)
-//   k   rkm       2                  rkcbPlace                  r26 slam26 12-03: margin (HCP) the opponents must have to spare before the lower RKCB answer is believed (rkhcp)
+//   k   rkm       2                  depoPlace,rkcbPlace        r26 slam26 12-03: margin (HCP) the opponents must have to spare before the lower RKCB answer is believed (rkhcp)
 //   k   rks       3                  ntSystem                   r26 slam26 12-03: test knob, Texas-then-RKCB threshold (rks: points below quant (Texas then RKCB, was 0); rksl: points per trump over six)
 //   k   rksl      0                  ntSystem                   r26 slam26 12-03: test knob, Texas-then-RKCB threshold (rks: points below quant (Texas then RKCB, was 0); rksl: points per trump over six)
 //   k   rx3       17                 compMore                   edf4706 11-20: a quantitative 4NT after a major transfer is answered as quantitative ...
@@ -174,6 +177,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
 //   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
+//   off kci       -                  dblMeaning,kcAskDoubled,kcInt r32 bid34 12-04: opponents interfere over our key-card ask: doubled, the answers are unchanged; overcalled, DEPO (X 0/2/4, P 1/3/5), asker bids the slam missing at most one, else defends
 //   off kclo      -                  kcAskMeaning               r29 ctlmin29 12-03: the control ask shows slam values (points from SP_ less partner's expected)
 //   off kcstep    -                  rkcbTable,kcAskMeaning     r29 ctlmin29 12-03: answer to the control ask: a step below 4NT with the control (asker keeps asking)
 //   off kcx       -                  kcPlaced                   r29 kcslam29 12-03: after the key-card asker placed the contract, our side bids no more (even over their double of the signoff)
@@ -219,7 +223,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off six2n     -                  resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   off six5      -                  ntSystem                   1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
 //   off sixn      -                  resp1mReb                  e8f64f5 11-28: r6n, nsf4, sixn; c26 and six6b dropped
-//   off sl19      -                  rkcbTable,rkcbPlace,SP_,slamZone,natural r19 470ecbe 12-01: old (one point heavier) slam and grand thresholds; +4141 ± 547 IMPs / 300,000 DD
+//   off sl19      -                  rkcbTable,depoPlace,rkcbPlace,SP_,slamZone,natural r19 470ecbe 12-01: old (one point heavier) slam and grand thresholds; +4141 ± 547 IMPs / 300,000 DD
 //   off slamask   -                  slamAsk                    a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off slamzone  -                  slamZone                   a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off slow      -                  natMean,natural            r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
@@ -420,7 +424,7 @@ function dblMeaning(ctx) {
   const unbidM = ['H', 'S'].filter(s => !ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art)) && !ctx.oppSuits.includes(s));
   const theirMeta = lb.m || ANY();
   const ourBids = ctx.ours.filter(x => bidValue(x.call) >= 0);
-  if (theirMeta.art && st !== 'N' && lv <= 3 && !(theirMeta.mn[st] >= 2) && lb.by === ctx.rho) return MM(6, 37, { mn: { [st]: 5 }, a: `Lead-directing: good ${SNAME[st]}`, t: 'xlead' });
+  if (theirMeta.art && st !== 'N' && (lv <= 3 || (!BID_OFF('kci') && (theirMeta.tag === 'kback' || theirMeta.tag === 'kcask'))) && !(theirMeta.mn[st] >= 2) && lb.by === ctx.rho) return MM(6, 37, { mn: { [st]: 5 }, a: `Lead-directing: good ${SNAME[st]}`, t: 'xlead' }); // (r32 kci: also over their four-level key-card or control ask)
   if (ctx.ours.some(x => x.call === 'XX')) return MM(8, 37, { mn: st === 'N' ? {} : { [st]: 4 }, a: 'Penalty', t: 'xpen' });
   if (st === 'N') {
     if (!ourBids.length && lv === 1 && ctx.first && ctx.first.call === '1N' && ctx.first === lb) return MM(15, 37, { a: 'Penalty: 15+ points', t: 'xpen' });
@@ -765,7 +769,8 @@ function reb21(ctx) { // opener after 1x - 2y (game forcing)
   T.push(T_('2' + t, h => h.L[t] >= 6, MM(11, 21, { mn: { [t]: 6 } })));
   const r21s = BID_K('r21s') ?? 0; // r21s: semi-balanced 15-17 rebids 2NT (1: read 11-17) or 3NT (2: read 15-19) instead of 2M (3: 3NT, 4: 2NT only where it rebid 2M), so 2M shows 6+ (was 5+: responder never raised with a doubleton)
   T.push(T_('2N', h => h.semi && h.H <= (r21s === 1 ? 17 : 14), MM(11, r21s === 1 ? 17 : 14, { nt: true })));
-  T.push(T_('3N', h => h.semi && h.H >= (r21s === 2 ? 15 : 18), MM(r21s === 2 ? 15 : 18, 19, { nt: true })));
+  const r3nl = BID_K('r3nl') ?? 1; // r32 bid34 (r3nl): the semi-balanced 18+ 3NT had no upper limit (a 20-21 5-4-2-2 rebid it, read 18-19): 1 = read 18-21, 2 = 18-19 only (20+ falls through to the suit rows)
+  T.push(T_('3N', h => h.semi && h.H >= (r21s === 2 ? 15 : 18) && (r3nl !== 2 || h.H <= 19), MM(r21s === 2 ? 15 : 18, r3nl === 1 ? 21 : 19, { nt: true })));
   for (const s of ['C', 'D', 'H']) if (s !== t && s !== r && bidValue('3' + s) > bidValue(c1) && !(bidValue('2' + s) > bidValue(c1))) T.push(T_('3' + s, h => h.L[s] >= 4, MM(11, 21, { mn: { [s]: 4 } })));
   if (MIN(r)) T.push(T_('3' + r, h => h.L[r] >= 3 && !h.semi, MM(11, 21, { mn: { [r]: 3 }, agree: r })));
   if (r21s >= 3) T.push(T_(r21s === 3 ? '3N' : '2N', h => h.semi && h.H >= 15 && h.H <= 17, MM(15, 17, { nt: true }))); // 3, 4: only the hands that rebid 2M (5332 15-17), after the 3-level suits
@@ -1840,7 +1845,9 @@ function runFromXX(ctx, adv) {
 // ---- RKCB 1430 ----
 function rkcbTable(ctx) {
   const pl = ctx.pLast, ml = ctx.myLast, lb = ctx.lb;
-  if (!pl || !pl.m || ctx.rhoCall !== 'P' || lb !== pl && !(lb && lb.by === ctx.p)) return null;
+  if (!pl || !pl.m) return null;
+  const kci = kcInt(ctx); if (kci) return kci.T;
+  if ((ctx.rhoCall !== 'P' && !(ctx.rhoCall === 'X' && kcAskDoubled(ctx))) || lb !== pl && !(lb && lb.by === ctx.p)) return null;
   const tr = pl.m.trump || (ml && ml.m && ml.m.trump);
   if (pl.m.tag === 'rkcb' && pl.call === '4N') {
     const kc = h => keycards(h, tr), q = h => h.has[tr].includes('Q');
@@ -1910,6 +1917,48 @@ function rkcbTable(ctx) {
       T_('P', () => true, MM(0, 37, { t: 'place' }))];
   }
   return null;
+}
+// round 32 (kci): the opponents interfere over our key-card ask (RKCB 4NT or Kickback). Robot opponents never do, so this
+// is for human opponents (measured by tests/kcint32.js, which forces the double or overcall).
+// Doubled: the answers are unchanged (the steps are still legal); before, outside game-forcing auctions the responder
+// bid naturally or passed 4NT doubled. Overcalled (DEPO): double = 0, 2 or 4 key cards, pass = 1, 3 or 5; the asker
+// then bids the slam with at most one key card missing, else defends (doubles, or passes partner's double).
+const kcAskTag = m => m && (m.tag === 'rkcb' || m.tag === 'kback');
+const isDepo = m => !!m && m.tag === 'rkr' && !!m.kc && m.kc.length === 3 && m.kc[1] - m.kc[0] === 2; // (MM keeps no extra field: the DEPO answers are the lists 0/2/4 and 1/3/5)
+function kcAskDoubled(ctx) { const pl = ctx.pLast; return !BID_OFF('kci') && pl.i === ctx.prefix.length - 2 && kcAskTag(pl.m) && (pl.m.tag === 'kback' || pl.call === '4N'); }
+function kcInt(ctx) {
+  if (BID_OFF('kci')) return null;
+  const pl = ctx.pLast, ml = ctx.myLast, n = ctx.prefix.length;
+  const kio = BID_K('kcio') ?? 2;
+  if (kio && pl.i === n - 2 && bidValue(ctx.rhoCall) >= 0 && kcAskTag(pl.m) && (pl.m.tag === 'kback' || pl.call === '4N') && pl.m.trump && pl.m.trump !== 'N' && ctx.ok('X')) { // DEPO answer
+    const tr = pl.m.trump, kc = h => keycards(h, tr), A = (a, k) => MM(0, 37, { art: true, t: 'rkr', trump: tr, kc: k, a: `DEPO over their bid: ${a} key cards` });
+    return { T: [T_('X', h => kc(h) % 2 === 0, A('0, 2 or 4', [0, 2, 4])), T_('P', () => true, A('1, 3 or 5', [1, 3, 5]))] };
+  }
+  if ((BID_K('kcil') ?? 0) >= 1 && ml && kcAskTag(ml.m) && pl.m.tag === 'rkr' && !isDepo(pl.m) && pl.i === n - 2 && ml.i === n - 4 && bidValue(ctx.rhoCall) >= 0 && ctx.ok('X')) { // (kcil) they bid over partner's answer: place as usual, the double instead of a call no longer possible (or of stopping at five)
+    const T0 = rkcbPlace(ctx, pl, ml.m.trump), tr = ml.m.trump, pick = h => { const d = T0.find(e => e.w(h)); const c = d ? d.c : '6' + tr; return c === 'P' || c === '5' + tr || !ctx.ok(c) || (BID_K('kcil') === 2 && c === '6' + tr) ? 'X' : c; }; // (kcil 2: a small slam is doubled instead)
+    return { T: [T_('X', h => pick(h) === 'X', MM(0, 37, { t: 'place', a: 'Penalty: no slam (key cards missing)' })), ...T0.filter(d => d.c !== 'X' && d.c !== 'P' && ctx.ok(d.c)).map(d => T_(d.c, h => pick(h) === d.c, d.m)), T_('X', () => true, MM(0, 37, { t: 'place' }))] };
+  }
+  const pc = n >= 2 ? ctx.items[n - 2] : null; // partner's last call, a pass included
+  if (!pc || !pc.m || ctx.rhoCall !== 'P') return null;
+  if (ml && kcAskTag(ml.m) && ml.i === n - 4 && isDepo(pc.m)) return { T: depoPlace(ctx, pc, ml.m.trump) }; // the asker after the DEPO answer
+  if (pc.m.tag === 'place' && n >= 4 && isDepo(ctx.items[n - 4].m)) return { T: [T_('P', () => true, ANY())] }; // partner placed the contract (or defends)
+  return null;
+}
+function depoPlace(ctx, pl, tr) {
+  const opts = pl.m.kc, dfd = pl.call === 'X' ? 'P' : 'X';
+  const decide = h => {
+    const mine = keycards(h, tr), oppMax = 40 - h.H - ctx.P.lo, hasK = h.has[tr].includes('K'), cost = n => n <= 0 ? 0 : hasK ? 4 * n : 3 + 4 * (n - 1);
+    let theirs = null;
+    for (const o of opts) if (mine + o <= 5) { theirs = o; if (cost(5 - mine - o) <= oppMax - (BID_K('rkm') ?? 2)) break; } // (as rkhcp: the opponents must be able to hold what is missing)
+    if (theirs === null) theirs = opts[0];
+    const missing = 5 - mine - theirs, tot = supPts(h, tr) + ctx.P.lo, qKnown = h.has[tr].includes('Q') || (h.L[tr] + ctx.P.mn[tr] >= 10);
+    if (missing >= ((BID_K('kcio') ?? 2) === 2 ? 1 : 2)) return dfd; // (kcio 2: the slam only with all key cards)
+    if (missing === 0 && qKnown && tot >= (BID_K('g7') ?? (BID_OFF('sl19') ? 36 : 35)) && ctx.ok('7' + tr)) return '7' + tr;
+    return ctx.ok('6' + tr) ? '6' + tr : dfd;
+  };
+  return [T_(dfd, h => decide(h) === dfd, MM(0, 37, { t: 'place', a: dfd === 'X' ? 'Penalty: two key cards are missing' : 'Leaves the double in: two key cards are missing' })),
+    ...['6' + tr, '7' + tr].filter(c => ctx.ok(c)).map(c => T_(c, h => decide(h) === c, MM(0, 37, { t: 'place' }))),
+    T_(dfd, () => true, MM(0, 37, { t: 'place' }))];
 }
 function rkcbPlace(ctx, pl, tr) {
   const opts = pl.m.kc;
@@ -2682,7 +2731,7 @@ function chooseCall(hand, seat, auction, vul) {
   if (kcPlaced(ctx, call)) call = 'P';
   let why = null; // a judgement double says why: the defence it expects
   const jx = extra => { if (!judgeX(ctx, h, extra)) return false; why = penaltyWhy(judgeX.last); return true; };
-  if (call === 'P' && jx(0) && !BID_OFF('pjx')) call = 'X';
+  if (call === 'P' && !(callSrc === 'table' && T.some(d => d.c === 'P' && isDepo(d.m))) && jx(0) && !BID_OFF('pjx')) call = 'X'; // (r32 kci: not over the DEPO pass, which shows key cards)
   // partner's takeout double of their suit contract, RHO passed: convert it to penalties with their trumps stacked
   // behind them (a trap pass, or just a trump stack) when the defence should beat it by a trick and a half
   else if (!BID_OFF('xconv') && call !== 'P' && convertX(ctx, h)) call = 'P';
