@@ -272,6 +272,7 @@ function picToggle(btn) {
   try { canShare = !!(navigator.canShare && typeof File === 'function' && navigator.canShare({ files: [new File([''], 'board.png', { type: 'image/png' })] })); } catch (e) { }
   box.querySelector('[data-picshare]').classList.toggle('hidden', !canShare);
   picDraw();
+  if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' }); // ux33: the box opens under the record's last row, below the fold at every screen size
 }
 // draws the image for the open panel; while the record's analysis runs, draws again once it is in
 function picDraw() {

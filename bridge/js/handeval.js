@@ -141,7 +141,8 @@ const HE_CSS = `#handEval{max-width:980px;margin:0 auto;padding:12px}
 .he-why{display:none}
 @media (max-width:640px){.he-why{display:block;height:5.6em;overflow-y:auto;font-size:13px;line-height:1.4;margin:-2px 0 6px;color:var(--ink-soft)}.he-why .red{color:#d32f2f}.he-q{min-height:460px}}
 @media (max-width:640px) and (hover:none){.he-q{min-height:440px}}
-@media (max-width:640px) and (prefers-color-scheme:dark){.he-why .red{color:#ff7a70}}`;
+@media (max-width:640px) and (prefers-color-scheme:dark){.he-why .red{color:#ff7a70}}
+@media (orientation:landscape) and (max-height:520px){#handEval{padding:8px 12px}.he-side{flex:1 1 100%}.he-main{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:12px;align-items:start}.he-ask{grid-column:1/-1;margin:0 0 6px}#heHand{grid-column:1;grid-row:2;position:sticky;top:6px}.he-info{grid-column:1;grid-row:3;max-width:18em}.he-q{grid-column:2;grid-row:2/span 3;min-height:300px}.he-hand{margin:0}.he-hand .rk{min-width:6.5em;width:6.5em}.he-pad .btn{min-height:36px}}`; /* ux33: a phone held sideways: the question beside the hand (it was under it, so answering scrolled the hand away) */
 
 function heBuild() {
   if (heEl('handEval')) return;

@@ -358,6 +358,7 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .reslist { font-variant-numeric: tabular-nums; } .side .reslist { font-size: 13px; } /* six columns fit the sidebar */
 .reslist .again { margin-left: 2px; font-size: 11px; color: var(--ink-soft); }
 .reslist th { font-weight: 600; font-size: 12px; color: var(--ink-soft); }
+.reslist th.num + th, .reslist td.num + td { padding-left: 8px; } /* ux33: a right-aligned score and the next column's left-aligned label read as one ("N-S Robots") */
 .reslist tr.click { cursor: pointer; }
 .reslist tr.click:focus-visible td { background: var(--panel-2); }
 .reslist tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -553,6 +554,7 @@ ul.costs li { margin: 1px 0; }
   .fan { padding-top: 18px; }
   .corner { font-size: 11px; } .corner b { font-size: 13px; }
   .felt .agrid { font-size: 15px; gap: 2px; padding: 4px; } .felt .agrid .h { font-size: 12px; }
+  .pos-left .rows, .pos-right .rows { padding: 4px; font-size: 14px; } .pos-left .rows .s, .pos-right .rows .s { width: 14px; } .pos-left .rows .rk, .pos-right .rows .rk { padding: 1px 1px; } .pos-left .rows .rr, .pos-right .rows .rr { gap: 0 1px; } .pos-left .rows .rk.ten, .pos-right .rows .rk.ten { letter-spacing: -1.5px; } /* ux33: a side dummy's 5-card suits fit one line (two wrapped suits ran over the plate below) */
   .side { position: fixed; top: 0; right: 0; bottom: 0; width: min(330px, 88vw); z-index: 15; transform: translateX(105%); transition: transform .2s; border-radius: 0; box-shadow: -4px 0 16px #0005; }
   .side.open { transform: none; }
   .sidehead { display: flex; justify-content: flex-end; padding: 6px 8px 0; }

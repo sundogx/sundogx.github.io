@@ -210,6 +210,7 @@ function svBuild() {
 }
 function startSolver(h) {
   svBuild();
+  SV.back = null; // ux33: set by "Play it out in the solver" (below) to reopen its hand record on Leave
   if (h && !svFull(h)) h = null;
   SV.failed = false; // a solver failure earlier is tried again
   SV.fromTable = bxOpenScreen('solver');
@@ -219,8 +220,8 @@ function startSolver(h) {
   if (f) f.focus({ preventScroll: true });
 }
 function svStop() { SV.on = false; clearTimeout(SV.poll); SV.pollKey = null; clearTimeout(SV.wait); SV.cur = SV.want = null; svDrop(); }
-function svLeave() { svStop(); bxCloseScreen('solver', SV.fromTable, 'solverBtn'); }
-function svHide() { const el = svEl('solver'); svStop(); if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); if (typeof hideExplain === 'function') hideExplain(); } }
+function svLeave() { const back = SV.back; SV.back = null; svStop(); bxCloseScreen('solver', SV.fromTable, 'solverBtn'); if (back) back(); }
+function svHide() { const el = svEl('solver'); SV.back = null; svStop(); if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); if (typeof hideExplain === 'function') hideExplain(); } }
 if (typeof bxHideScreens === 'function' && typeof window !== 'undefined') {
   const base = bxHideScreens;
   bxHideScreens = function () { base(); svHide(); }; // eslint-disable-line no-func-assign
@@ -518,13 +519,18 @@ function svRecordButton() {
   const tb = rt || (typeof openRecord === 'number' ? T : null), h = (tb && tb.history && tb.history[rt ? 0 : openRecord]) || (root.firstChild && root.firstChild.recordDeal); // polish31: a shared deal's (share.js)
   if (!svFull(h)) return;
   dd.insertAdjacentHTML('afterend', '<p style="margin:6px 0 0"><button class="btn small" data-svrec="1">Play it out in the solver</button></p>');
-  root.querySelector('[data-svrec]').svH = h;
+  const b = root.querySelector('[data-svrec]'), i = openRecord, tbl = T, hid = hb && hb.dataset.hist;
+  b.svH = h;
+  // ux33: Leave goes back to this record (it went home or to the table, so a shared link's record was lost)
+  b.svBack = rt ? (typeof Stats !== 'undefined' && Stats.record ? () => Stats.record(hid) : null)
+    : typeof i === 'number' && tbl ? () => { if (T === tbl && T.history[i] === h) showRecord(i); }
+    : typeof showSharedDeal === 'function' ? () => showSharedDeal(h) : null;
 }
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   document.addEventListener('click', e => {
     if (!e.target.closest) return;
     const r = e.target.closest('[data-svrec]');
-    if (r) { const h = r.svH; if (h) startSolver(h); }
+    if (r) { const h = r.svH; if (h) { startSolver(h); SV.back = r.svBack || null; } }
     else if (e.target.closest('[data-solver]')) startSolver();
   });
   if (svEl('modalRoot') && typeof MutationObserver !== 'undefined') { new MutationObserver(svRecordButton).observe(svEl('modalRoot'), { childList: true }); svRecordButton(); }

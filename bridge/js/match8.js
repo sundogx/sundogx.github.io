@@ -84,7 +84,8 @@ const Match8 = {
     const { s } = Match8.score(t), im = s.imps[h.m8 - 1];
     const swing = im === null ? '' : im ? Match8.imps(im) : 'No swing';
     if (t.m8.done) return `<p class="m8l">${swing ? swing + '. ' : ''}Match ${Match8.sgn(s.total)}</p><div class="row"><button class="btn primary" data-m8sum="1">Summary</button></div>`;
-    return `<p class="m8l">${swing ? swing + ', match' : 'Match'} ${Match8.sgn(s.total)} (${h.m8} of ${Match8.N})</p>${go}`;
+    const run = `${Match8.sgn(s.total)} (${h.m8} of ${Match8.N})`;
+    return `<p class="m8l">${swing ? `${swing}, <span>match ${run}</span>` : `<span>Match ${run}</span>`}</p>${go}`; // ux33: the running score wraps as one piece on a phone (was "… (1 of" / "8)")
   },
   summary() {
     if (!Match8.on(T)) return;
@@ -92,7 +93,7 @@ const Match8 = {
     const res = c => c ? cShort(c.contract) + (c.contract ? ' ' + resultText(c.contract, c.declTricks) : '') : '…';
     const rows = b.map((x, k) => {
       const im = s.imps[k];
-      return `<tr class="click" data-record="${x.i}" tabindex="0" aria-label="Board ${k + 1}: hand record"><td>${k + 1}</td><td>${res(x.h)}</td><td>${res(x.h.other)}</td><td class="num"><b>${im === null ? '…' : Match8.sgn(im)}</b></td></tr>`;
+      return `<tr class="click" data-record="${x.i}" data-m8rec="1" tabindex="0" aria-label="Board ${k + 1}: hand record"><td>${k + 1}</td><td>${res(x.h)}</td><td>${res(x.h.other)}</td><td class="num"><b>${im === null ? '…' : Match8.sgn(im)}</b></td></tr>`;
     }).join('');
     modal(redSym(`<h3>Match over</h3>
       <p class="m8big">${Match8.imps(s.total)}</p>
@@ -113,6 +114,20 @@ if (typeof document !== 'undefined') {
     const b = e.target.closest && e.target.closest('[data-m8sum], [data-m8new]'); if (!b || !T) return;
     if (b.dataset.m8sum) Match8.summary(); else Match8.restart();
   });
+  // ux33: a board's hand record opened from the summary gets "‹ Match" back to it (like History's "‹ History"), so the
+  // boards can be looked at one after another. Window capture: app.js opens the record in its own handlers.
+  const back = e => {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    if (!(e.target.closest && e.target.closest('#modalRoot [data-m8rec]'))) return;
+    setTimeout(() => {
+      const box = document.querySelector('#modalRoot .box');
+      if (!box || !box.querySelector('#ddBox') || box.querySelector('.m8back')) return;
+      const bar = document.createElement('div'); bar.className = 'histbar m8back';
+      bar.innerHTML = '<button class="btn small" data-m8sum="1">‹ Match</button>';
+      const top = box.querySelector('.mtop'); box.insertBefore(bar, top ? top.nextSibling : box.firstChild);
+    }, 0);
+  };
+  window.addEventListener('click', back, true); window.addEventListener('keydown', back, true);
   // the styles live here, so the feature is one file
   const st = document.createElement('style');
   st.textContent = `.m8{display:flex;gap:3px;margin:10px 0 8px;font-variant-numeric:tabular-nums}
@@ -120,7 +135,7 @@ if (typeof document !== 'undefined') {
 button.m8c{cursor:pointer}button.m8c:hover{border-color:var(--brass)}
 .m8c i{font-style:normal;font-size:11px;color:var(--ink-soft)}.m8c b{font-size:13px;min-height:15px}
 .m8c.cur{border-color:var(--brass)}.m8c.tot{flex:1.6 1 0;background:var(--panel-2)}
-.m8l{margin:6px 0 2px;font-size:13px}.banner.result .m8l + .row{margin-top:4px}
+.m8l{margin:6px 0 2px;font-size:13px}.m8l span{white-space:nowrap}.banner.result .m8l + .row{margin-top:4px}
 .m8big{font-size:28px;font-weight:700;margin:2px 0 0;font-variant-numeric:tabular-nums}.m8wlt{margin:2px 0 10px}`;
   document.head.appendChild(st);
 }

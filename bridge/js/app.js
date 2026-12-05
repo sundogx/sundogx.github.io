@@ -576,7 +576,8 @@ function renderPracticeBtn() {
   $('practiceBtn').textContent = t ? 'Continue practice' : 'Practice with robots';
   $('practiceNew').classList.toggle('hidden', !t && typeof PracticeModes === 'undefined'); /* feature: minibridge */
   const n = t ? (typeof t.histN === 'number' ? t.histN : t.history.length) : 0;
-  $('practiceNote').textContent = t ? `Board ${t.board}${n ? `, ${n} played` : ''}. You sit South with three robots. Nothing is shared.` : 'You sit South with three robots. Nothing is shared.';
+  const m8 = t && typeof Match8 !== 'undefined' && Match8.on(t) && !t.m8.done ? 'In an 8-board match. ' : ''; /* feature: match8 (ux33: Continue practice goes back to the match) */
+  $('practiceNote').textContent = t ? `${m8}Board ${t.board}${n ? `, ${n} played` : ''}. You sit South with three robots. Nothing is shared.` : 'You sit South with three robots. Nothing is shared.';
 }
 // practice: the next board starts by itself a few seconds after the last one ends (an option)
 let autoNextAt = null;
