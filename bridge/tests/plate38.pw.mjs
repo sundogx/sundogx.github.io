@@ -1,4 +1,5 @@
-// Sideways phones (round 32 plate38): (1) in a MiniBridge match at 568x320, 667x375, 740x360 and 844x390 West's and
+// Sideways phones (round 32 plate38): (1) in a MiniBridge match at 568x320, 667x375, 740x360 and 844x390 (and upright
+// at 390x844, 375x667 and 360x740, plate39) West's and
 // East's names ("Robot") and a two-digit HCP tag ("15 HCP") both fit their side plates (the tag sits under the name on
 // side plates 70-98 px wide; before, the name got 0-15 px), and the plates stay 32 px high; (2) at 568x320 a side
 // dummy with 4- and 5-card suits stays above the South plate (four 24 px rows ran 8 px over it).
@@ -8,7 +9,7 @@ const srv = await serve();
 const browser = await chromium.launch({ channel: 'chrome' });
 const { check, done } = checks();
 const ctxFor = (w, h) => browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-for (const vp of ['568x320', '667x375', '740x360', '844x390']) {
+for (const vp of ['568x320', '667x375', '740x360', '844x390', '390x844', '375x667', '360x740']) {
   const [w, h] = vp.split('x').map(Number), ctx = await ctxFor(w, h), page = await ctx.newPage();
   await page.goto(srv.base, { waitUntil: 'load' }); await sleep(500);
   await page.tap('#practiceNew'); await sleep(300);
@@ -19,6 +20,7 @@ for (const vp of ['568x320', '667x375', '740x360', '844x390']) {
     t.textContent = '15 HCP'; nm.textContent = 'Robot';
     return { s, nm: [nm.clientWidth, nm.scrollWidth], tag: [t.clientWidth, t.scrollWidth], h: Math.round(p.getBoundingClientRect().height) };
   }));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/plate-${vp}.png` });
   check(fit.every(f => f.nm[1] <= f.nm[0] && f.tag[1] <= f.tag[0] && f.h === 32), `${vp} MiniBridge: side names and "15 HCP" fit 32 px plates (${JSON.stringify(fit)})`);
   await ctx.close();
 }
