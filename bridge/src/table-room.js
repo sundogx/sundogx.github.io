@@ -12,7 +12,11 @@ import { IDLE_DELETE_MS, live, staleMs, setTestKnobs, idleLimit, deadline, ACTIO
 const { SEATS, A } = G;
 G.setClaimDefer(true); // a claim the robots can't settle in one search is worked out over several alarms (claimThink)
 const MAX_MSG = 4000;
-const THINK_MS = 2500;                   // friends mode: how long a robot waits for a player's browser to work out its card
+// friends mode: how long a robot waits for a player's browser to work out its card, from when it asks (round 32: scaled
+// by that browser's measured answer time or round trip, see thinkWait, so a slow link isn't always too late)
+const THINK_MS = 2500;                   // at least (and when nothing has been measured yet)
+const THINK_MAX = 5000;                  // at most, so the robots never stall long for a slow browser
+const THINK_SOLVE = 500;                 // the browser's own work, added to a round trip measured at hello
 const MAX_BOARDS = 100;                  // finished boards kept per table (keeps the stored record far below the size limit)
 const HELLO_WAIT_MS = 20e3;              // a connection that hasn't said hello by then makes way when the table is full
 const MAX_SOCKETS = 80;    // connections per table (players, onlookers, and ones that haven't said hello yet)
@@ -23,6 +27,14 @@ const histSig = h => h.length + ':' + (h.length ? h[h.length - 1].board : 0);
 const oldRpc = e => /syncOther/.test(String(e && e.message));
 // A copy of the other room's boards with its new ones added, kept to the last MAX_BOARDS as that room keeps them.
 const addBoards = (h, add) => { const r = h.concat(add); if (r.length > MAX_BOARDS) r.splice(0, r.length - MAX_BOARDS); return r; };
+
+// How long to wait for this connection's answer to a think request: its measured answer time (or round trip at hello
+// plus THINK_SOLVE) with some slack, between THINK_MS and THINK_MAX.
+const THINK_SLACK = 1.25;
+function thinkWait(a) {
+  const est = a.tt != null ? a.tt : a.rtt != null ? a.rtt + THINK_SOLVE : 0;
+  return Math.round(Math.min(THINK_MAX, Math.max(THINK_MS, est * THINK_SLACK + 250)));
+}
 
 export class TableRoom extends DurableObject {
   constructor(ctx, env) {
@@ -187,6 +199,10 @@ export class TableRoom extends DurableObject {
       const now = Date.now();
       if (prev.helloAt && now - prev.helloAt < 2000) return; // one hello every 2 seconds per connection
       const att = { uid: await idFromSecret(secret), name: cleanName(m.name) || 'Player', helloAt: now, sid: prev.sid, ip: prev.ip };
+      // the round trip: the page says hello as soon as the connection opens, so from accepting it (fetch) to the
+      // hello is one trip there and back (kept for thinkWait; a later hello keeps the first measure)
+      if (prev.rtt != null) att.rtt = prev.rtt; else if (!prev.helloAt && prev.at && now - prev.at < 20e3) att.rtt = now - prev.at;
+      if (prev.tt != null) att.tt = prev.tt;
       if (!this.t) return; // the table may have closed while the hash was worked out
       // a full table of onlookers turns further onlookers away (players can always get to their seats)
       if (!SEATS.some(s => this.t.seats[s] && this.t.seats[s].kind === 'human' && this.t.seats[s].id === att.uid) && !(this.t.left && Object.hasOwn(this.t.left, att.uid))) {
@@ -361,7 +377,7 @@ export class TableRoom extends DurableObject {
     if (this.robotPending()) {
       // A robot is already due for this position: keep its time (a chat line or a new watcher mustn't hold it up).
       const mark = progressMark(this.t) + ':' + !!this.t.timeUp, rd = this.robotDue;
-      if (rd && rd.mark === mark && Date.now() < rd.due + THINK_MS + 2000) {
+      if (rd && rd.mark === mark && Date.now() < rd.due + THINK_MAX + 2000) {
         this.askThink(rd.due);
         // the alarm that just fired may have been the robot's own (alarm() handled a silent connection or the host
         // first): arm it again, or the robot would never move
@@ -472,7 +488,8 @@ export class TableRoom extends DurableObject {
     // (an onlooker only when nobody is seated, and never in a team match: they could pass the cards to the other room)
     let pool = socks.length || t.match ? socks : this.ctx.getWebSockets().filter(w => (this.att(w) || {}).uid);
     // a browser that let two requests in a row run out (a phone asleep, a slow device) is asked again only now and then,
-    // so the robots don't wait THINK_MS for it on every card
+    // so the robots don't wait for it on every card (an answer that comes late but within what thinkWait allows clears
+    // its misses, see thought: a slow link alone doesn't get it skipped)
     this.thinkN = (this.thinkN || 0) + 1;
     // (and never a connection that has stopped pinging: a dead one the runtime hasn't noticed yet)
     pool = pool.filter(w => w.readyState === 1 && !this.stale(w));
@@ -485,9 +502,11 @@ export class TableRoom extends DurableObject {
     if (!seated.has(a.uid)) t.kibSeen = t.board;
     // Only the browser asked may answer: the position (playKey) is public, so the reply must carry this
     // random nonce (sent only to that browser, as part of the key it echoes) and come from the same person.
-    this.think = { key, nonce: hex(12), uid: a.uid, at: Date.now(), due, done: false, card: null };
+    const wait = thinkWait(a);
+    this.think = { key, nonce: hex(12), uid: a.uid, at: Date.now(), due, wait, done: false, card: null };
     // The request is also kept on that connection (free, unlike storage), so it survives the object hibernating.
-    try { this.setAtt(ws, { ...a, th: { key, nonce: this.think.nonce, at: this.think.at, due } }); } catch (e) { }
+    // (pth: the one before, so a late answer to it still measures this browser's answer time)
+    try { this.setAtt(ws, { ...a, th: { key, nonce: this.think.nonce, at: this.think.at, due, wait }, pth: a.th ? { key: a.th.key, nonce: a.th.nonce, at: a.th.at, wait: a.th.wait, timed: a.th.timed } : undefined }); } catch (e) { }
     this.sendTo(ws, { type: 'think', key: key + '#' + this.think.nonce, view, prefer });
   }
   // A connection that hasn't pinged (js/net.js pings every 25 s; the reply doesn't wake the table) or said
@@ -555,6 +574,18 @@ export class TableRoom extends DurableObject {
     return this.think;
   }
   thought(m, u, ws) {
+    // how long this browser takes to answer (its round trip and its own work), late answers too: sets the next wait
+    const req = [u.th, u.pth].find(x => x && typeof m.key === 'string' && m.key === x.key + '#' + x.nonce);
+    if (req && !req.timed) {
+      const dt = Date.now() - req.at;
+      if (dt >= 0 && dt < 60e3) {
+        const tt = u.tt != null ? Math.round(0.6 * u.tt + 0.4 * dt) : dt;
+        // a late answer from a browser whose answer time now fits the wait: its slow link, not a sleeping phone
+        const miss = dt > (req.wait || THINK_MS) && tt * THINK_SLACK + 250 <= THINK_MAX ? 0 : u.miss;
+        u = { ...u, tt, miss, [req === u.th ? 'th' : 'pth']: { ...req, timed: true } };
+        try { this.setAtt(ws, u); } catch (e) { }
+      }
+    }
     const th = this.getThink();
     if (!th || th.done || !this.t || u.uid !== th.uid || m.key !== th.key + '#' + th.nonce || G.playKey(this.t) !== th.key) return;
     th.done = true; th.card = typeof m.card === 'string' && m.card.length === 2 ? m.card : null; // legality is checked when it's played
@@ -594,7 +625,7 @@ export class TableRoom extends DurableObject {
     if (await this.claimThink()) return;
     if (this.robotPending()) {
       const th = this.getThink(), key = this.t.phase === 'play' ? G.playKey(this.t) : null;
-      if (th && key && th.key === key && !th.done && Date.now() < th.at + THINK_MS) { await this.setAlarm(th.at + THINK_MS); return; } // still thinking
+      if (th && key && th.key === key && !th.done && Date.now() < th.at + (th.wait || THINK_MS)) { await this.setAlarm(th.at + (th.wait || THINK_MS)); return; } // still thinking
       if (await this.claimFirst()) return; // the robot's claim check alone; its card in the next alarm
       if (th && key && th.key === key && !th.done) this.thinkMissed(th);
       const hint = th && th.done && th.card && th.key === key ? { key, card: th.card } : null;
