@@ -571,6 +571,19 @@ ul.costs li { margin: 1px 0; }
    still wrapped and the box touched the South plate's corner; no rank padding or gap there keeps them on one line */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
   .pos-left .rows .rk, .pos-right .rows .rk { padding: 1px 0; } .pos-left .rows .rr, .pos-right .rows .rr { gap: 0; }
+  /* plate38: these side plates are only 70-98 px wide, so "15 HCP" next to the name left the name 0-15 px; the tag goes
+     under the name (seat letter on the left of both), in the same 32 px plate */
+  .pos-left .plate:has(.hcpTag), .pos-right .plate:has(.hcpTag) { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: column; align-items: center; align-content: center; gap: 0 3px; padding: 0 3px; }
+  .pos-left .plate:has(.hcpTag) > *, .pos-right .plate:has(.hcpTag) > * { grid-row: 1 / 3; }
+  .pos-left .plate:has(.hcpTag) .nm, .pos-right .plate:has(.hcpTag) .nm { grid-row: 1; grid-column: 2; line-height: 13px; }
+  .pos-left .plate .hcpTag, .pos-right .plate .hcpTag { grid-row: 2; grid-column: 2; font-size: 10px; line-height: 11px; overflow: hidden; text-overflow: clip; }
+}
+/* plate38: the shortest sideways phones (568x320) have a 290 px table, and a side dummy's four 24 px suit rows ran 8 px
+   over the South plate even with 4-card suits;
+   19 px rows at 13 px, less padding and no 96 px minimum width clear it (6+ card suits still wrap: open finding) */
+@media (orientation: landscape) and (max-height: 340px) {
+  .pos-left .rows .r, .pos-right .rows .r, .pos-left .rows .rr, .pos-right .rows .rr { min-height: 19px; } .pos-left .rows .r .s, .pos-right .rows .r .s { line-height: 19px; }
+  .pos-left .rows, .pos-right .rows { min-width: 0; padding: 2px 3px; font-size: 13px; } .pos-left .rows .rk, .pos-right .rows .rk { line-height: 17px; padding: 0; } .pos-left .rows .s, .pos-right .rows .s { width: 12px; }
 }
 /* phones: a compact end-of-board panel that fits the middle of the table instead of covering the seats */
 @media (max-width: 560px), (orientation: landscape) and (max-height: 520px) {
