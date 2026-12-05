@@ -264,7 +264,16 @@ const ROLL_CARDS1 = 600;
 // +0.034 (+- 0.037; pooled +0.052 +- 0.015), defenders +0.039 / +0.015 / +0.003 / +0.027 / -0.002 / +0.023 (+- 0.022;
 // pooled +0.018 +- 0.009). Endgame part alone: declarer ~+0.012 +- 0.007; 6 points instead of 3: no better (pf15).
 const ROLL_LPEN = 3, ROLL_ELPEN = 3;
-const rollFolOn = (onDecl, pos) => !OFF('rollfol') && (typeof pos === 'number' ? String(globalThis.ROLL_FPOS || '1') : onDecl ? String(globalThis.ROLL_FDISC || 'none') : String(globalThis.ROLL_FDISCD || 'none')).includes(String(pos).slice(-1)) && String(globalThis.ROLL_FSIDE || 'df').includes(onDecl ? 'd' : 'f');
+// (round 32 roll3rd38) Declarer's third hand (partner led, second hand played; 8-12 cards left) by the same follow
+// rollouts (the heuristic's card, the lowest, the cheapest winner), declaring side only (ROLL_THIRD; 0: off), within
+// ROLL_CARDS3 = 600 cards (a lead's budget), up to ROLL_K3 8 layouts, margin ROLL_M3 1.5 IMPs a layout (only clear
+// changes: the changes are double-dummy-worse on average, tests/r32-stim.js leak). tests/r32-stim.js SIDE=decl against
+// main, 10,000 boards a seed, IMPs a board: r3c +0.036 +- 0.015, r3d +0.009 +- 0.014, r3e +0.045 +- 0.016, r3f -0.003 +- 0.017,
+// r3g +0.020 +- 0.015, r3h +0.024 +- 0.016 (pooled +0.022 +- 0.006; without r3c, where the margin was picked, +0.019 +- 0.007); tricks +0.004 +- 0.001. Margin 0.5 (the follows'): flat (K 5: -0.006 / -0.012, K 8:
+// +0.008 / +0.013 / -0.020, +- 0.020). CPU (tests/r32-alarmcpu.mjs): no invocation over 8 ms.
+const ROLL_THIRD = 1, ROLL_CARDS3 = 600, ROLL_K3 = 8, ROLL_M3 = 1.5;
+const rollThird = (onDecl, pos) => pos === 2 && onDecl && !OFF('rollfol') && !!(globalThis.ROLL_THIRD != null ? +globalThis.ROLL_THIRD : ROLL_THIRD);
+const rollFolOn = (onDecl, pos) => rollThird(onDecl, pos) || !OFF('rollfol') && (typeof pos === 'number' ? String(globalThis.ROLL_FPOS || '1') : onDecl ? String(globalThis.ROLL_FDISC || 'none') : String(globalThis.ROLL_FDISCD || 'none')).includes(String(pos).slice(-1)) && String(globalThis.ROLL_FSIDE || 'df').includes(onDecl ? 'd' : 'f');
 const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 0, ROLL_RAMP = 0, ROLL_COLD = 150;
 let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
 const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -350,11 +359,11 @@ function botRollout(t, seat, rc) {
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
-  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
+  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
   const E = rollE(onDecl, left);
   const per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
-  const K = warm ? 1 : Math.min((pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
+  const K = warm ? 1 : Math.min((rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (K < (warm ? 1 : 2)) return null;
   // the layouts that fit what each hidden hand's calls showed best first (as botEndgame's eauc), as many as the budget
   // leaves room for (up to ROLL_POOL)
@@ -388,7 +397,7 @@ function botRollout(t, seat, rc) {
     lays.push(h); pens.push(pn);
   }
   lays = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]).slice(0, K).map(i => lays[i]);
-  const M = pos ? (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
+  const M = rollThird(onDecl, pos) ? (globalThis.ROLL_M3 != null ? +globalThis.ROLL_M3 : ROLL_M3) : pos ? (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
   if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
   return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior);
 }
