@@ -47,6 +47,7 @@ New tests should use these instead of copying the code again.
 | `lib/deal.js` | `robotBoard(rand, n, {botCall, max})` -> `{n, dealer, vul, hands, auction, contract}`; `robotAuction(hands, dealer, vul, botCall, max)`; `handText(hand)`. Seeded dealing itself is `seededRand(str)` + `deal(rand)` in js/engine.js. Keep each harness's seed string when migrating it. | bidshow.js |
 | `lib/worker.mjs` | `workerAt(commit)`, `currentWorker(extraSource)`, `bundleWorker(src)`: src/worker.js bundled by esbuild with the `cloudflare:workers` stub and imported; `game()` imports src/game.js; `MockStorage` (Durable Object storage that counts rows read/written and alarms) | robotsplit.mjs, matchsync.mjs, dailypost.mjs, serverbench.mjs |
 | `lib/pw.mjs` | `chromium` (playwright-core from NODE_PATH, the current folder or bridge/node_modules), `serve({route, delay, api, realConfig})` static server for bridge/ with `/config.js` stubbed (`realConfig: true`, or a function asked per request, serves the real file: needed for any test where the service worker must install, since sw.js checks config.js's bytes against HASH; then block the real game server with `ctx.route(/workers\.dev/, r => r.abort())`), `args()` for `--k=v` flags, `checks()` ok/FAIL counter with `done()`, `sleep` | ownexpl, lazyload, lobbypoll, qa29, swinstall (fully); serve() only: counting, scoring, dealgen, missed, declarer, defence, drills, drillbid, menucls, memsoak, stab (.pw.mjs) |
+| `lib/lagproxy.mjs` | A slow network in front of a local server: a TCP proxy that holds each chunk back `ms` each way (plus jitter, order kept; optional extra handshake round trips), for HTTP and WebSockets alike; `p.drop()` cuts every connection. `node tests/lib/lagproxy.mjs <listenPort> <target> <ms each way> [jitter] [handshakes]` | online-lag.pw.mjs; the online tests through `BRIDGE_URL` |
 
 Other shared code: `simcache.js` (disk cache for solver harnesses), `fixtures/ddcache.js` (the bidding harnesses' DD
 cache, bridge-dd-<seed>.json in the OS temp folder), `fixtures/guard.js` (loads a baseline bidding fixture with the test
@@ -78,6 +79,9 @@ knobs cleared).
 | `handevaltest.js` | Hand evaluation's pure helpers: hand-checked counts and explanations, HCP / losers / shape / length points against the robots' `evalHand` and `ltc` on random hands, the dealt hands, the opening against `botCall` | `node tests/handevaltest.js [n]` | 0.2 s | npm (from round 30) |
 | `picturetest.js` | The hand-record image's pure helpers: which records qualify, the model (result line, HCP, ranks, auction offset and colours, double-dummy table, par, names, alt text), and the layout on hand-made and n random boards: every card once, every text inside, no overlaps, the board box clear, long suits shrunk | `node tests/picturetest.js [n]` | 0.6 s | npm (from round 31) |
 | `challengetest.js` | Challenge a friend (`js/challenge.js`): robot boards (some claimed) to link form and back with the same contract, tricks and score; other seeds, illegal calls, cards and claims refused; damaged links; merging players; IMP scores for two and three players. |
+| `match8test.js` | The 8-board match's score (`js/match8.js` `Match8.tally`): IMPs per board against the robot table, the running total and won/lost/tied, a board still waiting for the robot table, replays and boards after the eighth not counted, never at a daily table | `node tests/match8test.js` | <1 s | npm |
+| `claimresttest.js` | Claim the rest (`js/claimrest.js`): whenever it says the hand on lead holds only winners (judged from what the player sees), the side really takes every trick left double dummy; a few hand-made cases | `node tests/claimresttest.js [400]` | <1 s at 200 | npm |
+| `bidknobs.js` | Every `BID_OFF` / `BID_K` knob `js/bidding.js` reads has one row in its knob registry, and every row is still read (`--write` rewrites the columns, keeping the notes) | `node tests/bidknobs.js` | <1 s | npm |
 | `scoringtest.js` | Scoring practice (hand-worked and recomputed scores, IMPs, MPs, LTC) | `node tests/scoringtest.js` | 0.2 s | npm |
 | `defencetest.js` | Defence practice problems checked independently | `node tests/defencetest.js 15` | 3.4 s | npm |
 | `declarertest.js` | Declarer practice problems checked independently | `node tests/declarertest.js 15` | 5.2 s | npm |
@@ -116,6 +120,12 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `online-stab.test.mjs` | Sleep through a robot move, floods, table limit | wrangler with `TEST_STALE_MS:3000` | ~2 min |
 | `online-restart.test.mjs` | Durable Object evicted mid-board (starts its own wrangler on a free port, or `PORT` if given and free) | `node tests/online-restart.test.mjs` | ~1 min |
 | `online-claim32.test.mjs` | A hard true and a hard false claim against robots, worked out over several alarms, answered right | wrangler with `--var ROBOT_DELAY_SCALE:0.1`, then `BRIDGE_URL=... node tests/online-claim32.test.mjs` | ~1-3 min |
+| `dailyclaim35.test.mjs` | Daily-deal claims checked over several posts (round 32): today's boards claimed at 9-11 tricks left for exactly N-S's double-dummy count (accepted, some after several 202 answers) and one more (refused) | `BRIDGE_URL=... node tests/dailyclaim35.test.mjs` | ~1 min |
+| `online-fuzz.test.mjs` | Seeded action fuzzer: two players and robots send sensible moves and junk and drop connections; after each round an onlooker must get a whole, consistent table (use 16+ rounds: the table must move on) | `BRIDGE_URL=... node tests/online-fuzz.test.mjs [--seed=1] [--rounds=20] [--steps=40]` | ~1-2 min |
+| `online-lag.pw.mjs` | Playwright, round 32: the page as a player behind `lib/lagproxy.mjs` (about a 2.3 s round trip): a move shows at once and is sent once, two taps on Undo take back one card, no false "Still trying", reconnect after a drop | wrangler, then the proxy in front of it (see the file's header) | ~2 min |
+| `keylink31.pw.mjs` | Playwright, round 31: a "Play as me on another device" link opened with an online table open keeps the table's #CODE in the address when cancelled, own or accepted | wrangler with `TEST_TIME_SCALE`, `ROBOT_DELAY_SCALE:0.3` | ~1 min |
+| `walkonline30.pw.mjs` | Playwright, round 30: a whole online board by tapping at 390 and 1280 px, light and dark (lobby, robots, chat, hand record, next board, leave and return): errors, overflow, stuck turns, "undefined" text | wrangler | ~2 min |
+| `twopage30.pw.mjs` | Playwright, round 30: two real pages at one table (390 px host, 1280 px guest), undo agreed and a claim answered by tapping, three boards | wrangler | ~2 min |
 | `daily.test.mjs` | Daily results API: honest boards accepted, refusals | `BRIDGE_URL=... node tests/daily.test.mjs` | ~30 s |
 | `chatreturn.pw.mjs` | Playwright: leave an online table with the chat scrolled up, come back: the chat shows its latest line (phone, desktop) | wrangler, then `node tests/chatreturn.pw.mjs http://localhost:<port>/` | 15 s |
 | `online-sleep.pw.mjs` | Playwright: page sleeps mid-board, reconnects, takes its seat back | wrangler with `TEST_STALE_MS:30000` | ~1 min |
@@ -139,6 +149,12 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `picture.pw.mjs` | Hand-record image at 390 px light/dark and 1280 px: picture.js loaded after the load event, the Image button in the record's Save row, the panel by tap and keyboard, the ticks redraw it, the PNG's size and colours, the analysis filling in, Download PNG, axe on the open record, no sideways scroll, no page layout shift, History's records too; offline (the service worker keeps picture.js) | `NODE_PATH=<dir with playwright-core> node tests/picture.pw.mjs [--shots=dir]` | ~40 s | no |
 | `side34.pw.mjs` | Sideways phones: a side dummy (6- and 7-card suits, tens) clears the plates below at 667x375 to 932x430; MiniBridge side names fit next to a two-digit HCP tag at 844x390 and 932x430 | `NODE_PATH=<dir with playwright-core> node tests/side34.pw.mjs` | ~25 s | no |
 | `m8back33.pw.mjs` | 8-board match: a board's hand record opened from the summary has "‹ Match" back to it (tap and Enter), a record opened from the table has none, at 390 and 1280 px | `NODE_PATH=<dir with playwright-core> node tests/m8back33.pw.mjs` | ~1 min | no |
+| `claimrest.pw.mjs` | Claim the rest: offered at the start of a trick when every card in the hand on lead is a winner; one tap claims them all (`--shots=dir`) | ~30 s |
+| `walk30.pw.mjs` | Round-30 walkthrough: every home screen at 390 and 1280 px, light and dark: page and console errors, failed requests, overflow, layout shift (`--offline`, `--shots=<dir>`) | ~2 min |
+| `topbar30.pw.mjs`, `tcode31.pw.mjs`, `connstate31.pw.mjs` | An online table's top bar on phones keeps one row of buttons during a board; the cut table code shows whole on a tap; "Reconnecting…" and "2 watching" stay readable (rounds 30-31; `tcode31` also the 861-1100 px title row) | ~30 s each |
+| `keylink30.pw.mjs` | "Play as me on another device" link opened over a practice table: the device takes the other identity and stays seated (round 30) | ~15 s |
+| `polish31.pw.mjs` | Round-31 small fixes (a shared deal's record has "Play it out in the solver", and others listed in its header) | ~30 s |
+| `hedeck31.pw.mjs`, `heenter31.pw.mjs` | Hand evaluation: four-colour deck colours; a typed number then Enter answers one question, not two (round 31) | ~15 s each |
 | `a11y.pw.mjs` | Accessibility: axe-core (serious/critical fail) on home, every practice screen, the table in auction/play/end, hand record, Options, system card (390/1280, light/dark/high contrast); a keyboard-only practice board (focus, live region, dialogs). Needs `npm i axe-core` next to playwright-core (`--only=axe|kbd`, `--vp`, `--themes`) | kbd ~1 min, axe ~6 min |
 | `polish26.pw.mjs` | Round-26 small fixes, no server: a table full of onlookers is tried once (one toast, back home), bidding-box labels "1 heart", four-colour clubs 4.5:1+ in dark mode, banner and dialog titles h2 at the same size | ~2 min |
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
@@ -174,6 +190,8 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `bidoverbid.js` | Robots vs a reckless overbidding human | fast once the cache exists |
 | `kcleak29.js` | After an RKCB 4NT: the asker's continuation vs the key cards really held, DD (one system for all four seats); `--by=cont|miss|gap|resp|pre|open`, `--where=` filter, `--save/--load` | ~6 min for 300,000 deals (4 workers) |
 | `kbleak30.js` | `kcleak29.js` for the Kickback ask (4D clubs / 4H diamonds, tag kback) instead of 4NT | as kcleak29 |
+| `kcint32.js` | Round 32: opponents' interference over our key-card asks, forced (the next opponent doubles or bids a 5+ / 6+ suit, or after the answer; `mode` x, bid, bid6, late, mix), the rest bid twice (base / test knobs), DD-scored for the asking side. Robot opponents almost never interfere, so `bidslam19.js` can't measure this | minutes (DD solves of changed deals only) |
+| `xpull30.js` | Round 30: where pulling partner's 3+-level penalty double gains or loses at card play (`END=1`), grouped by a feature of the pull | minutes |
 | `bidshow.js` | Print auctions with hands (`node tests/bidshow.js 10 1 "^1S P 1N"`) | <1 s |
 | `bidwhy.js` | Why one robot call (`node tests/bidwhy.js "K7.JT74.94.AQT87" N N "P P 1D 1S"`) | <1 s |
 | `bidsim18.js` | Superseded: wrapper reproducing round 18's numbers with bidsim.js | |
@@ -190,6 +208,10 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `heurfit.js` | Fit heuristic suit-choice weights to DD/rollout targets | minutes |
 | `r19-stim.js` | Rollouts on/off (ROLL_* knobs) against the heuristic; used by roll22 | as heurstim |
 | `r29-rollan.js` | Double-dummy loss at rollout leads (8-12 cards): heuristic card, played card, best of the top-2/top-3 suits; ROLL_* env knobs | ~30 s at 1,500 boards |
+| `r32-swdiag.js` | Round 32: why the defenders' switch rollouts miss: DD tricks lost at defenders' leads with 8-12 cards for the heuristic's card, the card played, the best candidate, rollout values by margin, prior combinations and DD of the rollout's own layouts; `COST=1`: solver nodes of a full DD solve after the lead | minutes |
+| `r32-stim.js` | Round 32: copy of `r19-stim.js` whose leak report also splits the declaring side by cards left and by rule | as r19-stim |
+| `r30-endgone.js` | Round 30: endgame decisions where the old equal-card dedupe (`END_GONEOLD=1`) picks a different card | ~1 min at 300 boards |
+| `r24-leadfit.js`, `r24-leadver.js` | Round 24: where `botLead` loses against double dummy by category, a refit of its suit-contract weights, and the check of the new weights against the old (`BOT_OFF lw24`) | minutes |
 | `r30-defprobe.js` | Round 30: double-dummy loss (tricks and IMPs) of the server robots at every decision, by side, strain, phase (opening lead / 8-12 cards / endgame), action (lead cont/new, follow 2nd/3rd/4th, discard, ruff), rule and trick; `DUMP=regex` prints positions | ~3 min at 3,000 boards |
 | `r19-vsdd.js` | Rollouts against DD-sampling opponents | slow |
 | `r19-ddacc.js` | Rollouts' changed decisions scored DD on the real deal | minutes |
@@ -213,6 +235,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `engineab.js` | js/engine.js A/B of two copies: every helper compared on 200,000 random and odd inputs (bad cards and seats, holes), then ns a call of the hot helpers (`old-engine.js [new=js/engine.js] [cases] [rounds]`) | ~1 min |
 | `r22-rollcpu.mjs` | **Canonical** cold-process CPU per robot card (rollout budget) | ~30 s |
 | `r23-warmcmp.mjs` | Compares rollcpu configs, min over REP processes | minutes |
+| `r32-alarmcpu.mjs` | **Canonical** server CPU per Durable Object invocation: a robot table in Node, one robot move per `alarm()`, bundled with its warm-up as a new isolate; least of `runs` fresh processes (`[bridgeRoot] [seed=ac1] [boards=40] [runs=3]`, `ROLL_*` env knobs) | ~1 min |
 | `r23-bidcpu.mjs` | Cold-process CPU per robot call | ~10 s |
 | `perfend.mjs`, `perfab.mjs` | Warm endgame / claim cost; A/B of two bundles | ~1 min |
 | `endbench.mjs` | botEndgame decisions + node counts (identical-decision check) | ~1 min |
