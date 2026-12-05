@@ -3,7 +3,7 @@
 // (stored in chunks, see dailyRows) and deletes itself with an alarm.
 import { DurableObject } from 'cloudflare:workers';
 import { idFromSecret } from './util.js';
-import { dailyEntry, dailyOrder, dailyIndex, dailyChunkKey, dailyChunk, DAILY_BOARDS, DAILY_KEEP_MS, DAILY_IP_PER_HOUR, DAILY_MAX_PER_BOARD, DAILY_CHUNK } from './daily.js';
+import { dailyEntry, dailyOrder, dailyIndex, dailyChunkKey, dailyChunk, DAILY_BOARDS, DAILY_KEEP_MS, DAILY_IP_PER_HOUR, DAILY_MAX_PER_BOARD, DAILY_CHUNK, dailyCheck, dailyClaimStep, DAILY_CLAIM_STEPS } from './daily.js';
 
 const LOBBY_MAX_AGE_MS = 12 * 3600e3;   // the lobby lists tables active in the last 12 hours
 export const CREATE_PER_HOUR = 20; // new tables an hour from one address (Lobby.allowCreate)
@@ -37,6 +37,22 @@ export class Lobby extends DurableObject {
   // ('r:' rows and 'n:' counts) are copied into chunks on their first read or post after this change.
   // The 'daily' mark and the address lists are read once and then written through (only this object writes them;
   // the day's alarm forgets them with the rows).
+  // One more step of the search for a posted claim (src/daily.js, round 32): true or false once settled (kept for
+  // the board's next post), null while not. The work of a few claims at a time is kept in memory (about 2 MB each);
+  // a claim pushed out, or a restart, starts its search again.
+  dailyClaim(date, board, b) {
+    const m = this.dclaim ??= { memo: new Map(), work: new Map() };
+    const key = [board, b.auction.join(''), (b.play || []).join(''), b.claim].join('|');
+    if (m.memo.has(key)) return m.memo.get(key);
+    const v = dailyCheck(date, board, b);
+    if (!v.claim) return !v.error;
+    let w = m.work.get(key);
+    if (!w) { if (m.work.size >= 4) m.work.delete(m.work.keys().next().value); m.work.set(key, w = { st: {}, n: 0 }); }
+    let ok = dailyClaimStep(v.claim.t, v.claim.ns, w.st);
+    if (ok === null && ++w.n >= DAILY_CLAIM_STEPS) ok = false;
+    if (ok !== null) { m.work.delete(key); if (m.memo.size >= 64) m.memo.delete(m.memo.keys().next().value); m.memo.set(key, ok); }
+    return ok;
+  }
   async dailyPost(rec, ipKey) {
     const now = Date.now(), st = this.ctx.storage, m = this.dmem ??= { started: false, ip: new Map() };
     if (!m.started) { if (!(await st.get('daily'))) { await st.put('daily', now); await st.setAlarm(now + DAILY_KEEP_MS); } m.started = true; }

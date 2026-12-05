@@ -63,21 +63,46 @@ export async function dailyRoute(req, env, path) {
   if (b.auction == null) return json({ error: 'This page is out of date: reload it to post daily results' }, 400);
   const v = dailyCheck(date, board, b);
   if (v.error) return json({ error: v.error }, 400);
+  if (v.claim) { // a claim the quick check can't settle: one more search a request, in the day's Lobby (dailyClaim)
+    let ok = dailyClaimQuick(v.claim.t, v.claim.ns);
+    if (ok === undefined) ok = await dailyStub(env, date).dailyClaim(date, board, { auction: b.auction, play: b.play, claim: b.claim });
+    if (ok === null) return json({ pending: true }, 202); // the page posts again at once (js/daily.js flush)
+    if (!ok) return json({ error: 'claim refused: more than double dummy allows, or too complex to check' }, 400);
+  }
   const { contract, tricks } = v;
   const score = contract ? G.scoreNS(contract, tricks, G.boardVul(board)) : 0;
   const ip = ipGroup(req.headers.get('cf-connecting-ip') || 'local');
   const r = await dailyStub(env, date).dailyPost({ uid: await idFromSecret(secret), name, board, contract, declTricks: tricks, score }, await idFromSecret('ip:' + ip));
   return json(r.error ? { error: r.error } : r, r.status || 200);
 }
-// Node budget for checking a daily claim (about 0.4 microseconds a node, as for a claim at an online table). Past it
-// only a claim within the sure winners counts (claimAccept's fallback); anything more is refused.
-const DAILY_CLAIM_NODES = 20000;
+// Checking a claim (round 32, chal35). N-S may get no more of the remaining tricks than they take double dummy.
+// dailyClaimQuick settles most claims at once (no search, the solver's bounds, or within the sure winners: claimAccept
+// with no nodes). The rest are searched in steps of DAILY_CLAIM_NODES nodes (about 2 ms of CPU each, well within the
+// free plan's 10 ms a request), one step a request: the server answers 202 (pending) and the page posts the board
+// again at once, up to DAILY_CLAIM_STEPS times; the day's Lobby keeps the search between requests (dailyClaim:
+// claimSolver going on through a transposition table of its own, as js/bots.js claimHoldsStep). A claim still
+// unsettled after the last step is refused. Each search starts from a fresh table and is deterministic, so the page
+// (js/daily.js serverTakes, the same steps) knows the server's answer beforehand. Before this, one search of 20,000
+// nodes refused many true claims with 9 or more tricks left (tests/dailyclaim35.js).
+export const DAILY_CLAIM_NODES = 20000, DAILY_CLAIM_STEPS = 15;
+export function dailyClaimQuick(t, ns) { // true or false, or undefined: needs the search
+  const left = 13 - G.completedTricks(t.play).length;
+  if (ns <= 0) return true;
+  if (ns > left) return false;
+  if (G.claimAccept(t, 'N', ns, 0)) return true; // (claimAccept: the bounds, else the conservative count)
+}
+// One step of the search (st: {} kept by the caller): true or false once settled, else null
+export function dailyClaimStep(t, ns, st) {
+  if (!st.T) st.T = { E: new Int32Array((1 << 16) * 8), mask: (1 << 16) - 1, gen: 0 }; // (js/bots.js clNewTT)
+  return G.claimSolver(G.claimPos(t), 0, DAILY_CLAIM_NODES, st).win(ns);
+}
 const DAILY_RANKS = '23456789TJQKA';
 // Replays a posted daily board on the deal from its seed: { auction: ['1S', 'P', ...], play: ['HK', ...], claim }.
 // Returns { contract, tricks } (both null when passed out) or { error }. Robots' calls and cards are checked like
 // anyone's. A board the page turned round ("rotate so I'm declarer") replays unchanged: the calls and cards are
 // the same in the same order, only the seat names moved, and N-S stays N-S.
-function dailyCheck(date, board, b) {
+// A claim to check comes back as claim: { t, ns } (the table at the claim, the tricks it gives N-S of those left).
+export function dailyCheck(date, board, b) {
   const au = b.auction, cards = b.play == null ? [] : b.play;
   if (!Array.isArray(au) || au.length < 4 || au.length > 320 || !au.every(x => typeof x === 'string' && x.length <= 2)) return { error: 'bad auction' };
   if (!Array.isArray(cards) || cards.length > 52 || !cards.every(x => typeof x === 'string' && x.length === 2)) return { error: 'bad play' };
@@ -101,6 +126,5 @@ function dailyCheck(date, board, b) {
   // hand N-S tricks they couldn't win. Giving N-S fewer (a concession, an E-W claim that N-S accepted) only lowers
   // their own score, so it stands.
   const ns = side(c.declarer) === 0 ? n : left - n;
-  if (!G.claimAccept(t, 'N', ns, DAILY_CLAIM_NODES)) return { error: 'claim refused: more than double dummy allows, or too complex to check' };
-  return { contract, tricks: won + n };
+  return { contract, tricks: won + n, claim: { t, ns } };
 }

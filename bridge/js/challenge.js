@@ -9,8 +9,9 @@
 // everyone did, and sends the link on or back: players are merged by id, so a link can go round a group.
 // Other players' results stay hidden until you have played every board. Undo, hints, the learning aids and Skip deal
 // are off at a challenge table, and the robots play at the usual strength (js/learn.js Learn.ok).
-// Kept in this browser: 'bt:chal' (the last 20 challenges, players and boards in link form) and 'bt:chal-table'
-// (the challenge table being played, so a reload or Leave mid-board loses nothing).
+// Kept in this browser: 'bt:chal' (the last 20 challenges, players and boards in link form) and 'bt:chal-table:<id>'
+// (each unfinished challenge's table, so a reload, Leave or another challenge started mid-board loses nothing; one
+// key each, so a move rewrites only its own table; dropped when the challenge is finished or leaves the list).
 // Hooks (one line each, marked feature: challenge): index.html (a button in Play with friends and in More), js/render.js
 // (resultBanner: resultButtons; render: onRender; the Undo button), js/app.js (hintOK), js/learn.js (Learn.ok),
 // js/skip.js (Skip.ok). tests/challengetest.js checks the pure parts.
@@ -118,6 +119,7 @@ const Chal = {
     c.at = Date.now();
     const a = Chal.all().filter(x => x.s !== c.s); a.unshift(c);
     Local.set(Chal.KEY, a.slice(0, Chal.KEEP));
+    for (const x of a.slice(Chal.KEEP)) Chal.dropTable(x.s);
   },
   mine: c => c.p.find(p => p.i === Chal.pid()),
   ensureMe(c) {
@@ -131,8 +133,13 @@ const Chal = {
 
   // ---- the table ----
   on: t => !!(t && t.local && t.challenge),
+  tkey: id => Chal.TKEY + ':' + id,
+  dropTable(id) {
+    try { localStorage.removeItem(Chal.tkey(id)); const o = Local.get(Chal.TKEY); if (o && o.challenge === id) localStorage.removeItem(Chal.TKEY); } catch (e) { /* storage blocked */ }
+  },
   savedTable(id) {
-    const t = Local.get(Chal.TKEY);
+    let t = Local.get(Chal.tkey(id));
+    if (!t) { const o = Local.get(Chal.TKEY); if (o && o.challenge === id) t = o; } // (kept before round 32: one table for all)
     return t && t.challenge === id && t.local && t.seats && t.hands && Array.isArray(t.history) && Array.isArray(t.chat) && t.play ? t : null;
   },
   // a name typed in the home page's box counts, even if Save name wasn't pressed (as practice)
@@ -170,7 +177,10 @@ const Chal = {
       if (changed) Chal.put(c);
     }
     const key = t.id + ':' + t.version + ':' + t.history.length;
-    if (key !== Chal.lastSave) { Chal.lastSave = key; Local.set(Chal.TKEY, { ...t, history: t.history.slice(-8), chat: t.chat.slice(-40), claim: null }); }
+    if (key === Chal.lastSave) return;
+    Chal.lastSave = key;
+    if (c && Chal.isDone(c)) Chal.dropTable(t.challenge); // nothing left to come back to
+    else Local.set(Chal.tkey(t.challenge), { ...t, history: t.history.slice(-8), chat: t.chat.slice(-40), claim: null });
   },
   // the result panel: Board k of n and Next, or after the last board Results and Send
   resultButtons(t, go) {
@@ -262,13 +272,19 @@ const Chal = {
     const rows = Array.from({ length: c.n }, (_, k) => `<tr><td>${k + 1}</td>${cols.map(i => cell(i, k)).join('')}${two && others ? `<td class="num"><b>${s.imps[meI][k] === null ? '' : Chal.sgn(s.imps[meI][k])}</b></td>` : ''}</tr>`).join('');
     const tot = others ? `<tr class="chtot"><td></td>${cols.map(i => `<td>${two ? '' : `<b>${Chal.sgn(s.total[i])}</b>`}</td>`).join('')}${two ? `<td class="num"><b>${Chal.sgn(s.total[meI])}</b></td>` : ''}</tr>` : '';
     const m = modal(redSym(`<h3>Challenge, ${c.n} boards</h3>${head}
-      <div class="chwrap"><table class="reslist chres"><tr><th>Bd</th>${cols.map(i => `<th>${nm(i)}</th>`).join('')}${two && others ? '<th class="num">IMPs</th>' : ''}</tr>${rows}${tot}</table></div>
+      <div class="chwrap"><table class="reslist chres"><tr><th>Bd</th>${cols.map(i => `<th title="${nm(i)}">${nm(i)}</th>`).join('')}${two && others ? '<th class="num">IMPs</th>' : ''}</tr>${rows}${tot}</table></div>
       <div class="row" style="margin-top:10px"><button class="btn primary" id="chSend">Send link</button><button class="btn" id="chAll">All challenges</button></div>`));
     m.querySelector('#chSend').addEventListener('click', () => Chal.send(id));
     m.querySelector('#chAll').addEventListener('click', () => Chal.show());
     m.querySelectorAll('[data-chb]').forEach(b => b.addEventListener('click', () => {
       const [i, k] = b.dataset.chb.split(':').map(Number), h = s.boards[i][k];
-      if (h && typeof showSharedDeal === 'function') showSharedDeal(h);
+      if (!h || typeof showSharedDeal !== 'function') return;
+      showSharedDeal(h);
+      // whose board it is, and the way back to the results
+      const w = $('modalRoot').querySelector('.modal'); if (!w) return;
+      const t = w.querySelector('h2, h3'); if (t) t.textContent = `${i === meI ? 'Your' : c.p[i].m + "'s"} board ${k + 1}`;
+      const row = w.querySelector('#shPlay') && w.querySelector('#shPlay').parentNode;
+      if (row) { const bk = document.createElement('button'); bk.className = 'btn small'; bk.id = 'chBack'; bk.textContent = 'Results'; bk.addEventListener('click', () => Chal.results(id)); row.prepend(bk); }
     }));
   },
   async send(id) {
@@ -300,7 +316,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
 .chsz span{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}.chsz input:checked + span{border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
 .chsz input:focus-visible + span{outline:2px solid var(--brass);outline-offset:2px}
 .chbig{font-size:22px;font-weight:700;margin:2px 0 0;font-variant-numeric:tabular-nums}
-.chwrap{overflow-x:auto;margin-top:10px}.chres{font-variant-numeric:tabular-nums}.chres td,.chres th{white-space:nowrap}
+.chwrap{overflow-x:auto;margin-top:10px}.chres{font-variant-numeric:tabular-nums}.chres td,.chres th{white-space:nowrap}.chres th{max-width:7.5em;overflow:hidden;text-overflow:ellipsis}
 .chres td.chc{padding:2px 3px}.chb{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;min-height:34px;padding:3px 8px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--ink);font:inherit;line-height:1.2;cursor:pointer;text-align:left}
 .chb:hover{border-color:var(--brass)}.chb i{font-style:normal;font-size:13px;color:var(--ink-soft)}.chc.none{color:var(--ink-soft);padding-left:10px}
 .chtot td{border-top:1px solid var(--line)}.chlist td.num{color:var(--ink-soft)}`;

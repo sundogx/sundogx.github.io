@@ -36,7 +36,7 @@ const Daily = {
   // Post finished boards that the server hasn't got yet, one after another (retrying now and then while offline).
   // Called on every render of a daily table, on the home screen, and when the browser comes back online: a board
   // finished offline used to wait until the daily table was drawn again with a board finished.
-  lastTry: 0, busy: false,
+  lastTry: 0, busy: false, pend: {},
   onRender(t) { Daily.flush(t); },
   flush(t) {
     if (!t) t = T && T.daily ? T : Daily.saved();
@@ -49,6 +49,8 @@ const Daily = {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ date: t.daily, board: h.board, secret: me.secret, name: me.name || 'Player', ...Daily.record(h) }),
     }).then(async r => {
+      // a claim the server is still checking (one search a request, src/daily.js): post it again at once, a while
+      if (r.status === 202) { const k = t.daily + ':' + h.board, n = (Daily.pend[k] || 0) + 1; Daily.pend[k] = n; if (n <= 3 * Daily.CLAIM_STEPS) Daily.lastTry = 0; return; }
       // posted, already there, or refused for good (an old date, a result the server's replay doesn't accept): don't send it again
       // (also on the table on screen: a move made while the post was on its way copied the table without the mark,
       // and the board was posted again; round 27)
@@ -72,14 +74,29 @@ const Daily = {
     if (h.contract && rec.play.length < 52) rec.claim = h.declTricks - tricksWon({ tricks: h.tricks || [] }, h.contract).decl;
     return rec;
   },
-  // The server's claim check (src/worker.js dailyCheck): N-S may get no more of the remaining tricks than they take
-  // double dummy, found within a node budget the free plan's CPU limit allows. The same code with the same budget
-  // gives the same answer here, so at a daily table the robots turn down (and don't make) a claim the server
-  // couldn't confirm, and play goes on, instead of the board being refused for the leaderboard afterwards.
-  CLAIM_NODES: 20000,
+  // The server's claim check (src/daily.js dailyClaimQuick, dailyClaimStep): N-S may get no more of the remaining
+  // tricks than they take double dummy, settled at once or by up to CLAIM_STEPS searches of CLAIM_NODES nodes, one a
+  // request, each going on from the one before through a transposition table started empty. The same steps here give
+  // the same answer, so at a daily table the robots turn down (and don't make) a claim the server couldn't confirm,
+  // and play goes on, instead of the board being refused for the leaderboard afterwards. (Up to 300,000 nodes, as a
+  // practice table's claim answer; remembered per position.)
+  CLAIM_NODES: 20000, CLAIM_STEPS: 15,
+  takesMemo: new Map(), tt: null,
   serverTakes(t, by, n) {
-    const left = 13 - completedTricks(t.play).length;
-    return claimAccept(t, 'N', sideOf(by) === 'NS' ? n : left - n, Daily.CLAIM_NODES);
+    const left = 13 - completedTricks(t.play).length, ns = sideOf(by) === 'NS' ? n : left - n;
+    if (ns <= 0) return true;
+    if (ns > left) return false;
+    if (claimAccept(t, 'N', ns, 0)) return true;
+    const key = [t.daily, t.board, playKey(t), ns].join('|');
+    if (Daily.takesMemo.has(key)) return Daily.takesMemo.get(key);
+    const T0 = Daily.tt || (Daily.tt = { E: new Int32Array((1 << 16) * 8), mask: (1 << 16) - 1, gen: 0 }); // (js/bots.js clNewTT)
+    T0.E.fill(0); T0.gen = 0; // as the server's, started empty
+    const st = { T: T0 }, pos = claimPos(t);
+    let ok = null;
+    for (let i = 0; i < Daily.CLAIM_STEPS && ok === null; i++) ok = claimSolver(pos, 0, Daily.CLAIM_NODES, st).win(ns);
+    if (Daily.takesMemo.size >= 32) Daily.takesMemo.clear();
+    Daily.takesMemo.set(key, !!ok);
+    return !!ok;
   },
   async showLeaderboard(board) {
     const t = T; if (!t || !t.daily) return;

@@ -92,7 +92,9 @@ const back = await b.evaluate(() => Chal.url(Chal.get(Chal.all()[0].s)));
 // a board cell opens that player's board
 await click(b, '[data-chb="1:0"]'); await sleep(600);
 await b.shot('8board');
-check(await b.evaluate(() => /Board 1/.test(document.querySelector('#modalRoot').textContent)), 'a cell opens the board');
+check(await b.evaluate(() => /^Alice's board 1$/.test(document.querySelector('#modalRoot h2').textContent)), 'a cell opens that player\'s board, named');
+await click(b, '#chBack'); await sleep(300);
+check(await b.evaluate(() => !!document.querySelector('#modalRoot [data-chb]')), 'Results goes back from the board');
 // ---- back to Alice ----
 await a.evaluate(() => closeModal());
 await a.goto(srv.base + back.slice(back.indexOf('#'))); await sleep(1200);
@@ -104,6 +106,19 @@ check(tot.length === 2 && Math.abs(tot[0] + tot[1]) < 1e-9, 'totals opposite: ' 
 // the home list
 await a.evaluate(() => closeModal()); await click(a, '#moreBtn'); await sleep(300); await click(a, '#moreBox [data-chal]'); await sleep(300); await a.shot('10list');
 check(await a.evaluate(() => document.querySelectorAll('#modalRoot [data-chopen]').length === 1), 'More > Challenge a friend lists it');
+// a second challenge started mid-board keeps the first one's unfinished board (round 32: one saved table each)
+await a.evaluate(() => { closeModal(); goHome(); }); await sleep(400);
+await click(a, '#chalBtn'); await sleep(300); await click(a, '#chNew'); await sleep(800);
+const x = await a.evaluate(async () => { for (let i = 0; i < 3 && T.phase === 'auction'; i++) { while (turnSeat(T) !== 'S') await new Promise(r => setTimeout(r, 100)); doAct('call', botCall(T.hands.S, 'S', T.dealer, T.auction, T.vul).call); await new Promise(r => setTimeout(r, 300)); } return { id: T.challenge, n: T.auction.length, phase: T.phase }; });
+await sleep(400);
+await a.evaluate(() => goHome()); await sleep(400); // Leave mid-board
+await click(a, '#chalBtn'); await sleep(300); await click(a, '#chNew'); await sleep(800);
+check(await a.evaluate(id => T.challenge !== id && T.board === 1, x.id), 'second challenge starts at board 1');
+await sleep(1500);
+await a.evaluate(() => goHome()); await sleep(400); // Leave mid-board
+await click(a, '#chalBtn'); await sleep(300); await click(a, `[data-chopen="${x.id}"]`); await sleep(800);
+const y = await a.evaluate(() => ({ id: T.challenge, board: T.board, n: T.auction.length }));
+check(y.id === x.id && y.board === 1 && y.n >= x.n, `the first challenge's board comes back (${x.n} -> ${y.n} calls)`);
 for (const [n, p] of [['Alice', a], ['Bob', b]]) check(!p.errs.length, `${n}: no page errors ${p.errs.join(' | ')}`);
 console.log(`${fails ? fails + ' FAILED' : 'all ok'} in ${Math.round((Date.now() - t0) / 1000)} s`);
 await browser.close(); srv.close(); process.exit(fails ? 1 : 0);
