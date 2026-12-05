@@ -542,7 +542,7 @@ const movesOK = t => !t.local && !t.match && isHost(t) && (t.phase === 'done' ||
 // sideways also shows the end-of-board panel there, in the room the bidding box leaves, rather than over the table.
 const phoneInfo = window.matchMedia('(max-width: 560px), (orientation: landscape) and (max-height: 520px)');
 const pinfoHTML = t => t.contract && t.phase !== 'auction' ? `<div class="pinfo"><p class="pc">${contractHTML(t.contract)}</p>${trickBoxHTML(t)}</div>` : '';
-function renderPlayInfo(t, banner) { setHTML($('playInfo'), !phoneInfo.matches || t.masked ? '' : banner || pinfoHTML(t)); }
+function renderPlayInfo(t, banner) { setHTML($('playInfo'), !phoneInfo.matches || t.masked ? '' : banner || pinfoHTML(t) + (typeof Match8 !== 'undefined' ? Match8.infoHTML(t) : '') /* feature: match8 */); }
 /* feature: perf */ // your hand's width from a ResizeObserver (read after the browser's own layout); if it changes, the hand is
 // drawn again before the frame is painted
 let handW = null, handWUsed = null;

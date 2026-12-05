@@ -71,6 +71,10 @@ const Match8 = {
     }
     return `<div class="m8" role="group" aria-label="Match: ${Match8.imps(s.total)} after ${s.played} of ${Match8.N}">${cells.join('')}<span class="m8c tot"><i>Total</i><b>${Match8.sgn(s.total)}</b></span></div>`;
   },
+  // a phone held sideways: the sidebar (and its strip) is a drawer there, so the strip also sits under the contract and
+  // trick count in the room beside the table during the play (js/render.js renderPlayInfo)
+  side: typeof matchMedia === 'function' ? matchMedia('(orientation: landscape) and (max-height: 520px)') : null,
+  infoHTML: t => Match8.side && Match8.side.matches && t.phase === 'play' && t.contract ? Match8.stripHTML(t) : '',
   sheetHTML: t => Match8.on(t) ? Match8.stripHTML(t) : '',
   // the result panel: this board's swing and the running total; after board 8, Summary (which has New match) instead of Next board
   resultButtons(t, go) {
