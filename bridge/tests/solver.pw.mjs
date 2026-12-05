@@ -1,13 +1,13 @@
 // Double-dummy solver (js/solver.js, feature: solver) in real Chrome: 390 px light and dark, 1280 px.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/solver.pw.mjs [--shots=<dir>] [--headed]
-// Home: Card play gets a sixth button without moving anything (groups 4/2/6, Card play's first row at y 776 on a phone,
+// Home: Card play gets a sixth button without moving anything (groups 4/2/6, Card play's first row on a phone where it is without the button,
 // no layout shift), solver.js loads only after the load event. The screen: typed hands with per-hand status and an
 // error, Deal the rest at random, the table and par, a contract played by tapping its number, every legal card's
 // tricks (the best = the table's number at the opening lead), Best card by key to the end (declarer takes exactly the
 // table's tricks), Back / Forward / Start by key, a pasted deal link with its play as the Forward line, the More menu at
 // a practice table (Leave goes back to it), Escape to edit then home, no sideways scroll, no layout shift while
 // playing, no page errors.
-import { chromium, serve, checks, sleep, args } from './lib/pw.mjs';
+import { chromium, serve, checks, sleep, args, cardRowWithout } from './lib/pw.mjs';
 import fs from 'node:fs'; import path from 'node:path';
 const A = args();
 // axe-core (optional, next to playwright-core in NODE_PATH): the play screen is checked too (tests/a11y.pw.mjs opens only the deal screen)
@@ -41,7 +41,7 @@ for (const [vp, scheme] of [['phone', 'light'], ['phone', 'dark'], ['desktop', '
     return { groups, card: Math.round(document.getElementById('leadTrainerBtn').getBoundingClientRect().top), h: b.height, dh: d.height, lh: lt.height, row: Math.abs(b.top - d.top) < 1 };
   });
   check(home.groups === '4/2/6', `${L}: home groups 4/2/6 (${home.groups})`);
-  if (phone) check(home.card >= 776 && home.card <= 777, `${L}: Card play's first row where it was (y ${home.card})`);
+  if (phone) { const cr = await cardRowWithout(page, ['solverBtn']); check(cr.shown === cr.without, `${L}: Card play's first row where it is without the solver button (y ${cr.shown}, without ${cr.without})`); }
   check(Math.abs(home.h - home.dh) < 1 && Math.abs(home.h - home.lh) < 1 && home.row, `${L}: the solver button is on Deal setup's row, one line high like Lead practice (${home.h} / ${home.dh} / ${home.lh})`);
   check(await cls() === 0, `${L}: home loads with no layout shift`);
   check(await overflow() <= 0, `${L}: home, no sideways scroll`);

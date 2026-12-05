@@ -49,3 +49,14 @@ export function checks() {
     done() { console.log(fails ? `${fails} of ${n} checks FAILED` : `all ${n} checks passed`); process.exitCode = fails ? 1 : 0; return fails; },
   };
 }
+// Card play's first row on the home page (#leadTrainerBtn's top, rounded) as shown, and with the buttons `ids` taken out
+// (display:none). A feature button that must not move Card play passes when both match: a computed expectation, not a
+// pinned pixel value that breaks whenever something above Card play changes (round 32: "Challenge a friend" moved it 48 px).
+export const cardRowWithout = (page, ids) => page.evaluate(ids => {
+  const top = () => Math.round(document.getElementById('leadTrainerBtn').getBoundingClientRect().top);
+  const shown = top(), els = ids.map(id => document.getElementById(id)), old = els.map(e => e.style.display);
+  els.forEach(e => { e.style.display = 'none'; });
+  const without = top();
+  els.forEach((e, i) => { e.style.display = old[i]; });
+  return { shown, without };
+}, ids);

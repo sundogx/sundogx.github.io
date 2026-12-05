@@ -7,7 +7,7 @@
 // answering a Lead practice problem and a Scoring question adds to the log; Practise opens the screen; Options and
 // History open the window; Escape closes it; no sideways scroll, no page errors; the home page loads with no layout
 // shift (today's count fills a space kept for it, polish29).
-import { chromium, serve, args, checks, sleep } from './lib/pw.mjs';
+import { chromium, serve, args, checks, sleep, cardRowWithout } from './lib/pw.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 // axe-core (optional: npm i axe-core next to playwright-core) checks the window for serious or critical findings
 let AXE = null;
@@ -62,7 +62,7 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
   const homeCls = await page.evaluate(() => window.__ls.reduce((a, v) => a + v, 0));
   check(homeCls === 0, `home: no layout shift while loading (the count fills in a reserved space; was 0.0004 at 390 px): ${homeCls.toFixed(5)}`);
   check(lay.groups === '4/2/6', `home groups 4/2/6 (${lay.groups})`);
-  if (phone) check(lay.card >= 776 && lay.card <= 777, `phone: Card play's first row where it was on main (y ${lay.card}, main 776)`);
+  if (phone) { const cr = await cardRowWithout(page, ['progBtn']); check(cr.shown === cr.without, `phone: Card play's first row where it is without the progress button (y ${cr.shown}, without ${cr.without})`); }
   check(!lay.over, 'the progress button covers no button or heading text');
   if (phone) check(Math.abs((lay.p.t + lay.p.b) / 2 - lay.headMid) < 6 && lay.p.r <= W - 10, `phone: on the Review heading's line (${JSON.stringify(lay.p)})`);
   else check(Math.abs((lay.p.t + lay.p.b) / 2 - lay.rowMid) < 2 && Math.abs(lay.p.h - 40) < 1, `desktop: in the Review row (${JSON.stringify(lay.p)})`);

@@ -1,14 +1,14 @@
 // Hand evaluation practice (js/handeval.js, feature: handeval) in real Chrome: 390 px light and dark, 1280 px.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/handeval.pw.mjs [--shots=<dir>] [--headed]
-// Home: the Hand evaluation button sits outside the button grids (groups stay 4/2/6, Card play's first row at y 776
-// on a phone): at the right of Card play's heading line on a phone, in the third slot of Card play's second row on a
+// Home: the Hand evaluation button sits outside the button grids (groups stay 4/2/6, Card play's first row
+// on a phone where it is with the button taken out): at the right of Card play's heading line on a phone, in the third slot of Card play's second row on a
 // desktop, overlapping nothing; handeval.js loads only after the load event; no layout shift. The screen: focus on
 // the first answer, each question answered by tap or key (digits, two quickly; B/S/U; level + suit), right and wrong
 // marked with the count, the hand's columns filled in, the record and score, the opening is the robots' (botCall),
 // the question toggles, N for the next hand, no layout shift while answering, Escape home with focus on the button,
 // the table's More menu and Leave back to the table, axe on the screen, no sideways scroll, no page errors. Offline:
 // the service worker keeps handeval.js and the screen opens offline.
-import { chromium, serve, checks, sleep, args } from './lib/pw.mjs';
+import { chromium, serve, checks, sleep, args, cardRowWithout } from './lib/pw.mjs';
 import fs from 'node:fs'; import path from 'node:path';
 const A = args();
 const axeSrc = (() => { for (const d of (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean)) { try { return fs.readFileSync(path.join(d, 'axe-core', 'axe.min.js'), 'utf8'); } catch { } } return null; })();
@@ -46,7 +46,8 @@ for (const [vp, scheme] of [['phone', 'light'], ['phone', 'dark'], ['desktop', '
   check(home.groups === '4/2/6', `${L}: home groups 4/2/6 (${home.groups})`);
   check(!home.over && home.b.r <= home.vw && home.b.l >= 0, `${L}: the button overlaps nothing and fits the screen (${JSON.stringify(home.b)})`);
   if (phone) {
-    check(home.card >= 776 && home.card <= 777, `${L}: Card play's first row where it was (y ${home.card})`);
+    const cr = await cardRowWithout(page, ['handEvalBtn']);
+    check(cr.shown === cr.without, `${L}: Card play's first row where it is without the button (y ${cr.shown}, without ${cr.without})`);
     check(home.b.t < home.ht.b && home.b.bt > home.ht.t && home.b.l > home.ht.r, `${L}: on Card play's heading line, right of the heading`);
   } else check(Math.abs(home.b.t - home.sv.top) < 1 && Math.abs(home.b.h - home.sv.height) < 1 && Math.abs(home.b.w - home.sv.width) < 1 && home.b.l > home.sv.right && Math.abs(home.b.l - home.dc.left) < 1, `${L}: in the slot after Solver, as big as it (${JSON.stringify(home.b)})`);
   check(await cls() === 0, `${L}: home loads with no layout shift`);

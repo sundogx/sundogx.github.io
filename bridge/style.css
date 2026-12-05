@@ -555,10 +555,16 @@ ul.costs li { margin: 1px 0; }
   .corner { font-size: 11px; } .corner b { font-size: 13px; }
   .felt .agrid { font-size: 15px; gap: 2px; padding: 4px; } .felt .agrid .h { font-size: 12px; }
   .pos-left .rows, .pos-right .rows { padding: 4px; font-size: 14px; } .pos-left .rows .s, .pos-right .rows .s { width: 14px; } .pos-left .rows .rk, .pos-right .rows .rk { padding: 1px 1px; } .pos-left .rows .rr, .pos-right .rows .rr { gap: 0 1px; } .pos-left .rows .rk.ten, .pos-right .rows .rk.ten { letter-spacing: -1.5px; } /* ux33: a side dummy's 5-card suits fit one line (two wrapped suits ran over the plate below) */
+  .pos-left .plate, .pos-right .plate { padding: 3px 6px; gap: 4px; } /* fix34: side plates are only 127 px wide; West's wider seat letter left its name "Ro…" next to a two-digit MiniBridge HCP tag */
   .side { position: fixed; top: 0; right: 0; bottom: 0; width: min(330px, 88vw); z-index: 15; transform: translateX(105%); transition: transform .2s; border-radius: 0; box-shadow: -4px 0 16px #0005; }
   .side.open { transform: none; }
   .sidehead { display: flex; justify-content: flex-end; padding: 6px 8px 0; }
   .side .pane { max-height: calc(100vh - 90px); }
+}
+/* fix34: on the narrowest sideways phones (667x375, 740x360: a 96-98 px side column) a side dummy's 6- and 7-card suits
+   still wrapped and the box touched the South plate's corner; no rank padding or gap there keeps them on one line */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
+  .pos-left .rows .rk, .pos-right .rows .rk { padding: 1px 0; } .pos-left .rows .rr, .pos-right .rows .rr { gap: 0; }
 }
 /* phones: a compact end-of-board panel that fits the middle of the table instead of covering the seats */
 @media (max-width: 560px), (orientation: landscape) and (max-height: 520px) {
@@ -1007,6 +1013,12 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
 @media (pointer: coarse) {
   #home select, main > section:not(#tableView):not(#home) .topbar select { min-height: 36px; }
   #home .more-opts summary { padding: 6px 0; }
+}
+/* fix34: on a phone "Challenge a friend" sits at the right of the "More options" line instead of a row of its own
+   (the row moved the practice groups down 48 px and Card play's first row below the fold at 390x844); not under 360 px, where they would overlap */
+@media (min-width: 360px) and (max-width: 560px) and (pointer: coarse) {
+  #home .block .row:has(> #chalBtn) { position: relative; }
+  #home #chalBtn { position: absolute; right: 0; top: calc(100% + 10px + (33px - 38px) / 2); }
 }
 /* the keyboard focus ring on every control, not only buttons and text boxes */
 select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
