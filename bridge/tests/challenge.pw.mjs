@@ -107,9 +107,10 @@ check(tot.length === 2 && Math.abs(tot[0] + tot[1]) < 1e-9, 'totals opposite: ' 
 await a.evaluate(() => closeModal()); await click(a, '#moreBtn'); await sleep(300); await click(a, '#moreBox [data-chal]'); await sleep(300); await a.shot('10list');
 check(await a.evaluate(() => document.querySelectorAll('#modalRoot [data-chopen]').length === 1), 'More > Challenge a friend lists it');
 // a second challenge started mid-board keeps the first one's unfinished board (round 32: one saved table each)
+// South opens 1C rather than pass with no bid yet: a board passed out is finished and the next one starts (round 32 qa36)
 await a.evaluate(() => { closeModal(); goHome(); }); await sleep(400);
 await click(a, '#chalBtn'); await sleep(300); await click(a, '#chNew'); await sleep(800);
-const x = await a.evaluate(async () => { for (let i = 0; i < 3 && T.phase === 'auction'; i++) { while (turnSeat(T) !== 'S') await new Promise(r => setTimeout(r, 100)); doAct('call', botCall(T.hands.S, 'S', T.dealer, T.auction, T.vul).call); await new Promise(r => setTimeout(r, 300)); } return { id: T.challenge, n: T.auction.length, phase: T.phase }; });
+const x = await a.evaluate(async () => { for (let i = 0; i < 3 && T.phase === 'auction'; i++) { while (turnSeat(T) !== 'S') await new Promise(r => setTimeout(r, 100)); const c = botCall(T.hands.S, 'S', T.dealer, T.auction, T.vul).call; doAct('call', c === 'P' && T.auction.every(a => a.call === 'P') ? '1C' : c); await new Promise(r => setTimeout(r, 300)); } return { id: T.challenge, n: T.auction.length, phase: T.phase }; });
 await sleep(400);
 await a.evaluate(() => goHome()); await sleep(400); // Leave mid-board
 await click(a, '#chalBtn'); await sleep(300); await click(a, '#chNew'); await sleep(800);

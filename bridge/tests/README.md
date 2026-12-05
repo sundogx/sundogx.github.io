@@ -116,8 +116,8 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `online.test.mjs` | End-to-end table flows with WebSocket clients | `BRIDGE_URL=... node tests/online.test.mjs` (TEST_TIME_SCALE on for time limits) | 263 s |
 | `online-multi.test.mjs` | Races, two tabs, reconnects, stand-ins, rate limits | same | ~2 min |
 | `online-adv.test.mjs` | Hostile/careless clients | same | ~30 s |
-| `online-net.test.mjs` | Sleeping phones, dead connections, claim/undo races | wrangler with `TEST_STALE_MS:3000`, then `BRIDGE_URL=... STALE_MS=3000 node tests/online-net.test.mjs` | ~2 min |
-| `online-stab.test.mjs` | Sleep through a robot move, floods, table limit | wrangler with `TEST_STALE_MS:3000` | ~2 min |
+| `online-net.test.mjs` | Sleeping phones, dead connections, claim/undo races | wrangler with `TEST_STALE_MS:3000` and `TEST_TIME_SCALE:0.0167` (without it 5 checks fail: stand-ins, board time, host), then `BRIDGE_URL=... STALE_MS=3000 node tests/online-net.test.mjs` | ~2 min |
+| `online-stab.test.mjs` | Sleep through a robot move, floods, table limit | wrangler with `TEST_STALE_MS:3000` and `TEST_TIME_SCALE:0.0167` (the host stand-in checks need it) | ~2 min |
 | `online-restart.test.mjs` | Durable Object evicted mid-board (starts its own wrangler on a free port, or `PORT` if given and free) | `node tests/online-restart.test.mjs` | ~1 min |
 | `online-claim32.test.mjs` | A hard true and a hard false claim against robots, worked out over several alarms, answered right | wrangler with `--var ROBOT_DELAY_SCALE:0.1`, then `BRIDGE_URL=... node tests/online-claim32.test.mjs` | ~1-3 min |
 | `dailyclaim35.test.mjs` | Daily-deal claims checked over several posts (round 32): today's boards claimed at 9-11 tricks left for exactly N-S's double-dummy count (accepted, some after several 202 answers) and one more (refused) | `BRIDGE_URL=... node tests/dailyclaim35.test.mjs` | ~1 min |
@@ -155,6 +155,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `keylink30.pw.mjs` | "Play as me on another device" link opened over a practice table: the device takes the other identity and stays seated (round 30) | ~15 s |
 | `polish31.pw.mjs` | Round-31 small fixes (a shared deal's record has "Play it out in the solver", and others listed in its header) | ~30 s |
 | `hedeck31.pw.mjs`, `heenter31.pw.mjs` | Hand evaluation: four-colour deck colours; a typed number then Enter answers one question, not two (round 31) | ~15 s each |
+| `human36.pw.mjs` | Plays practice boards as a person would at 390 and 1280 px (the robots' own call tapped in the bidding box, random legal cards by tap at the fan's visible edge, Claim near the end, Next): every board ends, no page errors, no sideways scroll; `--online=http://localhost:<port>/` does the same at an online table with three robots (wrangler) | `NODE_PATH=<dir with playwright-core> node tests/human36.pw.mjs [--boards=3] [--vp=phone,land,desktop\|both] [--online=url] [--shots=dir]` | ~2 min at 3 boards | no |
 | `a11y.pw.mjs` | Accessibility: axe-core (serious/critical fail) on home, every practice screen, the table in auction/play/end, hand record, Options, system card (390/1280, light/dark/high contrast); a keyboard-only practice board (focus, live region, dialogs). Needs `npm i axe-core` next to playwright-core (`--only=axe|kbd`, `--vp`, `--themes`) | kbd ~1 min, axe ~6 min |
 | `polish26.pw.mjs` | Round-26 small fixes, no server: a table full of onlookers is tried once (one toast, back home), bidding-box labels "1 heart", four-colour clubs 4.5:1+ in dark mode, banner and dialog titles h2 at the same size | ~2 min |
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
