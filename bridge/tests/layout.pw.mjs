@@ -51,19 +51,33 @@ async function newPage(vp, cpu = CPU) {
   page.ctx = ctx; return page;
 }
 // the felt as drawn now, against the felt drawn from a direct measurement
-const feltSame = page => page.evaluate(() => {
-  const ro = JSON.stringify(feltRO), m = JSON.stringify(feltMeasure()), html = document.getElementById('felt').innerHTML;
-  const keep = feltRO; feltRO = feltMeasure(); feltGUsed = null; renderFelt(); const html2 = document.getElementById('felt').innerHTML; feltRO = keep;
-  return { geo: ro === m, ro, m, html: html === html2 };
-});
+// (round 32 tidy36: read inside a ResizeObserver call made after the page's own, as the --tk check below, so the page's
+// observers have seen this frame's layout: "in the play" failed once when a robot's card changed the felt's size
+// between the page's last frame and a plain read)
+const feltSame = page => page.evaluate(() => new Promise(res => {
+  const ro0 = new ResizeObserver(() => {
+    ro0.disconnect();
+    const ro = JSON.stringify(feltRO), m = JSON.stringify(feltMeasure()), html = document.getElementById('felt').innerHTML;
+    const keep = feltRO; feltRO = feltMeasure(); feltGUsed = null; renderFelt(); const html2 = document.getElementById('felt').innerHTML; feltRO = keep;
+    res({ geo: ro === m, ro, m, html: html === html2 });
+  });
+  ro0.observe(document.getElementById('felt'));
+}));
 // round 22: the card size is cached per layout (cssPx); the cache must equal the computed style, and the hand drawn from it
 const cwSame = page => page.evaluate(() => { const cs = getComputedStyle(document.documentElement), v = n => parseFloat(cs.getPropertyValue(n)); return cssPx('--cw', 0) === v('--cw') && cssPx('--ch', 0) === v('--ch'); });
+// (round 32 tidy36: "reached the play" failed about one run in four: South always passes, so some deals were passed
+// out (phase 'done'); now the next board is dealt, as in tests/a11y.pw.mjs. And it waits for South's turn or the end of
+// the auction instead of polling every 150 ms with a 300-step cap.)
+const myCall = () => T.phase !== 'auction' || (turnSeat(T) === 'S' && !document.querySelector('#modalRoot .modal'));
 async function toPlay(page) { // pass until the play starts
-  for (let k = 0; k < 300; k++) {
-    const s = await page.evaluate(() => ({ ph: T.phase, my: turnSeat(T) === 'S' && !document.querySelector('#modalRoot .modal') }));
-    if (s.ph !== 'auction') return s.ph;
-    if (s.my) { await page.tapIt('#bidArea [data-call="P"]').catch(() => { }); await sleep(100); await page.tapIt('[data-confirmcall]').catch(() => { }); }
-    await sleep(150);
+  for (let k = 0; k < 60; k++) {
+    await page.waitForFunction(myCall, null, { timeout: 60000 }).catch(() => { });
+    const ph = await page.evaluate(() => T.phase);
+    if (ph === 'done') { console.log('     (board passed out: next board)'); await page.evaluate(() => doAct('next')); await page.waitForFunction(() => T.phase !== 'done', null, { timeout: 10000 }).catch(() => { }); continue; }
+    if (ph !== 'auction') return ph;
+    await page.tapIt('#bidArea [data-call="P"]').catch(() => { });
+    await page.waitForSelector('[data-confirmcall]', { timeout: 5000 }).then(() => page.tapIt('[data-confirmcall]')).catch(() => { });
+    await page.waitForFunction(() => T.phase !== 'auction' || turnSeat(T) !== 'S', null, { timeout: 10000 }).catch(() => { });
   }
 }
 
@@ -75,7 +89,7 @@ async function toPlay(page) { // pass until the play starts
   const lf = await page.evaluate(t0 => { const l = window.__loaf.find(l => l.start >= t0); return l ? l.forced : 0; }, t0); // the click's frame
   check(lf < 5, `practice open: forced style and layout ${lf.toFixed(1)} ms`);
   let f = await feltSame(page); check(f.geo && f.html, `phone: observed felt size equals a measurement (${f.ro})${f.html ? '' : ' (felt differs)'}`);
-  for (let k = 0; k < 100 && !(await page.evaluate(() => turnSeat(T) === 'S')); k++) await sleep(100);
+  await page.waitForFunction(() => turnSeat(T) === 'S', null, { timeout: 30000 }).catch(() => { });
   if (await page.evaluate(() => T.phase === 'auction')) {
     await page.evaluate(() => document.getElementById('bidArea').scrollIntoView({ block: 'nearest' })); await frame(page); await frame(page);
     check(await page.evaluate(() => bidInView), 'bidding box in full view counts as in view');
@@ -99,10 +113,12 @@ async function toPlay(page) { // pass until the play starts
   await page.setViewportSize({ width: 390, height: 844 }); await sleep(800);
   check(await cwSame(page), 'phone again: cached card size equals the computed --cw/--ch');
   // 2: the first trick
-  check(await toPlay(page) === 'play', 'reached the play');
-  for (let k = 0; k < 60 && !(await page.evaluate(() => !!document.querySelector('#felt .trick .card'))); k++) {
-    if (await page.evaluate(() => turnSeat(T) === 'S')) await page.evaluate(() => { const c = document.querySelector('[data-play][data-seat]'); if (c) c.click(); });
-    await sleep(200);
+  const ph = await toPlay(page); check(ph === 'play', `reached the play (${ph})`);
+  // (waits for a card on the table or South's turn to play, instead of 60 polls 200 ms apart)
+  for (let k = 0; k < 10; k++) {
+    await page.waitForFunction(() => !!document.querySelector('#felt .trick .card') || (turnSeat(T) === 'S' && !!document.querySelector('[data-play][data-seat]')), null, { timeout: 30000 }).catch(() => { });
+    if (await page.evaluate(() => !!document.querySelector('#felt .trick .card'))) break;
+    await page.evaluate(() => { const c = document.querySelector('[data-play][data-seat]'); if (c) c.click(); });
   }
   await frame(page);
   // round 27: compared inside a ResizeObserver call made after the page's own (observers are called in the order they
@@ -120,7 +136,7 @@ async function toPlay(page) { // pass until the play starts
     ro.observe(t0.parentElement);
   }));
   if (tk) check(tk.got === tk.want, `first trick card size --tk ${tk.got} (measured ${tk.want})`); else console.log('skip first trick (cleared before the check)');
-  f = await feltSame(page); check(f.geo && f.html, 'in the play: felt equals one drawn from a measurement');
+  f = await feltSame(page); check(f.geo && f.html, `in the play: felt equals one drawn from a measurement (${f.ro}${f.geo ? '' : ' measured ' + f.m}${f.html ? '' : ', felt differs'})`);
   // 3: chat
   const atBottom = () => page.evaluate(() => { const l = document.getElementById('chatLog'); return l.scrollHeight - l.scrollTop - l.clientHeight < 2 && l.scrollHeight > l.clientHeight; });
   const say = (n, who = 'Ann') => page.evaluate(([n, who]) => { for (let i = 0; i < n; i++) T.chat.push({ from: 'x', name: who, seat: 'N', text: 'line ' + T.chat.length, ts: Date.now(), n: T.chat.length + 1 }); render(); }, [n, who]);

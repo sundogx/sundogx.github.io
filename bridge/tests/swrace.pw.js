@@ -10,9 +10,8 @@ const http = require('http'), fs = require('fs'), path = require('path'), os = r
 const SRC = path.resolve(process.argv[2] || '.');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 // the solver worker answers a probe with the version of its scripts and of the solver binary it fetches now
-// the probe answers in place of the worker's own handler (round 32: since qa31 the worker's strain() read the probe as a
-// deal and threw "reading 'N'", a page error that the old /ddPBN/ filter no longer caught)
-const PROBE = `\n{ const om = self.onmessage; self.onmessage = e => { if (e.data && e.data.__probe) fetch('wasm/compiled.wasm').then(r => postMessage({ __probe: self.__V, wasm: r.headers.get('x-ver') })); else return om.call(self, e); }; }\n`;
+// (a listener beside the worker's own handler, which ignores messages it does not know since round 32 small36)
+const PROBE = `\nself.addEventListener('message', e => { if (e.data && e.data.__probe) fetch('wasm/compiled.wasm').then(r => postMessage({ __probe: self.__V, wasm: r.headers.get('x-ver') })); });\n`;
 function build(v) {
   const out = {};
   const walk = d => { for (const f of fs.readdirSync(path.join(SRC, d))) { const rel = d ? d + '/' + f : f; if (['ben', 'node_modules', 'tests', 'src', '.wrangler'].includes(rel)) continue; const st = fs.statSync(path.join(SRC, rel)); if (st.isDirectory()) walk(rel); else out[rel] = fs.readFileSync(path.join(SRC, rel)); } };

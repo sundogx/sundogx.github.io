@@ -4,7 +4,7 @@
 // botPlay with process.cpuUsage (its own alarm on the server since round 21: the claim check runs in the alarm before;
 // here claim checks are left out and every card is played). Rollout decisions (botPlay calls at a lead after trick 1
 // with 8-12 cards left, the side's rollouts on) are reported apart from all cards.
-// WARMROLL / WARMA: warmRobots's boards with rollout leads / auctions (src/warm.js defaults; WARMROLL=0: the warm-up before round 23).
+// WARMROLL / WARMA / WARMN: warmRobots's boards with rollout leads / auctions / endgame nodes (src/warm.js defaults, as the server; WARMROLL=0: the warm-up before round 23; this test defaulted to WARMN=1500 before round 32).
 // CPU=thread: the main thread's CPU time only (process.threadCpuUsage: leaves out V8's background compiler and GC threads).
 // TOP=x: list the cards over x ms. ORD=1: print the rollout decisions' times in order (how long the code stays cold).
 // Knobs: env ROLL_CARDS, ROLL_K, ROLL_NC, ROLL_WARM, ROLL_RAMP, ROLL_MAXLEFT, ROLL_POOL, BOT_OFF (comma list) set the globals of the same name.
@@ -19,7 +19,7 @@ if (process.env.BOT_OFF != null) globalThis.BOT_OFF = process.env.BOT_OFF.split(
 const G = await import(pathToFileURL(resolve(root, process.env.GAME || 'src/game.js')).href); // GAME=path: another bundle (round 24: budget variants)
 const cpu = process.env.CPU === 'thread' ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1e3; } : () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
 let warmMs = 0;
-if (process.env.WARM !== '0') { const { warmRobots } = await import(pathToFileURL(resolve(root, 'src/warm.js')).href); const a = cpu(); warmRobots(G, +(process.env.WARMB || 1), +(process.env.WARMN || 1500), +(process.env.WARMA || 1), process.env.WARMROLL != null ? +process.env.WARMROLL : undefined, process.env.WARMC ? process.env.WARMC.split('/').map(Number) : undefined); warmMs = cpu() - a; }
+if (process.env.WARM !== '0') { const { warmRobots } = await import(pathToFileURL(resolve(root, 'src/warm.js')).href); const a = cpu(); warmRobots(G, +(process.env.WARMB || 1), process.env.WARMN ? +process.env.WARMN : undefined, +(process.env.WARMA || 1), process.env.WARMROLL != null ? +process.env.WARMROLL : undefined, process.env.WARMC ? process.env.WARMC.split('/').map(Number) : undefined); warmMs = cpu() - a; }
 const off = globalThis.BOT_OFF || ['trlead', 'holdup']; // (js/bots.js BOT_DEFAULT_OFF)
 G.setMe({ id: 'h', name: 'H' });
 const t = G.newTable({ name: 'cpu', priv: false, local: false });
