@@ -214,7 +214,12 @@ function botPlay(t, seat, want) {
 // per-step CPU p99 ~5 ms and max 8-11 ms (tests/perfsim.mjs WARM=1 CPU=thread): too close to the 10 ms limit.
 // Not better: another card of the heuristic's suit as a candidate (-0.008 +- 0.025), ROLL_DD 6 (+0.031 +- 0.034 at
 // ~+80% rollout CPU), follow rollouts at 500 cards (ROLL_CARDSF: +0.007 +- 0.010). See HANDOFF-r31-roll31.md.
-const ROLL_K = 6, ROLL_CARDS = 600, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 0;
+// (round 32 dec32) ROLL_K 6 -> 10 with ROLL_CARDS kept at 600: K only caps the layouts where the card budget allows more
+// (8-10 cards left: 12-card leads still get 5 layouts), so the dearest decision costs the same. tests/r19-stim.js SIDE=decl
+// vs K 6, IMPs a board: +0.032 +- 0.018 (d32c 8k), +0.027 +- 0.016 (d32d 10k), +0.036 +- 0.017 (d32e 10k); tricks +0.009
+// +- 0.004. K 8: +0.033 +- 0.016 (d32c). Flat or worse: margin ROLL_M 0.25, ROLL_NC 4, third-hand follow rollouts
+// (ROLL_FPOS 12), trick-1 follow rollouts at the follows' 300 cards (ROLL_CARDS1 below). See HANDOFF-r32-dec32.md.
+const ROLL_K = 10, ROLL_CARDS = 600, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 0;
 // (round 29 defroll29) The defenders' switches (two hidden hands, declarer's among them) gain from more layouts: ROLL_KD 5
 // layouts within ROLL_CARDSD 500 cards from a pool of ROLL_POOLD 64 (declarer's leads keep K 3 / 300 / 32). tests/r19-stim.js
 // SIDE=def against 3 / 300 / 32: +0.058 / +0.083 / +0.055 / +0.065 IMPs a board (+- 0.023, 4 seeds of 8-10k boards; pool 32:
@@ -245,6 +250,12 @@ const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
 // Declarer's discards (ROLL_FDISC: positions, the lowest card of each other suit as candidates): see HANDOFF-r30-play30.md.
 // BOT_OFF rollfol: off. ROLL_FSIDE: 'd' declarer, 'f' defenders (test knob). ROLL_FDISCD: the defenders' discards (flat).
 const ROLL_CARDSF = 300, ROLL_KF = 5, ROLL_MF = 0.5;
+// (round 32 dec32) Dummy's card at trick 1 (second hand, 13 cards: the only follow with 13 cards left, since the leads
+// come after the opening lead) the same way, within ROLL_CARDS1 = 600 cards (as a lead's budget, so no dearer than the
+// dearest lead; 4-5 layouts). tests/r19-stim.js SIDE=decl against none, IMPs a board: +0.036 +- 0.020 (d32k 8k),
+// +0.020 +- 0.020 (d32l 10k), +0.062 +- 0.019 (d32m 10k); tricks +0.013 / +0.005 / +0.020 (+- 0.005). At the follows'
+// 300 cards (2 layouts): +0.003 +- 0.030 (d32a); at 400: +0.004 +- 0.019 (d32l). ROLL_MAXLEFT 12: off.
+const ROLL_CARDS1 = 600;
 // (round 30 play30) The layouts of the rollouts and of the endgame search (botEndgame, endPool) are dealt at random and
 // the best fits to the auction kept; now a layout in which the hidden opening leader would not have led that card by
 // the robots' lead convention (js/leads.js leadCards; the page's DD sampler checks a similar table, ddplay.js ddLeadCards) costs ROLL_LPEN /
@@ -280,7 +291,7 @@ function botRollout(t, seat, rc) {
   if (!play.tricks.length) return null; // after the opening lead only
   const tr0 = currentTrick(play), pos = tr0 ? tr0.cards.length : 0;
   const my = remainingHand(hands, play, seat), left = my.length;
-  if (left <= END_TRICKS || left > (+globalThis.ROLL_MAXLEFT || 12)) return null;
+  if (left <= END_TRICKS || left > (+globalThis.ROLL_MAXLEFT || 13)) return null; // (13: dummy's card at trick 1, round 32)
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
   let cands, prior = null;
@@ -339,7 +350,7 @@ function botRollout(t, seat, rc) {
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
-  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
+  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
   const E = rollE(onDecl, left);
   const per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
