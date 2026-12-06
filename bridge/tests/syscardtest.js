@@ -180,6 +180,9 @@ const MEAN = [
   M('card', 'partner with 4 key cards bids six', '1S P 2N P 3N P 4N P 5C P 5S P 6S', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', 'partner with 4 key cards bids six', '1D P 2C P 3C P 4D P 4H P 5C P 6C', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', 'partner with 4 key cards bids six', '1H P 2N P 3N P 4N P 5C P 5H P 6H', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
+  M('card', '4NT, when it is not the queen ask, is to play', '1D P 2C P 3C P 4D P 4H P 4N', { alert: /^To play: two or more key cards are missing/ }), // r33 kick33 (kb4n): a human's 4NT, not a new key-card ask
+  M('card', 'partner with 4 key cards bids six', '1D P 2C P 3C P 4D P 4H P 4N P 6C', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
+  M('card', 'the next step asks for the queen', '1D P 2C P 3C P 4D P 4S P 4N', { alert: /^Asks for the clubs queen/ }),
   M('card', 'Kickback for a minor', '1D P 2C P 3C P 4D', { alert: /^Kickback \(1430\) for clubs/ }),
   M('card', 'the asker with one key card signs off in five of the trump suit', '1S P 2N P 3N P 4N P 5C P 5S', { alert: /^Signoff: two or more key cards are missing if partner has 1/ }),
   M('card', 'the asker with one key card signs off in five of the trump suit', '1D P 2C P 3C P 4D P 4H P 5C', { alert: /^Signoff: two or more key cards are missing if partner has 1/ }),
