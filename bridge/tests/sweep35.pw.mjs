@@ -33,7 +33,7 @@ const problems = ({ boxes, vw, vh }) => {
   }
   return [...new Set(bad.map(s => s.replace(/^hand\d+/, 'hand').replace(/ hand\d+ /, ' hand ')))];
 };
-for (const vp of ['360x640', '375x667', '390x844', '412x915', '768x1024', '1280x800', '1440x900']) {
+for (const vp of ['320x568', '360x640', '375x667', '390x844', '412x915', '768x1024', '1280x800', '1440x900']) {
   const [w, h] = vp.split('x').map(Number), errs = [], phone = w < 700;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: phone, hasTouch: phone, serviceWorkers: 'block' }), page = await ctx.newPage();
   page.on('pageerror', e => errs.push(String(e)));

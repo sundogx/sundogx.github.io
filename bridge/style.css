@@ -541,6 +541,12 @@ ul.costs li { margin: 1px 0; }
   .pos-left .plate:has(.hcpTag) .nm, .pos-right .plate:has(.hcpTag) .nm { grid-row: 1; grid-column: 2; line-height: 13px; }
   .pos-left .plate .hcpTag, .pos-right .plate .hcpTag { grid-row: 2; grid-column: 2; font-size: 10px; line-height: 11px; overflow: hidden; text-overflow: clip; }
 }
+/* small35: 320 px upright phones (iPhone SE 1st gen): the board box at .6 ran 1 px under North's plate, so it is .57 there;
+   a side dummy's 6-card suit wrapped to a fifth row and ran 9 px over South's plate, so no rank padding or gap keeps it on one line */
+@media (max-width: 340px) {
+  .corner.tl { transform: scale(.57); }
+  .pos-left .rows .rk, .pos-right .rows .rk { padding: 1px 0; } .pos-left .rows .rr, .pos-right .rows .rr { gap: 0; }
+}
 /* phone held sideways: table on the left, hand and bidding box on the right, sidebar slides in */
 @media (orientation: landscape) and (max-height: 520px) {
   #tableView { padding: 4px 8px 8px; }
