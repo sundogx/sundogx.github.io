@@ -506,7 +506,7 @@ ul.costs li { margin: 1px 0; }
 .modal .diagram .rows .rk { padding: 1px 2px; }
 
 @media (max-width: 560px) {
-  #tableView, #tableView.bidding { --feltH: clamp(290px, calc(var(--vh) - 390px), 470px); } /* same in auction and play */
+  #tableView, #tableView.bidding { --feltH: clamp(350px, calc(var(--vh) - 390px), 470px); } /* same in auction and play; ui35: at least 350 px (was 290), so on short phones (360x640, 375x667) a side dummy, or North as dummy, keeps clear of the plates below it (it ran 7-27 px over South's plate) */
   .felt { grid-template-columns: minmax(64px, .9fr) minmax(140px, 1.6fr) minmax(64px, .9fr); padding: 6px; border-width: 4px; height: var(--feltH); }
   /* the sidebar sits below the table: a Chat button (with the unread dot) takes you there */
   #sideBtn { display: inline-block; } .sb-long { display: none; } .sb-short { display: inline; }
@@ -583,6 +583,8 @@ ul.costs li { margin: 1px 0; }
   .pos-right .rows { margin-left: min(0px, 100% - 96px); }
   /* touch34: at 740x360 a side dummy's four 24 px rows ended 1 px over South's plate (the seat is centred, so it moves half of what it loses); 2 px top and bottom padding (was 4) clears it by 1 px */
   .pos-left .rows, .pos-right .rows { padding: 2px 4px; }
+  /* ui35: that 1 px was exact equality; 23 px rows (were 24) clear it by 3 px */
+  .pos-left .rows .r, .pos-right .rows .r, .pos-left .rows .rr, .pos-right .rows .rr { min-height: 23px; } .pos-left .rows .r .s, .pos-right .rows .r .s { line-height: 23px; }
   /* plate38: these side plates are only 70-98 px wide, so "15 HCP" next to the name left the name 0-15 px; the tag goes
      under the name (seat letter on the left of both), in the same 32 px plate */
   .pos-left .plate:has(.hcpTag), .pos-right .plate:has(.hcpTag) { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: column; align-items: center; align-content: center; gap: 0 3px; padding: 0 3px; }
