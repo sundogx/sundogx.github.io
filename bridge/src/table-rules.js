@@ -7,6 +7,7 @@ const { SEATS, A } = G;
 export const IDLE_DELETE_MS = 3 * 24 * 3600e3; // tables nobody has touched for 3 days are deleted
 const HOST_AWAY_MS = 120e3;              // a host away this long hands the host's job to a seated player who is here
 const AWAY_SUB_MS = 60e3;                // a player away this long, when the table is waiting for them, gets a robot stand-in
+const FREE_AWAY_MS = 600e3;              // public table: a player away this long gives up the seat when the board ends (freeAway)
 const IDLE_UNSTARTED_MS = 24 * 3600e3;   // a public table where no board was ever dealt is deleted after a day
 const STALE_SOCKET_MS = 150e3;           // a connection with no ping (every 25 s) for this long is probably dead: no think requests
 
@@ -132,6 +133,8 @@ export const ACTIONS = {
       if (!SEATS.every(s => t.seats[s])) return G.fail('Fill the empty seat first (a player or a robot)');
       return rec ? A.next(t, rec) : G.fail('That board is no longer in the record');
     }
+    // a seat that is freed now (freeAway) has to be filled first: keep that change and deal nothing
+    if (!opt && t.phase === 'done' && freeAway(t)) return;
     // a board with an empty seat could never finish: a newcomer can't sit down mid-board when onlookers see every hand
     if (t.phase === 'done' && !SEATS.every(s => t.seats[s])) return G.fail('Fill the empty seat first (a player or a robot)');
     return A.next(t);
@@ -254,6 +257,8 @@ export function tidyPresence(t) {
       if (!ok) t.chat[t.chat.length - 1].text = `The robot ${t.subs[ctrl] ? 'playing for' : 'at'} ${G.SEAT_NAME[s]} rejected the claim. Play continues.`;
     }
   }
+  // last: a robot's answer above may have ended the board
+  freeAway(t);
 }
 
 // The host's job passes to a seated player who is here when the host has been away for HOST_AWAY_MS,
@@ -295,4 +300,30 @@ export function awayBlocking(t) {
     if (!best || at < best.at) best = { seat: s, id: o.id, at };
   }
   return best;
+}
+
+// Public table: a person away for FREE_AWAY_MS gives up the seat between boards (a stand-in may play it to the end
+// of the board), so someone else can sit there; otherwise a stranger who never comes back holds it for good.
+// A private table keeps the seat for its person. When a seat is freed (now or later): freeDue / freeAway.
+const freeSeats = t => t.private || live(t) || !t.away ? [] : SEATS.filter(s => {
+  const o = t.seats[s]; return o && o.kind === 'human' && t.away[s];
+});
+export function freeDue(t) {
+  let at = null;
+  for (const s of freeSeats(t)) { const x = t.away[s] + FREE_AWAY_MS * timeScale; if (at == null || x < at) at = x; }
+  return at;
+}
+// Frees every seat that is due; returns how many.
+export function freeAway(t) {
+  const now = Date.now();
+  let n = 0;
+  for (const s of freeSeats(t)) {
+    if (now - t.away[s] < FREE_AWAY_MS * timeScale) continue;
+    const o = t.seats[s];
+    t.seats[s] = null; delete t.away[s]; if (t.subs) delete t.subs[s];
+    if (t.requests) delete t.requests[o.id];
+    G.sysMsg(t, `${G.SEAT_NAME[s]}'s seat is free: ${o.name} left`);
+    n++;
+  }
+  return n;
 }

@@ -217,6 +217,68 @@ if (run('away')) {
   a.close(); b2.close();
 }
 
+// ---------- 3d. strangers' table: a person away a long time (10 minutes; 10 s at the test scale) gives up the seat
+// when the board ends (the stand-in plays it to the end), announced; they can sit again if it is still free.
+// A friends' (private) table keeps the seat for them. Between boards the seat is freed by itself (TEST_TIME_SCALE)
+if (run('free')) {
+  {
+    // the same game, once at a strangers' table and once at a private one
+    for (const priv of [false, true]) {
+      const tag = priv ? 'friends' : 'strangers';
+      const code = await open('Alice', { priv });
+      const a = await client(code, 'Alice'), b = await client(code, 'Bob');
+      await robotsAt(a, ['E', 'W']); b.act('sit', 'N'); await sleep(200);
+      await until(() => a.t().phase === 'auction', 3000);
+      const bobId = a.t().seats.N.id;
+      b.close();
+      check(await until(() => a.t().away && a.t().away.N, 4000), `${tag}: Bob is marked away`);
+      // Alice holds the board for more than 10 "minutes": the stand-in keeps the seat while the board is on
+      await until(() => { const t = a.t(); if (t.subs && t.subs.N && waitingFor(t) === 'S') return true; humanMove({ S: a }); return false; }, 30000, 200);
+      await sleep(11000);
+      check(a.t().seats.N && a.t().seats.N.id === bobId && a.t().subs.N, `${tag}: mid-board the seat stays Bob's, with the robot playing`);
+      const done = await until(() => { const t = a.t(); if (t.phase === 'done') return true; humanMove({ S: a }); return false; }, 120000, 200);
+      check(done, `${tag}: the board finishes`);
+      await sleep(300);
+      const n = a.t().seats.N;
+      if (!priv) {
+        check(!n && a.chat.some(x => /North's seat is free: Bob left/.test(x.text)), "strangers: the seat is freed at the end of the board, announced");
+        check(!(a.t().away && a.t().away.N) && !(a.t().subs && a.t().subs.N), '... with no away or stand-in marks left');
+        a.errs.length = 0; a.act('next'); await sleep(400);
+        check(a.t().phase === 'done' && a.errs.some(e => /Fill the empty seat/.test(e)), '... and the next board waits for someone to fill it');
+        const b2 = await client(code, 'Bob');
+        check(!b2.t().seats.N && !Object.values(b2.t().seats).some(o => o && o.id === bobId), 'Bob comes back as an onlooker');
+        b2.act('sit', 'N');
+        check(await until(() => a.t().seats.N && a.t().seats.N.id === bobId, 3000), '... and can sit North again');
+        check(!(a.t().away && a.t().away.N) && !(a.t().subs && a.t().subs.N), '... as himself (not away, no stand-in)');
+        a.act('next');
+        check(await until(() => a.t().phase === 'auction' && a.t().board === 2, 3000), '... and the next board is dealt');
+        const own = b2.t().hands.N.filter(x => !x.startsWith('?')).length, east = b2.t().hands.E.filter(x => !x.startsWith('?')).length;
+        check(own === 13 && east === 0, `... seeing his own cards and not a robot's (${own}, ${east})`);
+        b2.close();
+      } else {
+        check(n && n.id === bobId && a.t().subs.N, 'friends: the seat is kept for Bob after the board');
+        a.act('next');
+        check(await until(() => a.t().phase === 'auction' && a.t().board === 2, 3000) && a.t().seats.N && a.t().seats.N.id === bobId, '... and the stand-in plays the next board for him');
+        const b2 = await client(code, 'Bob');
+        check(await until(() => !(a.t().subs && a.t().subs.N) && !(a.t().away && a.t().away.N), 3000), '... and Bob takes over when he comes back');
+        b2.close();
+      }
+      a.close();
+    }
+  }
+  // between boards (here before the first board) nobody needs to act: the seat is freed by itself
+  {
+    const code = await open('Alice', { priv: false });
+    const a = await client(code, 'Alice'), b = await client(code, 'Bob');
+    a.act('settings', { friends: false }); await sleep(150); b.act('sit', 'N'); await sleep(300);
+    check(a.t().phase === 'waiting' && a.t().seats.N, 'waiting table: Bob sits North');
+    b.close(); const t0 = Date.now();
+    check(await until(() => !a.t().seats.N, 16000, 200) && a.chat.some(x => /North's seat is free: Bob left/.test(x.text)), `between boards the seat is freed by itself (${Date.now() - t0} ms)`);
+    check(Date.now() - t0 > 8000, '... but not before about 10 "minutes"');
+    a.close();
+  }
+}
+
 // ---------- 4. claim and undo races between two people
 if (run('race')) {
   const code = await open('Alice');

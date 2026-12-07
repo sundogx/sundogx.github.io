@@ -7,7 +7,7 @@ import * as G from './game.js';
 import { BoardStore } from './board-store.js';
 import { cleanName, idFromSecret, tableStub, lobbyStub, hex } from './util.js';
 const MARKED = new Set(['card', 'call', 'next']); // moves checked against the mark the page sends (pm)
-import { IDLE_DELETE_MS, live, staleMs, setTestKnobs, idleLimit, deadline, ACTIONS, progressMark, announceBoth, tidyPresence, passHost, hostDue, awayBlocking } from './table-rules.js';
+import { IDLE_DELETE_MS, live, staleMs, setTestKnobs, idleLimit, deadline, ACTIONS, progressMark, announceBoth, tidyPresence, passHost, hostDue, awayBlocking, freeDue } from './table-rules.js';
 
 const { SEATS, A } = G;
 G.setClaimDefer(true); // a claim the robots can't settle in one search is worked out over several alarms (claimThink)
@@ -460,6 +460,7 @@ export class TableRoom extends DurableObject {
     if (ab && this.othersHere(ab.id)) min(ab.at);
     min(this.sweepAt()); // a seated player's connection that may have gone silent
     min(hostDue(t, this.here()));
+    if (this.here().size) min(freeDue(t)); // between boards at a public table: a long-away player's seat is freed
     if (this.alarmAt === undefined) this.alarmAt = await this.ctx.storage.getAlarm(); // (not known after waking up)
     // An alarm that comes early does no harm (alarm() plans the next one), so it is only moved earlier: no write with every move.
     if (at != null) { at = Math.max(now + 1000, at); if (this.alarmAt == null || this.alarmAt > at || this.alarmAt < now) await this.setAlarm(at); return; }
@@ -619,6 +620,8 @@ export class TableRoom extends DurableObject {
     if (this.dropStale() || ((live(this.t) || this.here().size) && this.unmarkedAway())) { await retry(await this.apply({}, () => { })); return; }
     // a host who has been away long enough hands the job on (passHost, in apply), even if nobody acts
     { const hd = hostDue(this.t, this.here()); if (hd != null && Date.now() >= hd) { await retry(await this.apply({}, () => { })); return; } }
+    // public table, between boards: the seat of someone away a long time is freed (freeAway, in apply), if anyone is here
+    { const fd = freeDue(this.t); if (fd != null && Date.now() >= fd && this.here().size) { await retry(await this.apply({}, () => { })); return; } }
     const ab = awayBlocking(this.t);
     if (ab && Date.now() >= ab.at && this.othersHere(ab.id)) {
       await retry(await this.apply({}, t => {
