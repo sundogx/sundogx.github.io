@@ -5,108 +5,455 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GoWild Finder</title>
 <style>
-  :root { --bg:#fff; --fg:#1a1a1a; --mut:#666; --line:#ddd; --acc:#1f6f43; --chip:#f3f5f4; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --fg:#eee; --mut:#999; --line:#333; --acc:#5fc08a; --chip:#1e2220; } }
+  :root {
+    --bg:#f4f6fb; --card:#fff; --fg:#141a2a; --mut:#5d6679; --line:#e2e6ef; --soft:#eef1f8;
+    --acc:#3a56d4; --acc-fg:#fff; --acc-soft:#e7ecfd;
+    --ok:#127a4a; --ok-bg:#dcf5e8; --warn:#8a5a00; --warn-bg:#fdefcf; --none:#6b7280; --none-bg:#eceef2;
+    --err:#c0392b; --shadow:0 1px 2px rgba(20,26,42,.06), 0 4px 16px rgba(20,26,42,.06);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg:#0e111a; --card:#171b27; --fg:#e8ebf3; --mut:#98a0b3; --line:#2a3040; --soft:#1f2433;
+    --acc:#7d95ff; --acc-fg:#0e111a; --acc-soft:#232c4d;
+    --ok:#5fd39a; --ok-bg:#14352a; --warn:#f2c46b; --warn-bg:#3a2d12; --none:#9aa1b0; --none-bg:#262b38;
+    --err:#ff7b6b; --shadow:0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.25);
+    color-scheme: dark;
+  } }
+  :root[data-theme="dark"] {
+    --bg:#0e111a; --card:#171b27; --fg:#e8ebf3; --mut:#98a0b3; --line:#2a3040; --soft:#1f2433;
+    --acc:#7d95ff; --acc-fg:#0e111a; --acc-soft:#232c4d;
+    --ok:#5fd39a; --ok-bg:#14352a; --warn:#f2c46b; --warn-bg:#3a2d12; --none:#9aa1b0; --none-bg:#262b38;
+    --err:#ff7b6b; --shadow:0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.25);
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, -apple-system, sans-serif; }
-  main { max-width: 900px; margin: 0 auto; padding: 20px 16px 60px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  p.sub { color: var(--mut); margin: 0 0 18px; }
-  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mut); }
-  input, select, button { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
-  input { text-transform: uppercase; }
-  input[type=date] { text-transform: none; }
-  button { cursor: pointer; }
-  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; margin: 16px 0 8px; }
-  .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--fg); }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; font-size: 14px; }
-  th { color: var(--mut); font-weight: 600; }
-  td a { color: var(--acc); text-decoration: none; font-weight: 600; }
-  td a.seen { color: var(--mut); font-weight: 400; }
-  .note { color: var(--mut); font-size: 13px; margin-top: 18px; }
-  .err { color: #c0392b; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x:hidden; }
+  main { max-width: 880px; margin: 0 auto; padding: 28px 16px 64px; }
+  header.hero { margin-bottom: 18px; }
+  header.hero h1 { font-size: 28px; letter-spacing: -.02em; margin: 0 0 4px; display:flex; align-items:center; gap:10px; }
+  header.hero h1 svg { width: 30px; height: 30px; color: var(--acc); flex: none; }
+  header.hero p { color: var(--mut); margin: 0; max-width: 62ch; }
+  header.hero a { color: var(--acc); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 18px; margin-bottom: 16px; min-width: 0; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; display:flex; align-items:center; gap:8px; flex-wrap: wrap; }
+  .card h2 .sp { flex: 1; }
+  .lbl { display:block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); margin: 0 0 6px; }
+  .route-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: end; }
+  @media (max-width: 600px) { .route-row { grid-template-columns: 1fr; } .swap { justify-self: center; transform: rotate(90deg); } }
+  .field { position: relative; min-width: 0; }
+  .chipbox { display:flex; flex-wrap: wrap; gap: 6px; align-items:center; min-height: 46px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: text; }
+  .chipbox:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
+  .chipbox input { flex: 1 1 80px; min-width: 80px; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 4px 2px; }
+  .chip { display:inline-flex; align-items:center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--acc-soft); color: var(--fg); font-size: 14px; max-width: 100%; }
+  .chip b { font-weight: 700; color: var(--acc); }
+  .chip span { color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip button { border: 0; background: transparent; color: var(--mut); padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; border-radius: 999px; }
+  .chip button:hover { color: var(--fg); }
+  .sugg { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); max-height: 260px; overflow-y: auto; }
+  .sugg li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display:flex; gap: 10px; }
+  .sugg li b { width: 3.2em; color: var(--acc); }
+  .sugg li.on, .sugg li:hover { background: var(--soft); }
+  button { font: inherit; color: var(--fg); cursor: pointer; }
+  .btn { padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-weight: 600; }
+  .btn:hover { border-color: var(--acc); }
+  .btn.primary { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .swap { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); display:grid; place-items:center; margin-bottom: 2px; }
+  .swap:hover { border-color: var(--acc); color: var(--acc); }
+  .swap svg { width: 18px; height: 18px; }
+  .seg { display:flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: var(--soft); }
+  .seg button { flex: 1 1 auto; border: 0; background: transparent; padding: 8px 12px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--mut); white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); box-shadow: var(--shadow); }
+  .dates { margin-top: 16px; }
+  .custom { display:flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .custom label { flex: 1 1 140px; font-size: 13px; color: var(--mut); display:flex; flex-direction: column; gap: 4px; }
+  .custom input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); min-width: 0; }
+  .go { display:flex; align-items:center; gap: 14px; flex-wrap: wrap; margin-top: 16px; }
+  .go .btn.primary { padding: 11px 22px; font-size: 16px; }
+  .toggle { display:inline-flex; align-items:center; gap: 8px; font-size: 14px; cursor: pointer; user-select: none; }
+  .toggle input { width: 18px; height: 18px; accent-color: var(--acc); }
+  .recent { display:flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; align-items: center; }
+  .recent .lbl { margin: 0 4px 0 0; }
+  .rchip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rchip:hover { border-color: var(--acc); color: var(--acc); }
+  .msg { color: var(--err); font-size: 14px; margin-top: 10px; min-height: 0; }
+  .msg:empty { display: none; }
+  .mut { color: var(--mut); font-size: 13px; }
+  .routes { display: grid; gap: 10px; }
+  .route { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+  .route h3 { margin: 0 0 8px; font-size: 15px; display:flex; align-items:center; gap: 6px; }
+  .route h3 small { color: var(--mut); font-weight: 400; font-size: 12px; }
+  .pills { display:flex; flex-wrap: wrap; gap: 6px; }
+  .pill { display:inline-flex; align-items:center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--acc); color: var(--acc); background: var(--card); text-decoration: none; font-size: 14px; font-weight: 600; }
+  .pill:hover { background: var(--acc-soft); }
+  .pill.seen { border-color: var(--line); color: var(--mut); font-weight: 500; }
+  .pill.seen::before { content: "✓"; }
+  .badge { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .b-ok { background: var(--ok-bg); color: var(--ok); }
+  .b-warn { background: var(--warn-bg); color: var(--warn); }
+  .b-none { background: var(--none-bg); color: var(--none); }
+  .res { display: grid; gap: 10px; }
+  .rescard { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .rescard .top { display:flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .rescard .top strong { font-size: 15px; }
+  .rescard .top .when { margin-left: auto; }
+  .fl { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 14px; }
+  .fl .t { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fl .d { color: var(--mut); min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 600px) { .fl { grid-template-columns: 1fr auto; } .fl .d { grid-column: 1 / -1; grid-row: 2; } .fl .t { white-space: normal; overflow-wrap: anywhere; } }
+  textarea { width: 100%; min-height: 90px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); resize: vertical; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--acc); margin-top: 10px; }
+  .foot { color: var(--mut); font-size: 13px; margin-top: 8px; }
+  a { color: var(--acc); }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>GoWild Finder</h1>
-  <p class="sub">Build Frontier searches for every route and date at once. Log in to flyfrontier.com with your GoWild Pass first so GoWild fares and seats left show.</p>
+  <header class="hero">
+    <h1><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>GoWild Finder</h1>
+    <p>Build Frontier searches for many routes and dates in one tap. Log in to flyfrontier.com with your GoWild Pass first so GoWild fares show. <a href="./install.html">Get seat counts automatically</a></p>
+  </header>
 
-  <form id="f">
-    <label>From (comma-separated)<input id="from" placeholder="DEN, LAS" required></label>
-    <label>To (comma-separated)<input id="to" placeholder="MCO, ATL" required></label>
-    <label>First date<input id="d1" type="date" required></label>
-    <label>Last date<input id="d2" type="date"></label>
-    <label class="chk"><input id="both" type="checkbox"> Both directions</label>
-    <button class="primary" type="submit">Make searches</button>
-  </form>
+  <section class="card" aria-label="Search">
+    <div class="route-row">
+      <div class="field"><span class="lbl" id="fromL">From</span><div class="chipbox" id="fromBox"><input id="from" autocomplete="off" placeholder="City or code" aria-labelledby="fromL"></div></div>
+      <button class="swap" id="swap" type="button" title="Swap from and to" aria-label="Swap from and to"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></button>
+      <div class="field"><span class="lbl" id="toL">To</span><div class="chipbox" id="toBox"><input id="to" autocomplete="off" placeholder="City or code" aria-labelledby="toL"></div></div>
+    </div>
 
-  <div class="row" id="actions" hidden>
-    <button id="openAll" type="button">Open all in tabs</button>
-    <button id="openNext" type="button">Open next unopened</button>
-    <span id="count" class="note" style="margin:0;align-self:center"></span>
-  </div>
-  <div id="msg" class="err"></div>
-  <table id="tbl" hidden><thead><tr><th>Route</th><th>Date</th><th>Search</th></tr></thead><tbody></tbody></table>
+    <div class="dates">
+      <span class="lbl">Dates</span>
+      <div class="seg" id="seg" role="group" aria-label="Dates">
+        <button type="button" data-m="today">Today</button>
+        <button type="button" data-m="tomorrow">Tomorrow</button>
+        <button type="button" data-m="tt">Today + Tomorrow</button>
+        <button type="button" data-m="week">Next 7 days</button>
+        <button type="button" data-m="custom">Custom</button>
+      </div>
+      <div class="custom" id="custom" hidden>
+        <label>First date<input id="d1" type="date"></label>
+        <label>Last date<input id="d2" type="date"></label>
+      </div>
+    </div>
 
-  <p class="note">Each link opens Frontier's own flight search in your browser; this page never contacts Frontier. If your browser blocks "Open all", allow pop-ups for this site. GoWild seats are released for domestic flights the day before departure (international 10 days before), so the most useful dates are today and tomorrow.</p>
+    <div class="go">
+      <button class="btn primary" id="make" type="button">Make searches</button>
+      <label class="toggle"><input id="both" type="checkbox"> Both directions</label>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="recent" id="recent" hidden></div>
+  </section>
+
+  <section class="card" id="linksCard" hidden aria-label="Searches">
+    <h2>Searches <span class="mut" id="count"></span><span class="sp"></span>
+      <button class="btn small" id="openNext" type="button">Open next</button>
+      <button class="btn small primary" id="openAll" type="button">Open all</button></h2>
+    <div class="routes" id="routes"></div>
+  </section>
+
+  <section class="card" aria-label="Seat results">
+    <h2>GoWild seats <span class="sp"></span><button class="btn small" id="clearRes" type="button" hidden>Clear</button></h2>
+    <div class="res" id="res"></div>
+    <p class="mut" id="resEmpty">No seat results yet. With the <a href="./install.html">helper installed</a>, results appear here as each Frontier tab loads. Results are kept for 6 hours.</p>
+    <details>
+      <summary>Paste results</summary>
+      <p class="mut">Paste the JSON that the bookmarklet copied.</p>
+      <textarea id="paste" placeholder='{"type":"gowild-result","v":1,...}'></textarea>
+      <div class="go" style="margin-top:8px"><button class="btn small" id="pasteGo" type="button">Add results</button><span class="mut" id="pasteMsg"></span></div>
+    </details>
+  </section>
+
+  <p class="foot">Each link opens Frontier's own flight search in your browser; this page never contacts Frontier. If "Open all" opens only one tab, allow pop-ups for this site. GoWild seats for domestic flights are released the day before departure (international 10 days before), so today and tomorrow are the most useful dates. The airport list may be out of date; you can type any 3-letter code.</p>
 </main>
 <script>
+'use strict';
 const $ = id => document.getElementById(id);
-const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const codes = s => s.toUpperCase().split(/[\s,;/]+/).map(x => x.trim()).filter(x => /^[A-Z]{3}$/.test(x));
-const iso = d => d.toISOString().slice(0, 10);
-const frDate = d => `${MON[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, '0')}, ${d.getUTCFullYear()}`;
-const url = (o, d, day) => `https://booking.flyfrontier.com/Flight/InternalSelect?o1=${o}&d1=${d}&dd1=${encodeURIComponent(frDate(day))}&ADT=1&mon=true&promo=`;
-let links = [];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
+const store = {
+  get(k, def) { try { const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
 
-// defaults: today, remembered routes
-(() => {
-  const t = new Date(); const today = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()));
-  $('d1').value = iso(today); $('d2').value = iso(new Date(today.getTime() + 86400000));
-  try { const s = JSON.parse(localStorage.getItem('gowild') || '{}'); if (s.from) $('from').value = s.from; if (s.to) $('to').value = s.to; if (s.both) $('both').checked = true; } catch (e) {}
-})();
-
-$('f').addEventListener('submit', e => {
-  e.preventDefault(); $('msg').textContent = '';
-  const F = codes($('from').value), T = codes($('to').value);
-  if (!F.length || !T.length) { $('msg').textContent = 'Enter 3-letter airport codes, e.g. DEN, LAS.'; return; }
-  const a = new Date($('d1').value + 'T00:00:00Z'), b = $('d2').value ? new Date($('d2').value + 'T00:00:00Z') : a;
-  if (b < a) { $('msg').textContent = 'Last date is before the first date.'; return; }
-  const days = []; for (let d = new Date(a); d <= b && days.length < 62; d = new Date(d.getTime() + 86400000)) days.push(d);
-  const pairs = []; for (const o of F) for (const d of T) if (o !== d) { pairs.push([o, d]); if ($('both').checked) pairs.push([d, o]); }
-  const seen = new Set(); links = [];
-  for (const [o, d] of pairs) for (const day of days) { const k = o + d + iso(day); if (seen.has(k)) continue; seen.add(k); links.push({ o, d, day, href: url(o, d, day), opened: false }); }
-  try { localStorage.setItem('gowild', JSON.stringify({ from: $('from').value, to: $('to').value, both: $('both').checked })); } catch (e) {}
-  render();
-});
-
-function render() {
-  const tb = $('tbl').querySelector('tbody'); tb.innerHTML = '';
-  links.forEach((L, i) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${L.o} → ${L.d}</td><td>${L.day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</td><td><a href="${L.href}" target="_blank" rel="noopener" class="${L.opened ? 'seen' : ''}">Open on Frontier</a></td>`;
-    tr.querySelector('a').addEventListener('click', () => { L.opened = true; render(); });
-    tb.appendChild(tr);
-  });
-  $('tbl').hidden = !links.length; $('actions').hidden = !links.length;
-  $('count').textContent = `${links.length} search${links.length === 1 ? '' : 'es'}, ${links.filter(l => l.opened).length} opened`;
+// Frontier destinations (from memory; may be out of date). Any 3-letter code can still be typed.
+const AIRPORTS = `ABQ Albuquerque|ALB Albany|ATL Atlanta|AUS Austin|BDL Hartford|BHM Birmingham|BNA Nashville|BOI Boise|BOS Boston|BTV Burlington|BUF Buffalo|BUR Burbank|BWI Baltimore|BZN Bozeman|CAK Akron/Canton|CHA Chattanooga|CHS Charleston|CLE Cleveland|CLT Charlotte|CMH Columbus|COS Colorado Springs|CVG Cincinnati|DAY Dayton|DCA Washington Reagan|DEN Denver|DFW Dallas/Fort Worth|DSM Des Moines|DTW Detroit|ECP Panama City Beach|ELP El Paso|EWR Newark|EYW Key West|FLL Fort Lauderdale|GEG Spokane|GRR Grand Rapids|GSO Greensboro|GSP Greenville/Spartanburg|HOU Houston Hobby|HSV Huntsville|IAD Washington Dulles|IAH Houston Intercontinental|ICT Wichita|IND Indianapolis|ISP Long Island/Islip|JAN Jackson|JAX Jacksonville|JFK New York JFK|LAS Las Vegas|LAX Los Angeles|LGA New York LaGuardia|LIT Little Rock|MCI Kansas City|MCO Orlando|MDT Harrisburg|MDW Chicago Midway|MEM Memphis|MHT Manchester|MIA Miami|MKE Milwaukee|MSN Madison|MSP Minneapolis/St. Paul|MSY New Orleans|MYR Myrtle Beach|OAK Oakland|OKC Oklahoma City|OMA Omaha|ONT Ontario|ORD Chicago O'Hare|ORF Norfolk|PBI West Palm Beach|PDX Portland OR|PHL Philadelphia|PHX Phoenix|PIT Pittsburgh|PNS Pensacola|PSP Palm Springs|PVD Providence|PWM Portland ME|RDU Raleigh/Durham|RIC Richmond|RNO Reno/Tahoe|ROC Rochester|RSW Fort Myers|SAN San Diego|SAT San Antonio|SAV Savannah|SDF Louisville|SEA Seattle|SFO San Francisco|SGF Springfield MO|SJC San Jose CA|SJU San Juan|SLC Salt Lake City|SMF Sacramento|SNA Orange County/Santa Ana|SRQ Sarasota|STL St. Louis|STT St. Thomas|STX St. Croix|SYR Syracuse|TPA Tampa|TTN Trenton|TUL Tulsa|TUS Tucson|TYS Knoxville|VPS Destin/Fort Walton Beach|XNA Northwest Arkansas|CUN Cancún|SJD Los Cabos|PVR Puerto Vallarta|GDL Guadalajara|MTY Monterrey|SJO San José, Costa Rica|LIR Liberia, Costa Rica|PUJ Punta Cana|SDQ Santo Domingo|STI Santiago, DR|MBJ Montego Bay|NAS Nassau|GUA Guatemala City|SAL San Salvador`
+  .split('|').map(s => ({ code: s.slice(0, 3), city: s.slice(4) }));
+const CITY = Object.fromEntries(AIRPORTS.map(a => [a.code, a.city]));
+const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function match(q, exclude) {
+  q = norm(q.trim()); if (!q) return [];
+  const score = a => { const c = a.code.toLowerCase(), n = norm(a.city);
+    if (c === q) return 0; if (c.startsWith(q)) return 1; if (n.startsWith(q)) return 2; if (n.split(/[\s/,.-]+/).some(w => w.startsWith(q))) return 3; if (n.includes(q)) return 4; return 9; };
+  return AIRPORTS.filter(a => !exclude.includes(a.code)).map(a => [score(a), a]).filter(x => x[0] < 9).sort((x, y) => x[0] - y[0] || x[1].code.localeCompare(y[1].code)).slice(0, 8).map(x => x[1]);
 }
 
+// ---- chip inputs ----
+function chipInput(boxId, inputId) {
+  const box = $(boxId), inp = $(inputId), field = box.parentElement;
+  const self = { codes: [] };
+  let list = null, hits = [], sel = 0;
+  const close = () => { if (list) { list.remove(); list = null; } inp.removeAttribute('aria-activedescendant'); };
+  const draw = () => {
+    box.querySelectorAll('.chip').forEach(c => c.remove());
+    self.codes.forEach((code, i) => {
+      const c = el('span', 'chip'); c.append(el('b', null, code));
+      if (CITY[code]) c.append(el('span', null, CITY[code]));
+      const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + code);
+      x.addEventListener('click', e => { e.stopPropagation(); self.codes.splice(i, 1); draw(); inp.focus(); });
+      c.append(x); box.insertBefore(c, inp);
+    });
+    inp.placeholder = self.codes.length ? '' : 'City or code';
+  };
+  const add = code => { code = code.toUpperCase(); if (/^[A-Z]{3}$/.test(code) && !self.codes.includes(code)) self.codes.push(code); inp.value = ''; close(); draw(); };
+  const show = () => {
+    hits = match(inp.value, self.codes); sel = 0; close();
+    if (!hits.length) return;
+    list = el('ul', 'sugg'); list.setAttribute('role', 'listbox');
+    hits.forEach((a, i) => {
+      const li = el('li'); li.setAttribute('role', 'option'); if (i === sel) li.className = 'on';
+      li.append(el('b', null, a.code), el('span', null, a.city));
+      li.addEventListener('mousedown', e => { e.preventDefault(); add(a.code); });
+      list.append(li);
+    });
+    field.append(list);
+  };
+  const hilite = () => { if (list) [...list.children].forEach((li, i) => { li.className = i === sel ? 'on' : ''; if (i === sel) li.scrollIntoView({ block: 'nearest' }); }); };
+  const commit = () => {
+    const raw = inp.value.trim(); if (!raw) return false;
+    if (hits.length && list) { add(hits[sel].code); return true; }
+    if (/^[A-Za-z]{3}$/.test(raw)) { add(raw); return true; }
+    const m = match(raw, self.codes); if (m.length) { add(m[0].code); return true; }
+    return false;
+  };
+  inp.addEventListener('input', () => {
+    // pasted or typed lists like "DEN, LAS"
+    if (/[,;\s]/.test(inp.value) && /^[A-Za-z,;\s]+$/.test(inp.value) && inp.value.split(/[,;\s]+/).filter(Boolean).every(t => /^[A-Za-z]{3}$/.test(t)) && /[,;]|\s$/.test(inp.value)) {
+      inp.value.split(/[,;\s]+/).filter(Boolean).forEach(add); return;
+    }
+    if (inp.value.endsWith(',')) { inp.value = inp.value.slice(0, -1); commit(); return; }
+    show();
+  });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ',' || (e.key === 'Tab' && inp.value.trim() && list)) { if (commit() || e.key !== 'Tab') e.preventDefault(); }
+    else if (e.key === 'Backspace' && !inp.value && self.codes.length) { self.codes.pop(); draw(); }
+    else if (e.key === 'ArrowDown' && list) { sel = Math.min(sel + 1, hits.length - 1); hilite(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp' && list) { sel = Math.max(sel - 1, 0); hilite(); e.preventDefault(); }
+    else if (e.key === 'Escape') close();
+  });
+  inp.addEventListener('blur', () => { setTimeout(close, 100); if (/^[A-Za-z]{3}$/.test(inp.value.trim())) add(inp.value.trim()); });
+  box.addEventListener('click', () => inp.focus());
+  self.set = arr => { self.codes = [...new Set((arr || []).map(s => String(s).toUpperCase()).filter(s => /^[A-Z]{3}$/.test(s)))]; inp.value = ''; draw(); };
+  self.flush = () => { commit(); };
+  draw();
+  return self;
+}
+const FROM = chipInput('fromBox', 'from'), TO = chipInput('toBox', 'to');
+
+// ---- dates ----
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const pad = n => String(n).padStart(2, '0');
+const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const parseIso = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+const frDate = d => `${MON[d.getMonth()]} ${pad(d.getDate())}, ${d.getFullYear()}`;
+const nice = iso => { const d = parseIso(iso); return d ? d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : iso; };
+let mode = 'tt';
+function setMode(m) {
+  mode = m;
+  $('seg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
+  $('custom').hidden = m !== 'custom';
+}
+function dateList() {
+  const t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const span = { today: [0, 0], tomorrow: [1, 1], tt: [0, 1], week: [0, 6] }[mode];
+  let a, b;
+  if (span) { a = addDays(today, span[0]); b = addDays(today, span[1]); }
+  else { a = parseIso($('d1').value); b = parseIso($('d2').value) || a; if (!a) return { err: 'Pick a first date.' }; if (b < a) return { err: 'Last date is before the first date.' }; }
+  const out = []; for (let d = a; d <= b && out.length < 62; d = addDays(d, 1)) out.push(isoLocal(d));
+  return { days: out };
+}
+$('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+(() => { const t = new Date(); $('d1').value = isoLocal(t); $('d2').value = isoLocal(addDays(t, 1)); })();
+
+$('swap').addEventListener('click', () => { FROM.flush(); TO.flush(); const f = FROM.codes.slice(); FROM.set(TO.codes); TO.set(f); });
+
+// ---- links ----
+const frUrl = (o, d, iso) => `https://booking.flyfrontier.com/Flight/InternalSelect?o1=${o}&d1=${d}&dd1=${encodeURIComponent(frDate(parseIso(iso)))}&ADT=1&mon=true&promo=`;
+let links = [];
+const opened = new Set(store.get('gowild-opened', []));
+const markOpened = L => { L.opened = true; opened.add(L.href); store.set('gowild-opened', [...opened].slice(-300)); };
+
+function run(save = true) {
+  FROM.flush(); TO.flush(); $('msg').textContent = '';
+  const F = FROM.codes, T = TO.codes;
+  if (!F.length || !T.length) { $('msg').textContent = 'Add at least one airport in From and in To.'; return; }
+  const r = dateList(); if (r.err) { $('msg').textContent = r.err; return; }
+  const both = $('both').checked, pairs = [], seen = new Set();
+  for (const o of F) for (const d of T) if (o !== d) { pairs.push([o, d]); if (both) pairs.push([d, o]); }
+  if (!pairs.length) { $('msg').textContent = 'From and To are the same airport.'; return; }
+  links = [];
+  for (const [o, d] of pairs) for (const day of r.days) {
+    const k = o + d + day; if (seen.has(k)) continue; seen.add(k);
+    const href = frUrl(o, d, day); links.push({ o, d, day, href, opened: opened.has(href) });
+  }
+  if (save) saveRecent({ from: F.slice(), to: T.slice(), both, mode, d1: $('d1').value, d2: $('d2').value });
+  renderLinks(); renderResults();
+  $('linksCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('make').addEventListener('click', () => run());
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run(); });
+
+function seatBadge(o, d, day) {
+  const R = results[`${o}-${d}-${day}`]; if (!R) return null;
+  const gw = R.flights.filter(f => f.gowild && !f.soldOut && f.seats !== 0);
+  if (!gw.length) return el('span', 'badge b-none', 'none');
+  const seats = gw.reduce((s, f) => s + (f.seats || 0), 0), known = gw.some(f => f.seats != null);
+  const b = el('span', 'badge ' + (known && seats <= 3 ? 'b-warn' : 'b-ok'), known ? seats + ' seats' : gw.length + ' GW');
+  b.title = `${gw.length} GoWild flight${gw.length === 1 ? '' : 's'}`; return b;
+}
+function renderLinks() {
+  const box = $('routes'); box.replaceChildren();
+  const groups = new Map(); for (const L of links) { const k = L.o + '-' + L.d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(L); }
+  for (const [, ls] of groups) {
+    const g = el('div', 'route'), h = el('h3');
+    h.append(el('span', null, `${ls[0].o} → ${ls[0].d}`));
+    const cities = [CITY[ls[0].o], CITY[ls[0].d]]; if (cities[0] || cities[1]) h.append(el('small', null, `${cities[0] || ls[0].o} to ${cities[1] || ls[0].d}`));
+    const pills = el('div', 'pills');
+    for (const L of ls) {
+      const a = el('a', 'pill' + (L.opened ? ' seen' : ''), nice(L.day));
+      a.href = L.href; a.target = '_blank'; a.rel = 'opener';
+      const b = seatBadge(L.o, L.d, L.day); if (b) a.append(b);
+      a.addEventListener('click', () => { markOpened(L); a.classList.add('seen'); updCount(); });
+      pills.append(a);
+    }
+    g.append(h, pills); box.append(g);
+  }
+  $('linksCard').hidden = !links.length; updCount();
+}
+function updCount() { $('count').textContent = `${links.length} search${links.length === 1 ? '' : 'es'} · ${links.filter(l => l.opened).length} opened`; }
+
 $('openAll').addEventListener('click', () => {
-  if (links.length > 15 && !confirm(`Open ${links.length} tabs?`)) return;
-  let blocked = false;
-  for (const L of links) { const w = window.open(L.href, '_blank'); if (w) L.opened = true; else blocked = true; }
-  if (blocked) $('msg').textContent = 'Your browser blocked some tabs. Allow pop-ups for this site, or use "Open next unopened".';
-  render();
+  const todo = links.filter(l => !l.opened).length ? links.filter(l => !l.opened) : links;
+  if (todo.length > 12 && !confirm(`Open ${todo.length} tabs?`)) return;
+  let blocked = 0;
+  for (const L of todo) { const w = window.open(L.href, '_blank'); if (w) markOpened(L); else blocked++; }
+  $('msg').textContent = '';
+  if (blocked) { $('msg').textContent = `Your browser blocked ${blocked} tab${blocked === 1 ? '' : 's'}. Allow pop-ups for this site, or use "Open next".`; $('msg').scrollIntoView({ block: 'nearest' }); }
+  renderLinks();
 });
 $('openNext').addEventListener('click', () => {
   const L = links.find(l => !l.opened); if (!L) return;
-  window.open(L.href, '_blank'); L.opened = true; render();
+  if (window.open(L.href, '_blank')) markOpened(L); renderLinks();
 });
+
+// ---- recent searches ----
+function saveRecent(s) {
+  const key = JSON.stringify([s.from, s.to, s.both, s.mode, s.mode === 'custom' ? [s.d1, s.d2] : 0]);
+  let list = store.get('gowild-recent', []); if (!Array.isArray(list)) list = [];
+  list = [s, ...list.filter(x => JSON.stringify([x.from, x.to, x.both, x.mode, x.mode === 'custom' ? [x.d1, x.d2] : 0]) !== key)].slice(0, 8);
+  store.set('gowild-recent', list); renderRecent();
+}
+const MODE_TXT = { today: 'today', tomorrow: 'tomorrow', tt: 'today+tmrw', week: '7 days', custom: 'custom' };
+function renderRecent() {
+  const box = $('recent'); box.replaceChildren();
+  let list = store.get('gowild-recent', []); if (!Array.isArray(list)) list = [];
+  list = list.filter(s => s && Array.isArray(s.from) && Array.isArray(s.to));
+  if (!list.length) { box.hidden = true; return; }
+  box.append(el('span', 'lbl', 'Recent'));
+  for (const s of list) {
+    const b = el('button', 'rchip', `${s.from.join(',')} ${s.both ? '⇄' : '→'} ${s.to.join(',')} · ${MODE_TXT[s.mode] || ''}`);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      FROM.set(s.from); TO.set(s.to); $('both').checked = !!s.both; setMode(MODE_TXT[s.mode] ? s.mode : 'tt');
+      if (s.mode === 'custom') { if (s.d1) $('d1').value = s.d1; if (s.d2) $('d2').value = s.d2; }
+      run();
+    });
+    box.append(b);
+  }
+  box.hidden = false;
+}
+
+// ---- results (message contract with gowild.user.js / bookmarklet) ----
+const TTL = 6 * 3600 * 1000;
+let results = {};
+const txt = (x, max = 60) => (typeof x === 'string' || typeof x === 'number') ? String(x).slice(0, max) : null;
+const num = x => (typeof x === 'number' && isFinite(x)) ? x : null;
+function clean(m) {
+  if (!m || typeof m !== 'object' || m.type !== 'gowild-result' || m.v !== 1) return null;
+  if (typeof m.o !== 'string' || typeof m.d !== 'string' || !/^[A-Z]{3}$/.test(m.o) || !/^[A-Z]{3}$/.test(m.d)) return null;
+  if (typeof m.date !== 'string' || !parseIso(m.date) || !Array.isArray(m.flights)) return null;
+  const flights = m.flights.slice(0, 200).filter(f => f && typeof f === 'object').map(f => ({
+    dep: txt(f.dep, 20), arr: txt(f.arr, 20), stops: num(f.stops), duration: txt(f.duration, 20), flightNos: txt(f.flightNos, 60),
+    gowild: f.gowild === true, fare: num(f.fare), seats: num(f.seats), soldOut: f.soldOut === true }));
+  const at = num(m.at) && m.at > 0 && m.at < Date.now() + 864e5 ? m.at : Date.now();
+  return { o: m.o, d: m.d, date: m.date, at, rcv: Date.now(), flights };
+}
+function loadResults() {
+  const raw = store.get('gowild-results', {}); results = {};
+  if (raw && typeof raw === 'object') for (const [k, r] of Object.entries(raw)) {
+    const c = r && clean({ ...r, type: 'gowild-result', v: 1 });
+    if (c && Date.now() - (num(r.rcv) || 0) < TTL) { c.rcv = r.rcv; c.at = r.at; results[k] = c; }
+  }
+}
+function addResult(m) {
+  const c = clean(m); if (!c) return false;
+  const k = `${c.o}-${c.d}-${c.date}`;
+  if (results[k] && results[k].at > c.at) return true; // keep newer
+  results[k] = c; store.set('gowild-results', results); return true;
+}
+const ago = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min ago`; };
+function renderResults() {
+  const now = Date.now(); for (const k in results) if (now - results[k].rcv >= TTL) delete results[k];
+  const box = $('res'); box.replaceChildren();
+  const list = Object.values(results).sort((a, b) => a.date.localeCompare(b.date) || (a.o + a.d).localeCompare(b.o + b.d));
+  for (const r of list) {
+    const c = el('div', 'rescard'), top = el('div', 'top');
+    top.append(el('strong', null, `${r.o} → ${r.d}`), el('span', 'mut', nice(r.date)));
+    const gw = r.flights.filter(f => f.gowild && !f.soldOut && f.seats !== 0).sort((a, b) => (b.seats ?? -1) - (a.seats ?? -1));
+    if (!gw.length) top.append(el('span', 'badge b-none', 'No GoWild seats'));
+    else top.append(el('span', 'badge b-ok', `${gw.length} GoWild flight${gw.length === 1 ? '' : 's'}`));
+    const when = el('span', 'mut when', ago(r.at)); when.title = new Date(r.at).toLocaleString(); top.append(when);
+    c.append(top);
+    for (const f of gw) {
+      const row = el('div', 'fl');
+      row.append(el('span', 't', `${f.dep || '?'} – ${f.arr || '?'}`));
+      const bits = [f.stops == null ? null : f.stops === 0 ? 'Nonstop' : `${f.stops} stop${f.stops === 1 ? '' : 's'}`, f.duration, f.flightNos, f.fare == null ? null : `$${f.fare}`].filter(Boolean);
+      row.append(el('span', 'd', bits.join(' · ')));
+      row.append(f.seats == null ? el('span', 'badge b-ok', 'seats ?') : el('span', 'badge ' + (f.seats <= 3 ? 'b-warn' : 'b-ok'), `${f.seats} left`));
+      c.append(row);
+    }
+    const a = el('a', 'mut', 'Open search'); a.href = frUrl(r.o, r.d, r.date); a.target = '_blank'; a.rel = 'opener';
+    const p = el('div'); p.style.marginTop = '6px'; p.append(a); c.append(p);
+    box.append(c);
+  }
+  $('resEmpty').hidden = !!list.length; $('clearRes').hidden = !list.length;
+}
+let rTimer = 0;
+const refresh = () => { clearTimeout(rTimer); rTimer = setTimeout(() => { renderResults(); if (links.length) renderLinks(); }, 50); };
+window.addEventListener('message', e => { if (addResult(e.data)) refresh(); });
+window.addEventListener('storage', e => { if (e.key === 'gowild-results') { loadResults(); refresh(); } });
+$('clearRes').addEventListener('click', () => { results = {}; store.set('gowild-results', {}); refresh(); });
+$('pasteGo').addEventListener('click', () => {
+  const s = $('paste').value.trim(); let items = [];
+  try { const j = JSON.parse(s); items = Array.isArray(j) ? j : [j]; }
+  catch (e) { for (const line of s.split(/\n+/)) { try { items.push(JSON.parse(line)); } catch (e2) {} } }
+  const n = items.filter(addResult).length;
+  $('pasteMsg').textContent = n ? `Added ${n} result${n === 1 ? '' : 's'}.` : 'No valid results found in that text.';
+  if (n) { $('paste').value = ''; renderResults(); if (links.length) renderLinks(); }
+});
+setInterval(renderResults, 60000);
+
+// ---- init ----
+(() => {
+  const s = store.get('gowild', {}) || {};
+  const legacy = v => Array.isArray(v) ? v : typeof v === 'string' ? v.toUpperCase().split(/[\s,;/]+/) : [];
+  FROM.set(legacy(s.from)); TO.set(legacy(s.to)); $('both').checked = !!s.both;
+  setMode(s.mode && MODE_TXT[s.mode] && s.mode !== 'custom' ? s.mode : 'tt');
+  const persist = () => store.set('gowild', { from: FROM.codes, to: TO.codes, both: $('both').checked, mode });
+  ['click', 'keyup', 'change'].forEach(t => document.addEventListener(t, persist));
+  loadResults(); renderResults(); renderRecent();
+})();
 </script>
 </body>
 </html>
