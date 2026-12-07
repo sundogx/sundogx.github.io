@@ -598,9 +598,9 @@ ul.costs li { margin: 1px 0; }
   .pos-left .rows, .pos-right .rows { min-width: 0; padding: 2px 3px; font-size: 13px; } .pos-left .rows .rk, .pos-right .rows .rk { line-height: 17px; padding: 0; } .pos-left .rows .s, .pos-right .rows .s { width: 12px; }
   /* east33: the 70/170/70 px column minimums were 39 px wider than this 271 px table, so East's plate and dummy stuck out
      33 px past the right edge; the middle column gives up what is missing (170 px where it fits) and the side columns keep
-     70 px. A side dummy's wrapped 6-7 card suit takes 28 px instead of 34, so it no longer runs 4 px over South's plate */
+     70 px. A side dummy's wrapped 6-7 card suit takes 24 px instead of 34 (see below) */
   .felt { grid-template-columns: minmax(70px, 1.5fr) minmax(min(170px, 100% - 152px), 1fr) minmax(70px, 1.5fr); }
-  .pos-left .rows .rr .rk, .pos-right .rows .rr .rk { line-height: 14px; }
+  .pos-left .rows .rr .rk, .pos-right .rows .rr .rk { line-height: 12px; } /* desc35: a wrapped 6-7 card suit takes 24 px, so the dummy clears South's plate at 568x320 by 1.5 px (it was 0.5 px over with 14 px) */
   .pos-right .rows { margin-left: 0; } /* the 70 px dummy fits its column here (no 96 px minimum) */
   /* North keeps clear of the board box in the top-left corner: the narrower middle put its 160 px plate 18 px under it. The
      margin moves it right by half of what the middle lost (none while the middle has 170 px, so wider screens keep it centred) */

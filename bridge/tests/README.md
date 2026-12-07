@@ -63,7 +63,7 @@ knobs cleared).
 | `minitest.js` | MiniBridge rules and robot play with no auction | `node tests/minitest.js 200` | 0.2 s | npm |
 | `ddtest.js` | WebAssembly DD solver vs brute force; reused vs fresh instance; ddView/ddDeals/ddSample | `node tests/ddtest.js 200` | 6 s | npm |
 | `bidfuzz.js` | Robots facing random (human) calls: legal, no throw, auctions end | `node tests/bidfuzz.js 1000` | 0.3 s | npm |
-| `describe.js` | Every robot call has a sane explanation (describeCall) | `node tests/describe.js 500` | 0.4 s | npm |
+| `describe.js` | Every robot call has a sane explanation (describeCall); fixed auctions: illegal calls, a human's king ask or to-play call after a key-card answer | `node tests/describe.js 500` | 0.4 s | npm |
 | `rulesfuzz.js` | Rules vs independent reference implementations (scoring, rotation, legality, par, PBN) | `node tests/rulesfuzz.js 600` | 2.5 s | npm |
 | `sharetest.js` | Deal links, PBN and LIN import (js/share.js) | `node tests/sharetest.js` | 0.1 s | npm |
 | `dealgentest.js` | Deal setup: parsing, constraints met, PBN | `node tests/dealgentest.js` | 9 s | npm |
@@ -147,8 +147,8 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `chalview35.pw.mjs` | Challenge results and a player's board window at 1280x800, 390x844 and 844x390 from a made-up 8-board challenge with a long opponent name: no sideways scroll, the board window named, Results back (round 32, ~15 s) |
 | `handeval.pw.mjs` | Hand evaluation at 390 px light/dark and 1280 px: home groups 4/2/6 and Card play's first row unchanged, the button's place and no overlap, loaded after the load event, all five questions by tap and key, marks and explanations, columns, score and record, no layout shift while answering, toggles, N, Escape, the table's More menu, axe, offline | ~30 s |
 | `picture.pw.mjs` | Hand-record image at 390 px light/dark and 1280 px: picture.js loaded after the load event, the Image button in the record's Save row, the panel by tap and keyboard, the ticks redraw it, the PNG's size and colours, the analysis filling in, Download PNG, axe on the open record, no sideways scroll, no page layout shift, History's records too; offline (the service worker keeps picture.js) | `NODE_PATH=<dir with playwright-core> node tests/picture.pw.mjs [--shots=dir]` | ~40 s | no |
-| `side34.pw.mjs` | Sideways phones: a side dummy (6- and 7-card suits, tens) clears the plates below at 667x375 to 932x430; MiniBridge side names fit next to a two-digit HCP tag at 844x390 and 932x430 | `NODE_PATH=<dir with playwright-core> node tests/side34.pw.mjs` | ~25 s | no |
-| `east34.pw.mjs` | Sideways phones, round 34: East's and West's plates and dummy stay inside the table at 568x320, 667x375, 740x360, 844x390; a side dummy with a 6-7 card suit clears South's plate; North's plate clears the board box (also as dummy) | `NODE_PATH=<dir with playwright-core> node tests/east34.pw.mjs` (`SHOT=<dir>` saves screenshots) | ~30 s | no |
+| `side34.pw.mjs` | Sideways phones: a side dummy (6- and 7-card suits, tens) clears the plates below at 540x300 to 932x430 (by 1 px at 540x300 and 568x320); MiniBridge side names fit next to a two-digit HCP tag at 844x390 and 932x430 | `NODE_PATH=<dir with playwright-core> node tests/side34.pw.mjs` | ~25 s | no |
+| `east34.pw.mjs` | Sideways phones, round 34: East's and West's plates and dummy stay inside the table at 568x320, 667x375, 740x360, 844x390; a side dummy with a 6-7 card suit clears South's plate by 1 px; North's plate clears the board box (also as dummy) | `NODE_PATH=<dir with playwright-core> node tests/east34.pw.mjs` (`SHOT=<dir>` saves screenshots) | ~30 s | no |
 | `m8back33.pw.mjs` | 8-board match: a board's hand record opened from the summary has "‹ Match" back to it (tap and Enter), a record opened from the table has none, at 390 and 1280 px | `NODE_PATH=<dir with playwright-core> node tests/m8back33.pw.mjs` | ~1 min | no |
 | `claimrest.pw.mjs` | Claim the rest: offered at the start of a trick when every card in the hand on lead is a winner; one tap claims them all (`--shots=dir`) | ~30 s |
 | `sr33focus.pw.mjs` | Claim the rest is said once per position in `#srLive` and takes no focus; the Challenge results buttons (a board, Results, All challenges, Send link, the table's Results, closing) keep the focus off `<body>` | ~60 s |
@@ -162,6 +162,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `polish26.pw.mjs` | Round-26 small fixes, no server: a table full of onlookers is tried once (one toast, back home), bidding-box labels "1 heart", four-colour clubs 4.5:1+ in dark mode, banner and dialog titles h2 at the same size | ~2 min |
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
 | `ownexpl.pw.mjs` | Own calls show the partner robot's reading | 8 s |
+| `humexpl35.pw.mjs` | South's calls after a key-card answer (king ask, to play) and an illegal call show the partner robot's reading in the live auction: title and the bubble on a tap | ~5 s |
 | `lazyload.pw.mjs` | Practice files loaded after the home page; early tap opens once | 13 s |
 | `lobbypoll.pw.mjs` | Lobby polling every 30 s only while visible (fake clock) | 4 s |
 | `dailyposted.pw.mjs` | Daily deals: a board's result is posted once, also when Next is pressed while its post is on its way (round 27) | ~20 s |

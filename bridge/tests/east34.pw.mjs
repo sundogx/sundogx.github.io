@@ -1,7 +1,7 @@
 // Sideways phones (round 34 east34): East's and West's seats stay inside the table at 568x320, 667x375, 740x360 and
 // 844x390 (at 568x320 the 70/170/70 px column minimums were 39 px wider than the table, so East's plate and dummy stuck
 // out 33 px; at 667x375 East's 96 px dummy stuck out 12 px), a side dummy with a 6-7 card suit clears South's plate
-// (it ran 4 px over at 568x320), and North's plate keeps clear of the board box in the top-left corner (also with
+// (it ran 4 px over at 568x320, then 0.5 px; round 35 desc35: it must clear it by 1 px), and North's plate keeps clear of the board box in the top-left corner (also with
 // North as dummy). Render-only stand-in: dummy East, West or North in a practice table's play phase.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/east34.pw.mjs   (SHOT=<dir> also saves screenshots)
 import { chromium, serve, checks, sleep } from './lib/pw.mjs';
@@ -36,7 +36,7 @@ for (const vp of ['568x320', '667x375', '740x360', '844x390']) {
         if (b.left < f.left + 2 || b.right > f.right - 2) out.push(`${side}${part} ${Math.round(b.left)}-${Math.round(b.right)} not in ${Math.round(f.left)}-${Math.round(f.right)}`);
       }
       const side = { E: 'right', W: 'left' }[dummy];
-      if (side) { const b = R(`.felt .pos-${side} .rows`); if (b.bottom > sP.top + 1 && b.right > sP.left && b.left < sP.right) out.push(`dummy over South's plate by ${Math.round(b.bottom - sP.top)}`); }
+      if (side) { const b = R(`.felt .pos-${side} .rows`); if (b.bottom > sP.top - 1 && b.right > sP.left && b.left < sP.right) out.push(`dummy ${(sP.top - b.bottom).toFixed(1)} px from South's plate (wanted 1+)`); }
       else { const b = R('.felt .pos-top .seat'); if (b.right > f.right - 2) out.push(`North's dummy ${Math.round(b.right)} past ${Math.round(f.right)}`); }
       if (box && nP.left < box.right && nP.top < box.bottom) out.push(`North's plate under the board box by ${Math.round(box.right - nP.left)}`);
       return out;
