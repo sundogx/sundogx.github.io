@@ -63,6 +63,7 @@ function humanMove(hum) {
   const h = legal(who, seat); if (!h.length) return false;
   who.act('card', seat, h[0]); return true;
 }
+const progressOf = t => t.board + ':' + t.auction.length + ':' + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
 const nCalls = (t, s) => t.auction.filter(x => x.by === s).length;
 const robotsAt = async (a, seats) => { a.act('settings', { friends: false }); await sleep(150); for (const s of seats) { a.act('robot', s); await sleep(120); } };
 
@@ -173,6 +174,47 @@ if (run('host')) {
   const a2 = await client(code, 'Alice'); await sleep(400);
   check(!(b.t().subs && b.t().subs.S) && !(b.t().away && b.t().away.S), 'Alice comes back to her seat');
   a2.close(); b.close(); k.close();
+}
+
+// ---------- 3b. time is up with an empty seat (someone stood up mid-board): the robots finish the board for that
+// seat too, without anyone sitting there; the seat is empty again for the next board (needs TEST_TIME_SCALE)
+if (run('timeup')) {
+  const code = await open('Alice', { priv: false });
+  const a = await client(code, 'Alice'), b = await client(code, 'Bob');
+  await robotsAt(a, ['E', 'W']); b.act('sit', 'N'); await sleep(200);
+  await until(() => a.t().phase === 'auction', 3000);
+  b.act('standUp'); await until(() => !a.t().seats.N, 3000);
+  a.act('settings', { boardLimit: 5 });
+  const tu = await until(() => a.t().timeUp, 12000);
+  if (tu) {
+    const t0 = Date.now();
+    const done = await until(() => a.t().phase === 'done', 120000, 200);
+    check(done, `time up with North empty: the robots finish the board (${Date.now() - t0} ms)`);
+    check(!a.t().seats.N, '... and North is still empty afterwards');
+    const h = a.hist && a.hist[a.hist.length - 1];
+    check(!h || !h.players || h.players.N === null, '... and the record shows nobody at North');
+  } else console.log('skip  time up with an empty seat (start the server with --var TEST_TIME_SCALE:0.0167)');
+  a.close(); b.close();
+}
+
+// ---------- 3c. strangers' table: a person who is slow but connected never gets a stand-in; one whose connection
+// closed gets one by itself when the table waits for them (announced), and takes over again on return (TEST_TIME_SCALE)
+if (run('away')) {
+  const code = await open('Alice', { priv: false });
+  const a = await client(code, 'Alice'), b = await client(code, 'Bob');
+  await robotsAt(a, ['E', 'W']); b.act('sit', 'N'); await sleep(200);
+  await until(() => a.t().phase === 'auction', 3000);
+  await until(() => { const t = a.t(); if (waitingFor(t) === 'N') return true; humanMove({ S: a }); return false; }, 30000, 200);
+  await sleep(4000); // four "minutes" at the test scale: Bob is thinking, still connected
+  check(waitingFor(a.t()) === 'N' && !(a.t().subs && a.t().subs.N), 'no stand-in for a slow player who is still connected');
+  const m0 = progressOf(a.t());
+  b.close(); const t0 = Date.now();
+  const sub = await until(() => a.t().subs && a.t().subs.N, 8000);
+  check(sub && a.chat.some(x => /A robot is playing for North while Bob is away/.test(x.text)), `a stand-in comes by itself at a strangers' table, announced (${Date.now() - t0} ms)`);
+  check(await until(() => progressOf(a.t()) !== m0, 8000), '... and plays on for North');
+  const b2 = await client(code, 'Bob');
+  check(await until(() => !(a.t().subs && a.t().subs.N) && a.chat.some(x => /Bob is back and has taken over from the robot/.test(x.text)), 4000), 'Bob comes back and takes over from the robot');
+  a.close(); b2.close();
 }
 
 // ---------- 4. claim and undo races between two people

@@ -371,7 +371,9 @@ export class TableRoom extends DurableObject {
     const ts = G.turnSeat(t); if (!ts) return false;
     const ctrl = G.controllerOf(t, ts);
     const o = G.occupant(t, ctrl);
-    if (t.timeUp && live(t)) return !!o;
+    // time is up: the robots finish the board for every seat, an empty one too (someone stood up mid-board), so
+    // the board never waits for somebody to sit down; the seat stays empty for the next board
+    if (t.timeUp && live(t)) return true;
     return !!(o && (o.kind === 'robot' || (o.kind === 'human' && t.subs && t.subs[ctrl])));
   }
 
@@ -634,8 +636,8 @@ export class TableRoom extends DurableObject {
       const hint = th && th.done && th.card && th.key === key ? { key, card: th.card } : null;
       const ok = await this.apply({}, t => {
         const ts = G.turnSeat(t), o = G.occupant(t, G.controllerOf(t, ts));
-        if (o.kind === 'robot') return A.robotStep(t, hint);
-        // stand-in for an away player: same robot logic, played for that seat
+        if (o && o.kind === 'robot') return A.robotStep(t, hint);
+        // stand-in for an away player (or, when time is up, for a person or an empty seat): same robot logic, played for that seat
         if (t.phase === 'auction') { const r = G.botCall(t.hands[ts], ts, t.dealer, t.auction, t.vul); return A.call(t, ts, r.call, r.alert); }
         const ok = hint && G.legalPlays(t.hands, t.play, t.contract, ts).includes(hint.card);
         return A.card(t, ts, ok ? hint.card : G.botPlay(t, ts));
