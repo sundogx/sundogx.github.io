@@ -106,6 +106,25 @@
   details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--acc); margin-top: 10px; }
   .foot { color: var(--mut); font-size: 13px; margin-top: 8px; }
   a { color: var(--acc); }
+  .fbar { display:flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; font-size: 14px; }
+  .fbar .seg button { padding: 5px 10px; font-size: 13px; flex: 0 1 auto; }
+  .fbar input[type=number], .fbar select { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); }
+  .fbar input[type=number] { width: 4.5em; }
+  .fbar label.n { display:inline-flex; align-items:center; gap: 6px; }
+  .tabs { display:inline-flex; }
+  .tabs button { flex: 0 0 auto; padding: 5px 12px; font-size: 13px; }
+  .pairg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+  .pairg > h3 { margin: 0; font-size: 15px; }
+  .pairg .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pairg .cols { grid-template-columns: 1fr; } }
+  .pairg .cols > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .calwrap { overflow-x: auto; }
+  table.cal { border-collapse: collapse; font-size: 13px; }
+  table.cal th, table.cal td { border: 1px solid var(--line); padding: 6px 8px; text-align: center; white-space: nowrap; }
+  table.cal th { color: var(--mut); font-weight: 600; background: var(--soft); }
+  table.cal th.rt { text-align: left; position: sticky; left: 0; z-index: 1; }
+  table.cal td a { text-decoration: none; }
+  #rtBox { margin-top: 10px; }
   :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 </style>
 </head>
@@ -136,11 +155,17 @@
         <label>First date<input id="d1" type="date"></label>
         <label>Last date<input id="d2" type="date"></label>
       </div>
+      <div class="go" style="margin-top:12px"><label class="toggle"><input id="rt" type="checkbox"> Round trip</label></div>
+      <div class="custom" id="rtBox" hidden>
+        <label>First return date<input id="r1" type="date"></label>
+        <label>Last return date<input id="r2" type="date"></label>
+      </div>
     </div>
 
     <div class="go">
       <button class="btn primary" id="make" type="button">Make searches</button>
       <label class="toggle"><input id="both" type="checkbox"> Both directions</label>
+      <label class="toggle"><input id="anywhere" type="checkbox"> To: Anywhere <span class="mut" id="anyCount"></span></label>
     </div>
     <div class="msg" id="msg"></div>
     <div class="recent" id="recent" hidden></div>
@@ -154,7 +179,13 @@
   </section>
 
   <section class="card" aria-label="Seat results">
-    <h2>GoWild seats <span class="sp"></span><button class="btn small" id="clearRes" type="button" hidden>Clear</button></h2>
+    <h2>GoWild seats <span class="sp"></span><span class="seg tabs" id="viewTabs" role="group" aria-label="View"><button type="button" data-v="list" aria-pressed="true">List</button><button type="button" data-v="cal" aria-pressed="false">Calendar</button></span><button class="btn small" id="clearRes" type="button" hidden>Clear</button></h2>
+    <div class="fbar" id="fbar">
+      <label class="toggle"><input id="fNon" type="checkbox"> Nonstop only</label>
+      <div class="seg" id="fTime" role="group" aria-label="Departure time"><button type="button" data-t="am" aria-pressed="false">Morning</button><button type="button" data-t="pm" aria-pressed="false">Afternoon</button><button type="button" data-t="eve" aria-pressed="false">Evening</button><button type="button" data-t="red" aria-pressed="false">Red-eye</button></div>
+      <label class="n">Min seats <input id="fMin" type="number" min="0" max="99" value="0" inputmode="numeric"></label>
+      <label class="n">Sort <select id="fSort"><option value="seats">Seats</option><option value="dep">Departure time</option><option value="dur">Duration</option></select></label>
+    </div>
     <div class="res" id="res"></div>
     <p class="mut" id="resEmpty">No seat results yet. With the <a href="./install.html">helper installed</a>, results appear here as each Frontier tab loads. Results are kept for 6 hours.</p>
     <details>
@@ -249,6 +280,13 @@ function chipInput(boxId, inputId) {
   return self;
 }
 const FROM = chipInput('fromBox', 'from'), TO = chipInput('toBox', 'to');
+let rtPairs = null;
+function fillAnywhere() {
+  FROM.flush(); const all = AIRPORTS.map(a => a.code).filter(c => !FROM.codes.includes(c));
+  TO.set(all); $('anyCount').textContent = `(${all.length} airports)`;
+}
+$('anywhere').addEventListener('change', () => { if ($('anywhere').checked) fillAnywhere(); else { TO.set([]); $('anyCount').textContent = ''; } });
+$('rt').addEventListener('change', () => { $('rtBox').hidden = !$('rt').checked; });
 
 // ---- dates ----
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -275,6 +313,7 @@ function dateList() {
 }
 $('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 (() => { const t = new Date(); $('d1').value = isoLocal(t); $('d2').value = isoLocal(addDays(t, 1)); })();
+(() => { const t = new Date(); $('r1').value = isoLocal(addDays(t, 2)); $('r2').value = isoLocal(addDays(t, 3)); })();
 
 $('swap').addEventListener('click', () => { FROM.flush(); TO.flush(); const f = FROM.codes.slice(); FROM.set(TO.codes); TO.set(f); });
 
@@ -286,17 +325,28 @@ const markOpened = L => { L.opened = true; opened.add(L.href); store.set('gowild
 
 function run(save = true) {
   FROM.flush(); TO.flush(); $('msg').textContent = '';
+  if ($('anywhere').checked) fillAnywhere();
   const F = FROM.codes, T = TO.codes;
   if (!F.length || !T.length) { $('msg').textContent = 'Add at least one airport in From and in To.'; return; }
   const r = dateList(); if (r.err) { $('msg').textContent = r.err; return; }
   const both = $('both').checked, pairs = [], seen = new Set();
   for (const o of F) for (const d of T) if (o !== d) { pairs.push([o, d]); if (both) pairs.push([d, o]); }
   if (!pairs.length) { $('msg').textContent = 'From and To are the same airport.'; return; }
-  links = [];
-  for (const [o, d] of pairs) for (const day of r.days) {
-    const k = o + d + day; if (seen.has(k)) continue; seen.add(k);
-    const href = frUrl(o, d, day); links.push({ o, d, day, href, opened: opened.has(href) });
+  let rdays = null;
+  if ($('rt').checked) {
+    const a = parseIso($('r1').value), b = parseIso($('r2').value) || a;
+    if (!a) { $('msg').textContent = 'Pick a first return date.'; return; }
+    if (b < a) { $('msg').textContent = 'Last return date is before the first return date.'; return; }
+    rdays = []; for (let d = a; d <= b && rdays.length < 62; d = addDays(d, 1)) rdays.push(isoLocal(d));
   }
+  links = [];
+  const push = (o, d, day, ret) => {
+    const k = o + d + day; if (seen.has(k)) return; seen.add(k);
+    const href = frUrl(o, d, day); links.push({ o, d, day, href, ret, opened: opened.has(href) });
+  };
+  for (const [o, d] of pairs) for (const day of r.days) push(o, d, day, false);
+  if (rdays) for (const [o, d] of pairs) for (const day of rdays) push(d, o, day, true);
+  rtPairs = rdays ? pairs.map(p => p.join('-')) : null;
   if (save) saveRecent({ from: F.slice(), to: T.slice(), both, mode, d1: $('d1').value, d2: $('d2').value });
   renderLinks(); renderResults();
   $('linksCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -304,9 +354,34 @@ function run(save = true) {
 $('make').addEventListener('click', () => run());
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run(); });
 
+// ---- filters ----
+const FILT = Object.assign({ non: false, times: [], min: 0, sort: 'seats', view: 'list' }, store.get('gowild-filt', {}) || {});
+const toMin = s => { const m = /(\d{1,2}):(\d{2})\s*([AaPp])?/.exec(s || ''); if (!m) return null; let h = +m[1] % 24; if (m[3]) { h %= 12; if (/p/i.test(m[3])) h += 12; } return h * 60 + +m[2]; };
+const durMin = s => { if (!s) return null; const h = /(\d+)\s*h/i.exec(s), m = /(\d+)\s*m/i.exec(s); return h || m ? (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) : null; };
+const slot = t => t == null ? null : t >= 300 && t < 720 ? 'am' : t >= 720 && t < 1020 ? 'pm' : t >= 1020 && t < 1260 ? 'eve' : 'red';
+function gwFlights(R) {
+  const out = R.flights.filter(f => f.gowild && !f.soldOut && f.seats !== 0
+    && (!FILT.non || f.stops === 0)
+    && (!FILT.times.length || FILT.times.includes(slot(toMin(f.dep))))
+    && (!(FILT.min > 0) || (f.seats != null && f.seats >= FILT.min)));
+  const big = 1e9, k = { seats: f => -(f.seats ?? -1), dep: f => toMin(f.dep) ?? big, dur: f => durMin(f.duration) ?? big }[FILT.sort] || (f => 0);
+  return out.sort((a, b) => k(a) - k(b));
+}
+function syncFilt() {
+  $('fNon').checked = FILT.non; $('fMin').value = FILT.min || 0; $('fSort').value = FILT.sort;
+  $('fTime').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(FILT.times.includes(b.dataset.t))));
+  $('viewTabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === FILT.view)));
+}
+const filtChanged = () => { store.set('gowild-filt', FILT); syncFilt(); renderResults(); if (links.length) renderLinks(); };
+$('fNon').addEventListener('change', () => { FILT.non = $('fNon').checked; filtChanged(); });
+$('fMin').addEventListener('input', () => { FILT.min = Math.max(0, parseInt($('fMin').value, 10) || 0); store.set('gowild-filt', FILT); renderResults(); if (links.length) renderLinks(); });
+$('fSort').addEventListener('change', () => { FILT.sort = $('fSort').value; filtChanged(); });
+$('fTime').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; FILT.times = FILT.times.includes(t) ? FILT.times.filter(x => x !== t) : [...FILT.times, t]; filtChanged(); });
+$('viewTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { FILT.view = b.dataset.v; filtChanged(); } });
+
 function seatBadge(o, d, day) {
   const R = results[`${o}-${d}-${day}`]; if (!R) return null;
-  const gw = R.flights.filter(f => f.gowild && !f.soldOut && f.seats !== 0);
+  const gw = gwFlights(R);
   if (!gw.length) return el('span', 'badge b-none', 'none');
   const seats = gw.reduce((s, f) => s + (f.seats || 0), 0), known = gw.some(f => f.seats != null);
   const b = el('span', 'badge ' + (known && seats <= 3 ? 'b-warn' : 'b-ok'), known ? seats + ' seats' : gw.length + ' GW');
@@ -317,7 +392,7 @@ function renderLinks() {
   const groups = new Map(); for (const L of links) { const k = L.o + '-' + L.d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(L); }
   for (const [, ls] of groups) {
     const g = el('div', 'route'), h = el('h3');
-    h.append(el('span', null, `${ls[0].o} → ${ls[0].d}`));
+    h.append(el('span', null, `${ls[0].o} → ${ls[0].d}`)); if (ls.every(l => l.ret)) h.append(el('span', 'badge b-none', 'return'));
     const cities = [CITY[ls[0].o], CITY[ls[0].d]]; if (cities[0] || cities[1]) h.append(el('small', null, `${cities[0] || ls[0].o} to ${cities[1] || ls[0].d}`));
     const pills = el('div', 'pills');
     for (const L of ls) {
@@ -407,10 +482,54 @@ function renderResults() {
   const now = Date.now(); for (const k in results) if (now - results[k].rcv >= TTL) delete results[k];
   const box = $('res'); box.replaceChildren();
   const list = Object.values(results).sort((a, b) => a.date.localeCompare(b.date) || (a.o + a.d).localeCompare(b.o + b.d));
-  for (const r of list) {
+  $('resEmpty').hidden = !!list.length; $('clearRes').hidden = !list.length; $('fbar').hidden = !list.length;
+  if (!list.length) return;
+  if (FILT.view === 'cal') { box.append(calendar(list)); return; }
+  if (rtPairs) {
+    const used = new Set();
+    for (const p of rtPairs) {
+      const [o, d] = p.split('-');
+      const out = list.filter(r => r.o === o && r.d === d), back = list.filter(r => r.o === d && r.d === o);
+      if (!out.length && !back.length) continue;
+      out.concat(back).forEach(r => used.add(r));
+      const g = el('div', 'pairg'), cols = el('div', 'cols'), c1 = el('div'), c2 = el('div');
+      g.append(el('h3', null, `${o} ⇄ ${d}`));
+      c1.append(el('span', 'lbl', `Outbound ${o} → ${d}`)); out.forEach(r => c1.append(resCard(r)));
+      if (!out.length) c1.append(el('span', 'mut', 'No results yet'));
+      c2.append(el('span', 'lbl', `Return ${d} → ${o}`)); back.forEach(r => c2.append(resCard(r)));
+      if (!back.length) c2.append(el('span', 'mut', 'No results yet'));
+      cols.append(c1, c2); g.append(cols); box.append(g);
+    }
+    list.filter(r => !used.has(r)).forEach(r => box.append(resCard(r)));
+    return;
+  }
+  list.forEach(r => box.append(resCard(r)));
+}
+function calendar(list) {
+  const routes = [], days = new Set();
+  const addR = k => { if (!routes.includes(k)) routes.push(k); };
+  for (const L of links) { addR(L.o + '-' + L.d); days.add(L.day); }
+  for (const r of list) { addR(r.o + '-' + r.d); days.add(r.date); }
+  const cols = [...days].sort();
+  const wrap = el('div', 'calwrap'), t = el('table', 'cal'), hr = el('tr');
+  hr.append(el('th', 'rt', 'Route')); cols.forEach(d => hr.append(el('th', null, nice(d)))); t.append(hr);
+  for (const k of routes) {
+    const [o, d] = k.split('-'), tr = el('tr');
+    tr.append(el('th', 'rt', `${o} → ${d}`));
+    for (const day of cols) {
+      const td = el('td'), a = el('a'); a.href = frUrl(o, d, day); a.target = '_blank'; a.rel = 'opener';
+      const b = seatBadge(o, d, day); if (b) a.append(b); else { a.textContent = 'open'; a.className = 'mut'; a.title = 'Open this search'; }
+      td.append(a); tr.append(td);
+    }
+    t.append(tr);
+  }
+  wrap.append(t); return wrap;
+}
+function resCard(r) {
+  {
     const c = el('div', 'rescard'), top = el('div', 'top');
     top.append(el('strong', null, `${r.o} → ${r.d}`), el('span', 'mut', nice(r.date)));
-    const gw = r.flights.filter(f => f.gowild && !f.soldOut && f.seats !== 0).sort((a, b) => (b.seats ?? -1) - (a.seats ?? -1));
+    const gw = gwFlights(r);
     if (!gw.length) top.append(el('span', 'badge b-none', 'No GoWild seats'));
     else top.append(el('span', 'badge b-ok', `${gw.length} GoWild flight${gw.length === 1 ? '' : 's'}`));
     const when = el('span', 'mut when', ago(r.at)); when.title = new Date(r.at).toLocaleString(); top.append(when);
@@ -425,9 +544,8 @@ function renderResults() {
     }
     const a = el('a', 'mut', 'Open search'); a.href = frUrl(r.o, r.d, r.date); a.target = '_blank'; a.rel = 'opener';
     const p = el('div'); p.style.marginTop = '6px'; p.append(a); c.append(p);
-    box.append(c);
+    return c;
   }
-  $('resEmpty').hidden = !!list.length; $('clearRes').hidden = !list.length;
 }
 let rTimer = 0;
 const refresh = () => { clearTimeout(rTimer); rTimer = setTimeout(() => { renderResults(); if (links.length) renderLinks(); }, 50); };
@@ -452,7 +570,7 @@ setInterval(renderResults, 60000);
   setMode(s.mode && MODE_TXT[s.mode] && s.mode !== 'custom' ? s.mode : 'tt');
   const persist = () => store.set('gowild', { from: FROM.codes, to: TO.codes, both: $('both').checked, mode });
   ['click', 'keyup', 'change'].forEach(t => document.addEventListener(t, persist));
-  loadResults(); renderResults(); renderRecent();
+  syncFilt(); loadResults(); renderResults(); renderRecent();
 })();
 </script>
 </body>
