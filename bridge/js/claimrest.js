@@ -75,6 +75,15 @@ const ClaimRest = {
   button: () => '<button class="btn small crest" data-claimrest="1" title="All your cards are winners (C)">Claim the rest</button>',
   html(t) { return this.offered(t) ? '<br>' + this.button() : ''; },
   midHTML(t, pos) { return pos && this.offered(t) ? `<div class="tslot ${pos} crestslot">${this.button()}</div>` : ''; }, // mid-trick: in the empty place of the card to play
+  // round 33: the first time the button shows for a position, screen readers hear it once (#srLive). Queued after this
+  // render's own words (srAnnounce runs after renderFelt), so the card just played is said first. Focus stays where it is.
+  said: '',
+  announce(t) {
+    const key = t.id + ':' + t.board + ':' + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
+    if (key === this.said || typeof srQueue !== 'function') return;
+    this.said = key;
+    queueMicrotask(() => srQueue(['Claim the rest available, press C.']));
+  },
   claim() {
     if (!this.offered(T)) return;
     const left = 13 - completedTricks(T.play).length, lc = T.chat[T.chat.length - 1];

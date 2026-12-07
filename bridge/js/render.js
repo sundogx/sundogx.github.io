@@ -429,6 +429,7 @@ function renderFelt() {
         center = `<div class="announce"><div class="note">The contract is</div><div class="ac">${contractHTML(t.contract)}</div><div>${ld === mine ? '<b>You</b> lead' : SEAT_NAME[ld] + ' leads'}</div></div>`;
       } else center = `<div class="waitmsg">${SEAT_NAME[win || nextSeat(t.contract.declarer)]} to lead${typeof ClaimRest !== 'undefined' ? ClaimRest.html(t) : '' /* feature: claimrest */}</div>`;
     }
+    if (typeof ClaimRest !== 'undefined' && center.includes('data-claimrest')) ClaimRest.announce(t); /* feature: claimrest */
     const ts = turnSeat(t);
     if (t.phase === 'play' && !t.claim && ts && !occupant(t, controllerOf(t, ts))) bn += `<div class="banner"><h2>Game paused</h2>${SEAT_NAME[controllerOf(t, ts)]} is empty. Sit there or add a robot.</div>`;
     if (t.claim) bn += claimBanner(t);

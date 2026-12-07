@@ -178,7 +178,7 @@ const PlayFrom = {
 
   // ----- Just declare / Just defend -----
   justOn: () => Prefs.just === 'declare' || Prefs.just === 'defend',
-  needJust: s => !!(s && s.local && !s.daily && !s.whatIf && !s.replayOf && PlayFrom.justOn() && s.phase === 'auction' && !s.auction.length && !(s.just && s.just.board === s.board)),
+  needJust: s => !!(s && s.local && !s.daily && !s.challenge && !s.whatIf && !s.replayOf && PlayFrom.justOn() && s.phase === 'auction' && !s.auction.length && !(s.just && s.just.board === s.board)),
   // the robots bid every hand; deal again until the side you want declares (else turn the board so it does)
   justBid(s) {
     const mode = Prefs.just, want = d => mode === 'declare' ? sideOf(d) === 'NS' : sideOf(d) === 'EW';
