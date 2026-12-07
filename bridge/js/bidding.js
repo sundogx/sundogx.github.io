@@ -181,6 +181,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off kb4n      -                  rkcbTable,rkcbPlace        r33 kick33 12-06: after a four-level Kickback answer, 4NT that is not the queen ask is to play (a human's; robots never bid it); opposite 1-or-4 partner with 4 key cards bids six
 //   off kb5x      -                  rkcbTable,rkcbPlace        r34 kb34 12-06: after a key-card answer (Kickback or RKCB), a suit bid below five of the trump suit that is not the queen ask is to play (a human's; robots never bid it); partner passes with 3+, else five of the trump suit, six with 4 key cards over 1-or-4
 //   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
+//   off kb6x      -                  rkcbTable,rkcbPlace        r34 above34 12-06: after a key-card answer, a human's call above five of the trump suit: five of a new suit asks for its king (partner bids seven with it, else six), six of a lower suit is to play (partner passes with 3+, else six of the trump suit), other slams (6NT, 7NT, six of a higher suit, seven of another suit) to play
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
 //   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
 //   off kci       -                  dblMeaning,seeThrough,kcAskDoubled,kcInt r32 bid34 12-04: opponents interfere over our key-card ask: doubled, the answers are unchanged; overcalled, DEPO (X 0/2/4, P 1/3/5), asker bids the slam missing at most one, else defends
@@ -1905,6 +1906,12 @@ function rkcbTable(ctx) {
     return Object.assign([...(k4 ? [T_('6' + t2, h => keycards(h, t2) >= 4, MM(0, 37, { t: 'place', a: '4 key cards (the 1-or-4 answer was 4)' }))] : []),
       T_('P', h => h.L[s] >= 3, MM(0, 37, { t: 'place', mn: { [s]: 3 } })), T_('5' + t2, () => true, MM(0, 37, { t: 'place', mx: { [s]: 2 }, a: `Back to ${SNAME[t2]}: at most two ${SNAME[s]}` }))], { k1h: true }); // (k1h: kcPlaced lets this table's call through)
   }
+  if (pl.m.tag === 'place' && !BID_OFF('kb6x') && ml && ml.m && ml.m.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.trump && ml.m.trump !== 'N' && pl.call[0] === '6' && SUITS.includes(pl.call[1]) && pl.call[1] !== ml.m.trump && bidValue(pl.call) < bidValue('6' + ml.m.trump) && ctx.ok('6' + ml.m.trump)) { // round 34 (kb6x): partner's six of a lower suit after my key-card answer is to play: pass with 3+ cards in it, else six of the trump suit
+    const t2 = ml.m.trump, s = pl.call[1];
+    return Object.assign([T_('P', h => h.L[s] >= 3, MM(0, 37, { t: 'place', mn: { [s]: 3 } })), T_('6' + t2, () => true, MM(0, 37, { t: 'place', mx: { [s]: 2 }, a: `Back to ${SNAME[t2]}: at most two ${SNAME[s]}` }))], { k1h: true }); // (k1h: kcPlaced lets this table's call through)
+  }
+  if (pl.m.tag === 'kingask') { const t2 = pl.m.trump, s = pl.call[1]; // round 34 (kb6x): a human's specific king ask (five of a new suit above five of the trump suit after the key-card answer)
+    return [T_('7' + t2, h => h.has[s].includes('K'), MM(0, 37, { t: 'place', a: `Has the ${SNAME[s]} king` })), T_('6' + t2, () => true, MM(0, 37, { t: 'place', a: `No ${SNAME[s]} king` }))]; }
   if (pl.m.tag === 'place') return [T_('P', () => true, ANY())];
   if (pl.m.tag === 'kcask') { // answer the control ask: 4NT key cards with the control, else sign off
     const t2 = pl.m.trump, s = pl.m.askS, so = kcAskSignoff(pl.call, t2), c = h => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
@@ -2020,6 +2027,14 @@ function rkcbPlace(ctx, pl, tr) {
     const c = `${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`;
     if (c[1] !== 'N' && c[1] !== tr && c !== ask && ctx.ok(c)) T.push(T_(c, () => false, MM(0, 37, { t: 'place', a: `To play: two or more key cards are missing; partner passes with 3+ ${SNAME[c[1]]}, else bids 5${SSYM[tr]}` + (k1h ? ' (with 4 key cards partner bids six)' : '') })));
   }
+  if (!BID_OFF('kb6x') && tr !== 'N') for (const x of ['C', 'D', 'H', 'S']) { // round 34 (kb6x): a human's call above five of the trump suit (robots never bid these; before, each read as a natural, forward-going new suit)
+    const c5 = '5' + x, c6 = '6' + x, X = SNAME[x], K = SNAME[tr];
+    if (x === tr) continue;
+    if (bidValue(c5) > bidValue('5' + tr) && c5 !== q5 && c5 !== ask && ctx.ok(c5)) T.push(T_(c5, () => false, MM(0, 37, { art: true, f: 1, t: 'kingask', trump: tr, a: `Asks for the ${X} king (all key cards and the ${K} queen are held): partner bids 7${SSYM[tr]} with it, else 6${SSYM[tr]}` })));
+    if (ctx.ok(c6)) T.push(T_(c6, () => false, MM(0, 37, { t: 'place', a: bidValue(c6) < bidValue('6' + tr) ? `To play: slam in ${X} or ${K}; partner passes with 3+ ${X}, else bids 6${SSYM[tr]}` : `To play: small slam in ${X}` })));
+    if (ctx.ok('7' + x)) T.push(T_('7' + x, () => false, MM(0, 37, { t: 'place', a: `To play: grand slam in ${X}` })));
+  }
+  if (!BID_OFF('kb6x') && tr !== 'N') for (const c of ['6N', '7N']) if (ctx.ok(c)) T.push(T_(c, () => false, MM(0, 37, { t: 'place', a: c === '6N' ? 'To play: small slam in notrump (at most one key card is missing)' : `To play: grand slam in notrump (all key cards and the ${SNAME[tr]} queen are held)` })));
   if (q5) T.push(T_(q5, h => decide(h) === q5, MM(0, 37, { art: true, f: 1, t: 'qask5', trump: tr, a: `All key cards are held; asks for the ${SNAME[tr]} queen: 5NT with it, 6${SSYM[tr]} without, 7${SSYM[tr]} with it and two side kings (or one and 5+ trumps)` })));
   T.push(T_('6' + tr, () => true, MM(0, 37, { t: 'place' })));
   return T;
@@ -2824,6 +2839,10 @@ function describeAuction(auction, vul) {
 function describeCall(auction, i, vul, metas) {
   try {
     const a = auction && auction[i]; if (!a || !a.call) return null;
+    if (a.call !== 'P') { // round 34 (above34): an illegal call has no system meaning (a bid not above the last bid, a double of nothing or of our own side)
+      const pre = auction.slice(0, i), lb = lastBid(pre), lnp = lastNonPass(pre), xOK = !!lnp && !sameSide(lnp.by, a.by);
+      if (!legalIs(a.call, lb ? bidValue(lb.call) : -1, xOK && bidValue(lnp.call) >= 0, xOK && lnp.call === 'X')) return 'Illegal call' + (lb && bidValue(a.call) >= 0 ? `: not higher than ${lb.call[0]}${SSYM[lb.call[1]] || 'NT'}` : '');
+    }
     metas = metas || auctionMetas(auction.slice(0, i + 1), vul);
     const m = metas[i], call = a.call;
     if (call === 'X' && typeof a.alert === 'string' && /^Penalty: expects to beat \d/.test(a.alert)) return a.alert; // a robot's judgement double

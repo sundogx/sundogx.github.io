@@ -581,6 +581,8 @@ ul.costs li { margin: 1px 0; }
   /* east33: at 667x375 the side column is 78 px, and East's 96 px wide dummy stuck out 12 px past the table's edge; it
      now overflows toward the middle instead (96 px keeps 6-7 card suits on one line) */
   .pos-right .rows { margin-left: min(0px, 100% - 96px); }
+  /* touch34: at 740x360 a side dummy's four 24 px rows ended 1 px over South's plate (the seat is centred, so it moves half of what it loses); 2 px top and bottom padding (was 4) clears it by 1 px */
+  .pos-left .rows, .pos-right .rows { padding: 2px 4px; }
   /* plate38: these side plates are only 70-98 px wide, so "15 HCP" next to the name left the name 0-15 px; the tag goes
      under the name (seat letter on the left of both), in the same 32 px plate */
   .pos-left .plate:has(.hcpTag), .pos-right .plate:has(.hcpTag) { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: column; align-items: center; align-content: center; gap: 0 3px; padding: 0 3px; }

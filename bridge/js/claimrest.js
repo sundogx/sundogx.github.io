@@ -72,7 +72,9 @@ const ClaimRest = {
     if (!v || v.left !== v.hand.length) return false;
     return v.tr ? this.mid(v.tr, v.ts, v.hand, v.out, v.partner, v.known, t.contract.strain) : this.allWinners(v.hand, v.out, v.partner, t.contract.strain);
   },
-  button: () => '<button class="btn small crest" data-claimrest="1" title="All your cards are winners (C)">Claim the rest</button>',
+  // round 34 touch34: the C key is named only when a keyboard is likely (not a touch-only device: coarse pointer, no hover)
+  keys: () => !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (hover: none)').matches),
+  button() { return `<button class="btn small crest" data-claimrest="1" title="All your cards are winners${this.keys() ? ' (C)' : ''}">Claim the rest</button>`; },
   html(t) { return this.offered(t) ? '<br>' + this.button() : ''; },
   midHTML(t, pos) { return pos && this.offered(t) ? `<div class="tslot ${pos} crestslot">${this.button()}</div>` : ''; }, // mid-trick: in the empty place of the card to play
   // round 33: the first time the button shows for a position, screen readers hear it once (#srLive). Queued after this
@@ -82,7 +84,7 @@ const ClaimRest = {
     const key = t.id + ':' + t.board + ':' + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
     if (key === this.said || typeof srQueue !== 'function') return;
     this.said = key;
-    queueMicrotask(() => srQueue(['Claim the rest available, press C.']));
+    queueMicrotask(() => srQueue([this.keys() ? 'Claim the rest available, press C.' : 'Claim the rest available.']));
   },
   claim() {
     if (!this.offered(T)) return;

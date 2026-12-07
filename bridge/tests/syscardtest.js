@@ -183,6 +183,14 @@ const MEAN = [
   M('card', '4NT, when it is not the queen ask, is to play', '1D P 2C P 3C P 4D P 4H P 4N', { alert: /^To play: two or more key cards are missing/ }), // r33 kick33 (kb4n): a human's 4NT, not a new key-card ask
   M('card', 'another suit bid below five of the trump suit is to play', '1C P 1D P 3D P 4H P 4S P 5C', { alert: /^To play: two or more key cards are missing; partner passes with 3\+ clubs, else bids 5♦ \(with 4 key cards/ }), // r34 kb34 (kb5x): a human's 5C over the diamond Kickback 1-or-4 step
   M('card', 'another suit bid below five of the trump suit is to play', '1S P 2N P 3S P 4N P 5C P 5H', { alert: /^To play: two or more key cards are missing; partner passes with 3\+ hearts/ }), // r34 kb34 (kb5x): spade RKCB, 5H is not the queen ask (5D is)
+  M('card', 'five of a new suit asks for its king (partner bids seven of the trump suit with it, else six)', '1C P 1D P 3D P 4H P 4S P 5H', { f: 1, alert: /^Asks for the hearts king \(all key cards and the diamonds queen are held\): partner bids 7♦ with it, else 6♦/ }), // r34 above34 (kb6x): Kickback diamonds; before, read as natural hearts
+  M('card', 'five of a new suit asks for its king', '1C P 1D P 3D P 4H P 4S P 5H P 7D', { alert: /^Has the hearts king/ }),
+  M('card', 'six of a lower suit is to play (partner passes with 3+, else six of the trump suit)', '1S P 2N P 3S P 4N P 5C P 6C', { alert: /^To play: slam in clubs or spades; partner passes with 3\+ clubs, else bids 6♠/ }), // r34 above34 (kb6x)
+  M('card', 'six of a lower suit is to play (partner passes with 3+, else six of the trump suit)', '1S P 2N P 3S P 4N P 5C P 6C P 6S', { mx: { C: 2 }, alert: /^Back to spades: at most two clubs/ }),
+  M('card', '6NT, 7NT, six of a higher suit and seven of another suit are to play', '1S P 2N P 3S P 4N P 5C P 6N', { alert: /^To play: small slam in notrump/ }),
+  M('card', '6NT, 7NT, six of a higher suit and seven of another suit are to play', '1D P 2C P 3C P 4D P 4H P 6D', { alert: /^To play: small slam in diamonds/ }), // Kickback clubs
+  M('card', '6NT, 7NT, six of a higher suit and seven of another suit are to play', '1S P 2N P 3S P 4N P 5C P 7H', { alert: /^To play: grand slam in hearts/ }),
+  M('card', '6NT, 7NT, six of a higher suit and seven of another suit are to play', '1H P 3H P 4N P 5D P 7N', { alert: /^To play: grand slam in notrump/ }),
   M('card', 'partner passes with 3+ cards in it, else bids five of the trump suit', '1C P 1D P 3D P 4H P 4S P 5C P 5D', { alert: /^Back to diamonds: at most two clubs/ }),
   M('card', 'six with 4 key cards over the 1-or-4 answer', '1S P 2N P 3S P 4N P 5C P 5H P 6S', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', 'partner with 4 key cards bids six', '1D P 2C P 3C P 4D P 4H P 4N P 6C', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),

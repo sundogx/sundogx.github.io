@@ -13,6 +13,7 @@ for (const [name, w, h] of [['desk', 1280, 800], ['phone', 390, 844], ['side', 8
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(srv.base); await sleep(1000);
+  await page.evaluate(() => { window.srLog = []; new MutationObserver(() => srLog.push($('srLive').textContent)).observe($('srLive'), { childList: true, characterData: true, subtree: true }); window.srQ = () => srLog.filter(m => /Claim the rest/.test(m)); });
   await page.evaluate(() => startPractice(true)); await sleep(500);
   for (const mode of ['mid', 'start']) {
   const how = mode === 'start' && !mob ? 'key' : mob ? 'tap' : 'click';
@@ -48,6 +49,10 @@ for (const [name, w, h] of [['desk', 1280, 800], ['phone', 390, 844], ['side', 8
   if (shots) await page.screenshot({ path: `${shots}/claimrest-${name}-${mode}.png` });
   const btn = await page.$('#felt [data-claimrest]');
   const box = await btn.boundingBox();
+  // round 34 touch34: the C key is named (title, screen reader words) only with a keyboard likely, not on a touch phone
+  await page.waitForFunction(() => srQ().length, null, { timeout: 2000 }).catch(() => {});
+  const kw = await page.evaluate(() => ({ title: document.querySelector('#felt [data-claimrest]').title, said: srQ(), coarse: matchMedia('(pointer: coarse) and (hover: none)').matches }));
+  check(kw.coarse === mob && /\(C\)/.test(kw.title) === !mob && kw.said.length > 0 && kw.said.every(m => /press C/.test(m) === !mob), `${name}: the C key named only on desktop (${mode}): ${JSON.stringify(kw)}`);
   check(box && box.x >= 0 && box.x + box.width <= w && box.y >= 0 && box.y + box.height <= h, `${name}: the button is on screen (${mode})`);
   // the button covers no card in the trick
   const cover = await page.evaluate(() => { const b = document.querySelector('#felt [data-claimrest]').getBoundingClientRect();
