@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoWild Finder</title>
+<style>
+  :root { --bg:#fff; --fg:#1a1a1a; --mut:#666; --line:#ddd; --acc:#1f6f43; --chip:#f3f5f4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --fg:#eee; --mut:#999; --line:#333; --acc:#5fc08a; --chip:#1e2220; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.sub { color: var(--mut); margin: 0 0 18px; }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mut); }
+  input, select, button { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  input { text-transform: uppercase; }
+  input[type=date] { text-transform: none; }
+  button { cursor: pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin: 16px 0 8px; }
+  .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--fg); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; font-size: 14px; }
+  th { color: var(--mut); font-weight: 600; }
+  td a { color: var(--acc); text-decoration: none; font-weight: 600; }
+  td a.seen { color: var(--mut); font-weight: 400; }
+  .note { color: var(--mut); font-size: 13px; margin-top: 18px; }
+  .err { color: #c0392b; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GoWild Finder</h1>
+  <p class="sub">Build Frontier searches for every route and date at once. Log in to flyfrontier.com with your GoWild Pass first so GoWild fares and seats left show.</p>
+
+  <form id="f">
+    <label>From (comma-separated)<input id="from" placeholder="DEN, LAS" required></label>
+    <label>To (comma-separated)<input id="to" placeholder="MCO, ATL" required></label>
+    <label>First date<input id="d1" type="date" required></label>
+    <label>Last date<input id="d2" type="date"></label>
+    <label class="chk"><input id="both" type="checkbox"> Both directions</label>
+    <button class="primary" type="submit">Make searches</button>
+  </form>
+
+  <div class="row" id="actions" hidden>
+    <button id="openAll" type="button">Open all in tabs</button>
+    <button id="openNext" type="button">Open next unopened</button>
+    <span id="count" class="note" style="margin:0;align-self:center"></span>
+  </div>
+  <div id="msg" class="err"></div>
+  <table id="tbl" hidden><thead><tr><th>Route</th><th>Date</th><th>Search</th></tr></thead><tbody></tbody></table>
+
+  <p class="note">Each link opens Frontier's own flight search in your browser; this page never contacts Frontier. If your browser blocks "Open all", allow pop-ups for this site. GoWild seats are released for domestic flights the day before departure (international 10 days before), so the most useful dates are today and tomorrow.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const codes = s => s.toUpperCase().split(/[\s,;/]+/).map(x => x.trim()).filter(x => /^[A-Z]{3}$/.test(x));
+const iso = d => d.toISOString().slice(0, 10);
+const frDate = d => `${MON[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, '0')}, ${d.getUTCFullYear()}`;
+const url = (o, d, day) => `https://booking.flyfrontier.com/Flight/InternalSelect?o1=${o}&d1=${d}&dd1=${encodeURIComponent(frDate(day))}&ADT=1&mon=true&promo=`;
+let links = [];
+
+// defaults: today, remembered routes
+(() => {
+  const t = new Date(); const today = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()));
+  $('d1').value = iso(today); $('d2').value = iso(new Date(today.getTime() + 86400000));
+  try { const s = JSON.parse(localStorage.getItem('gowild') || '{}'); if (s.from) $('from').value = s.from; if (s.to) $('to').value = s.to; if (s.both) $('both').checked = true; } catch (e) {}
+})();
+
+$('f').addEventListener('submit', e => {
+  e.preventDefault(); $('msg').textContent = '';
+  const F = codes($('from').value), T = codes($('to').value);
+  if (!F.length || !T.length) { $('msg').textContent = 'Enter 3-letter airport codes, e.g. DEN, LAS.'; return; }
+  const a = new Date($('d1').value + 'T00:00:00Z'), b = $('d2').value ? new Date($('d2').value + 'T00:00:00Z') : a;
+  if (b < a) { $('msg').textContent = 'Last date is before the first date.'; return; }
+  const days = []; for (let d = new Date(a); d <= b && days.length < 62; d = new Date(d.getTime() + 86400000)) days.push(d);
+  const pairs = []; for (const o of F) for (const d of T) if (o !== d) { pairs.push([o, d]); if ($('both').checked) pairs.push([d, o]); }
+  const seen = new Set(); links = [];
+  for (const [o, d] of pairs) for (const day of days) { const k = o + d + iso(day); if (seen.has(k)) continue; seen.add(k); links.push({ o, d, day, href: url(o, d, day), opened: false }); }
+  try { localStorage.setItem('gowild', JSON.stringify({ from: $('from').value, to: $('to').value, both: $('both').checked })); } catch (e) {}
+  render();
+});
+
+function render() {
+  const tb = $('tbl').querySelector('tbody'); tb.innerHTML = '';
+  links.forEach((L, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${L.o} → ${L.d}</td><td>${L.day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</td><td><a href="${L.href}" target="_blank" rel="noopener" class="${L.opened ? 'seen' : ''}">Open on Frontier</a></td>`;
+    tr.querySelector('a').addEventListener('click', () => { L.opened = true; render(); });
+    tb.appendChild(tr);
+  });
+  $('tbl').hidden = !links.length; $('actions').hidden = !links.length;
+  $('count').textContent = `${links.length} search${links.length === 1 ? '' : 'es'}, ${links.filter(l => l.opened).length} opened`;
+}
+
+$('openAll').addEventListener('click', () => {
+  if (links.length > 15 && !confirm(`Open ${links.length} tabs?`)) return;
+  let blocked = false;
+  for (const L of links) { const w = window.open(L.href, '_blank'); if (w) L.opened = true; else blocked = true; }
+  if (blocked) $('msg').textContent = 'Your browser blocked some tabs. Allow pop-ups for this site, or use "Open next unopened".';
+  render();
+});
+$('openNext').addEventListener('click', () => {
+  const L = links.find(l => !l.opened); if (!L) return;
+  window.open(L.href, '_blank'); L.opened = true; render();
+});
+</script>
+</body>
+</html>
