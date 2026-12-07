@@ -520,6 +520,7 @@ ul.costs li { margin: 1px 0; }
   :root { --cw: 52px; --ch: 76px; }
   .felt .agrid { font-size: 15px; gap: 2px; padding: 4px; } .felt .agrid .h { font-size: 12px; }
   .myhand { height: 112px; }
+  .myhand:empty { height: 0; margin-top: 0; } /* gap34: a finished board (or no hand to show) leaves no 124 px gap under the felt; during play the fan keeps the height, even with no cards left */
   .rows { font-size: 14px; min-width: 0; padding: 4px; }
   .plate .nm { min-width: 0; }
   .pos-left, .pos-right { min-width: 0; max-width: 100%; }
