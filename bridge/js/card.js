@@ -66,7 +66,7 @@ const SYSCARD = [
     ['Sacrifices against their suit game (never against notrump) with a long fit and little defence; vulnerability aware', ''],
   ]],
   ['Slams', [
-    ['Roman Key Card Blackwood 1430: 5{C} 1/4, 5{D} 0/3/5, 5{H} 2 no queen, 5{S} 2 with it; next step asks for the queen (only with all key cards held); 5NT grand slam try', '', '1S P 2N P 3N P 4N'],
+    ['Roman Key Card Blackwood 1430: 5{C} 1/4, 5{D} 0/3/5, 5{H} 2 no queen, 5{S} 2 with it; next step asks for the queen (only with all key cards held); 5NT grand slam try. After any key-card answer (here or Kickback), another suit bid below five of the trump suit is to play: partner passes with 3+ cards in it, else bids five of the trump suit (six with 4 key cards over the 1-or-4 answer)', '', '1S P 2N P 3N P 4N'],
     ['Opposite the 1-or-4 answer (5{C}, or the first Kickback step) the asker with one key card signs off in five of the trump suit and partner with 4 key cards bids six. With all key cards and the trump queen: seven from about 35 points together, 33 with a known 9-card fit', 'a', '1S P 2N P 3N P 4N P 5C P 5S'],
     ['When they interfere over our key-card ask (4NT or Kickback): over a double the answers are unchanged; over a bid, double shows 0, 2 or 4 key cards and pass 1, 3 or 5 (DEPO); the asker bids the slam only with all key cards, else defends (doubles, or passes partner\'s double)', 'a', '1S P 2N P 3S P 4N 5D'],
     ['With hearts as trumps, 5{H} shows 2 key cards with or without the queen (so we can stop in 5{H}); holding all key cards, 5{S} then asks for the queen: 5NT with it, 6{H} without, 7{H} with it and two side kings (or one and five trumps)', 'a', '1H P 3H P 4N P 5H'],

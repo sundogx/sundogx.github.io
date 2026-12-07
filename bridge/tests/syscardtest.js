@@ -181,6 +181,10 @@ const MEAN = [
   M('card', 'partner with 4 key cards bids six', '1D P 2C P 3C P 4D P 4H P 5C P 6C', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', 'partner with 4 key cards bids six', '1H P 2N P 3N P 4N P 5C P 5H P 6H', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', '4NT, when it is not the queen ask, is to play', '1D P 2C P 3C P 4D P 4H P 4N', { alert: /^To play: two or more key cards are missing/ }), // r33 kick33 (kb4n): a human's 4NT, not a new key-card ask
+  M('card', 'another suit bid below five of the trump suit is to play', '1C P 1D P 3D P 4H P 4S P 5C', { alert: /^To play: two or more key cards are missing; partner passes with 3\+ clubs, else bids 5♦ \(with 4 key cards/ }), // r34 kb34 (kb5x): a human's 5C over the diamond Kickback 1-or-4 step
+  M('card', 'another suit bid below five of the trump suit is to play', '1S P 2N P 3S P 4N P 5C P 5H', { alert: /^To play: two or more key cards are missing; partner passes with 3\+ hearts/ }), // r34 kb34 (kb5x): spade RKCB, 5H is not the queen ask (5D is)
+  M('card', 'partner passes with 3+ cards in it, else bids five of the trump suit', '1C P 1D P 3D P 4H P 4S P 5C P 5D', { alert: /^Back to diamonds: at most two clubs/ }),
+  M('card', 'six with 4 key cards over the 1-or-4 answer', '1S P 2N P 3S P 4N P 5C P 5H P 6S', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', 'partner with 4 key cards bids six', '1D P 2C P 3C P 4D P 4H P 4N P 6C', { alert: /^4 key cards \(the 1-or-4 answer was 4\)/ }),
   M('card', 'the next step asks for the queen', '1D P 2C P 3C P 4D P 4S P 4N', { alert: /^Asks for the clubs queen/ }),
   M('card', 'Kickback for a minor', '1D P 2C P 3C P 4D', { alert: /^Kickback \(1430\) for clubs/ }),

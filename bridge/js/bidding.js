@@ -179,6 +179,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off k1h       -                  rkcbTable,rkcbPlace        r32 slam32 12-06: RKCB 5C (1 or 4) opposite the asker's one key card is read 1 (signoff in five of the trump suit; also the Kickback 1/4 step): the answerer with 4 key cards then bids six (DD +248 ± 57 / 1.2M, Kickback part +120 ± 45 / 1.5M)
 //   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kb4n      -                  rkcbTable,rkcbPlace        r33 kick33 12-06: after a four-level Kickback answer, 4NT that is not the queen ask is to play (a human's; robots never bid it); opposite 1-or-4 partner with 4 key cards bids six
+//   off kb5x      -                  rkcbTable,rkcbPlace        r34 kb34 12-06: after a key-card answer (Kickback or RKCB), a suit bid below five of the trump suit that is not the queen ask is to play (a human's; robots never bid it); partner passes with 3+, else five of the trump suit, six with 4 key cards over 1-or-4
 //   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
 //   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
@@ -1899,6 +1900,11 @@ function rkcbTable(ctx) {
   if (ml && ml.m && ml.m.tag === 'qask5' && pl.m.tag === 'qr5') return [T_('7' + tr, h => supPts(h, tr) + ctx.P.lo >= G7(ctx, h, tr), MM(0, 37, { t: 'place' })), T_('6' + tr, () => true, MM(0, 37, { t: 'place' }))];
   if (pl.m.tag === 'place' && !BID_OFF('k1h') && ml && ml.m && ml.m.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.kc && ml.m.kc[0] === 1 && ml.m.kc[1] === 4 && ml.m.trump && (pl.call === '5' + ml.m.trump || (pl.call === '4N' && !BID_OFF('kb4n'))) && ctx.ok('6' + ml.m.trump)) // round 32 (k1h): partner signed off over my 1-or-4 answer (read 1): with 4 key cards bid the slam
     return Object.assign([T_('6' + ml.m.trump, h => keycards(h, ml.m.trump) >= 4, MM(0, 37, { t: 'place', a: '4 key cards (the 1-or-4 answer was 4)' })), T_('P', () => true, ANY())], { k1h: true });
+  if (pl.m.tag === 'place' && !BID_OFF('kb5x') && ml && ml.m && ml.m.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.trump && ml.m.trump !== 'N' && SUITS.includes(pl.call[1]) && pl.call[1] !== ml.m.trump && bidValue(pl.call) < bidValue('5' + ml.m.trump) && ctx.ok('5' + ml.m.trump)) { // round 34 (kb5x): partner's suit bid below five of our trump suit after my key-card answer is to play: pass with 3+ cards in it, else back to five of the trump suit; with 4 key cards over my 1-or-4 answer bid six
+    const t2 = ml.m.trump, s = pl.call[1], k4 = !BID_OFF('k1h') && ml.m.kc && ml.m.kc[0] === 1 && ml.m.kc[1] === 4 && ctx.ok('6' + t2);
+    return Object.assign([...(k4 ? [T_('6' + t2, h => keycards(h, t2) >= 4, MM(0, 37, { t: 'place', a: '4 key cards (the 1-or-4 answer was 4)' }))] : []),
+      T_('P', h => h.L[s] >= 3, MM(0, 37, { t: 'place', mn: { [s]: 3 } })), T_('5' + t2, () => true, MM(0, 37, { t: 'place', mx: { [s]: 2 }, a: `Back to ${SNAME[t2]}: at most two ${SNAME[s]}` }))], { k1h: true }); // (k1h: kcPlaced lets this table's call through)
+  }
   if (pl.m.tag === 'place') return [T_('P', () => true, ANY())];
   if (pl.m.tag === 'kcask') { // answer the control ask: 4NT key cards with the control, else sign off
     const t2 = pl.m.trump, s = pl.m.askS, so = kcAskSignoff(pl.call, t2), c = h => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
@@ -2010,6 +2016,10 @@ function rkcbPlace(ctx, pl, tr) {
   if (ctx.ok('5N')) T.push(T_('5N', h => decide(h) === '5N', MM(0, 37, { art: true, f: 1, t: 'kask', trump: tr, a: `Grand slam try: all key cards and the ${SNAME[tr]} queen are held; bid seven with a side king and extra trump length, or two side kings` })));
   if (ask) T.push(T_(ask, h => decide(h) === ask, MM(0, 37, { art: true, t: 'qask', trump: tr, a: `Asks for the ${SNAME[tr]} queen` })));
   if (!BID_OFF('kb4n') && ask !== '4N' && pl.call[0] === '4' && ctx.ok('4N')) T.push(T_('4N', () => false, MM(0, 37, { t: 'place', a: k1h ? 'To play: two or more key cards are missing if partner has 1 (with 4 partner bids six)' : 'To play: two or more key cards are missing' }))); // round 33 (kb4n): after a four-level Kickback answer 4NT that is not the queen ask is to play (robots never bid it; before, a human's 4NT was read as a new key-card ask)
+  if (!BID_OFF('kb5x')) for (let v = bidValue(pl.call) + 1; v < bidValue('5' + tr); v++) { // round 34 (kb5x): any other suit bid below five of the trump suit is to play (robots never bid it; before, a human's 5C over the diamond Kickback 1-or-4 step, or 5H over the spade RKCB 5C, read as natural and forward-going)
+    const c = `${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`;
+    if (c[1] !== 'N' && c[1] !== tr && c !== ask && ctx.ok(c)) T.push(T_(c, () => false, MM(0, 37, { t: 'place', a: `To play: two or more key cards are missing; partner passes with 3+ ${SNAME[c[1]]}, else bids 5${SSYM[tr]}` + (k1h ? ' (with 4 key cards partner bids six)' : '') })));
+  }
   if (q5) T.push(T_(q5, h => decide(h) === q5, MM(0, 37, { art: true, f: 1, t: 'qask5', trump: tr, a: `All key cards are held; asks for the ${SNAME[tr]} queen: 5NT with it, 6${SSYM[tr]} without, 7${SSYM[tr]} with it and two side kings (or one and 5+ trumps)` })));
   T.push(T_('6' + tr, () => true, MM(0, 37, { t: 'place' })));
   return T;
