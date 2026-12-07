@@ -66,6 +66,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   j3n6      11                 resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   k   j4m       19                 reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
 //   k   jdl       10                 respComp                   r18 bed5741 12-01: penalty doubles read 8+ HCP with no trump promise, no fit found in the...
+//   k   ka35      0                  rkcbPlace                  r35 slam35 12-06 test knob: the key-card asker with all key cards and the queen asks for the one side king it lacks (5 of that suit, above five of trumps) instead of the 5NT grand try; not a clear gain (1: +78 ± 78 / 1M deals, 207 changed; 2 also 2 points below the try: +56 ± 59 / 400k; 3 suit of 3+: +15 ± 74 / 600k); the 5NT try is kept
 //   k   kbf       4                  kbMeaning                  r30 bid30 12-03: Kickback: fit shown (both hands) needed before 4D/4H takes over (7: +614, 4: +1006, 0: +994 per 400k DD)
 //   k   kbn       off                kbMeaning                  r30 bid30 12-03: kbn=2: no Kickback over a diamond suit we bid (DD +426 vs +707 when only hearts blocks, 600k)
 //   k   kbs       1                  rkcbPlace,kbMeaning,kbAsk  r30 slam30 12-03: diamonds with 4H not available (hearts ours): 4S Kickback, steps 4NT 1/4, 5C 0/3/5, 5D 2; 5H queen ask (DD +476 ± 130 / 1.2M given q5k; card play with q5k +302 ± 112 / 600k)
@@ -87,6 +88,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   n1g       13                 resp1mReb                  r31 bid32 12-04: 1m-1M-1NT responder: 3NT from this many HCP (12: cp +117 ± 63 / 100k; with n1i=10 -420)
 //   k   n1i       11                 resp1mReb                  r31 bid32 12-04: 1m-1M-1NT responder: 2NT invitation from this many HCP
 //   k   n6        (BID_OFF('sl19')?31:30) natural                    r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
+//   k   n635      0                  rkcbPlace                  r35 slam35 12-06 test knob: the key-card asker places 6NT/7NT instead of six/seven of the trump suit; a loss in every form (1 minor, asker balanced: DD -197 ± 106 / 400k; 2 any minor: -2530 ± 266 / 400k; 3 any suit, balanced: -852 ± 162 / 200k)
 //   k   nfx       off                judgeX                     r19 470ecbe 12-01: after 2C and a positive response the cheapest NT shows balanced 22-27;...
 //   k   nta       1                  ntSystem                   r31 bid32 12-04: 1NT-2NT: opener accepts with lo + nta (0: always; +328 ± 156 / 100k alone, +247 on top of ntg=24)
 //   k   ntal      0                  ntSystem                   r31 bid32 12-04: 1NT-2NT acceptance: points per card over four in opener's longest suit
@@ -180,8 +182,8 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kb4n      -                  rkcbTable,rkcbPlace        r33 kick33 12-06: after a four-level Kickback answer, 4NT that is not the queen ask is to play (a human's; robots never bid it); opposite 1-or-4 partner with 4 key cards bids six
 //   off kb5x      -                  rkcbTable,rkcbPlace        r34 kb34 12-06: after a key-card answer (Kickback or RKCB), a suit bid below five of the trump suit that is not the queen ask is to play (a human's; robots never bid it); partner passes with 3+, else five of the trump suit, six with 4 key cards over 1-or-4
-//   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kb6x      -                  rkcbTable,rkcbPlace        r34 above34 12-06: after a key-card answer, a human's call above five of the trump suit: five of a new suit asks for its king (partner bids seven with it, else six), six of a lower suit is to play (partner passes with 3+, else six of the trump suit), other slams (6NT, 7NT, six of a higher suit, seven of another suit) to play
+//   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
 //   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
 //   off kci       -                  dblMeaning,seeThrough,kcAskDoubled,kcInt r32 bid34 12-04: opponents interfere over our key-card ask: doubled, the answers are unchanged; overcalled, DEPO (X 0/2/4, P 1/3/5), asker bids the slam missing at most one, else defends
@@ -1991,6 +1993,9 @@ function rkcbPlace(ctx, pl, tr) {
   const opts = pl.m.kc;
   const q5 = pl.m.q !== undefined || pl.m.kc.length !== 1 ? null : tr === 'H' && pl.call === '5H' && !BID_OFF('kh5') ? '5S' : tr === 'D' && pl.call === '5D' && (BID_K('kbs') ?? 1) === 1 ? '5H' : null; // (r30: the 2 key card answer without the queen, the next call asks for it)
   const k1h = !BID_OFF('k1h') && opts[0] === 1 && opts[1] === 4 && ctx.cheap(tr) === 5 && ctx.myLast && ctx.myLast.m && (ctx.myLast.m.tag === 'rkcb' || ctx.myLast.m.tag === 'kback');
+  const n6 = BID_K('n635') ?? 0, bal = h => SUITS.every(s => h.L[s] >= 2) && SUITS.filter(s => h.L[s] === 2).length <= 1; // round 35 (n635 test knob): 6NT / 7NT instead of six / seven of a minor (1: asker balanced; 2: any minor; 3: any trump suit, asker balanced)
+  const ntOk = h => n6 && tr !== 'N' && (n6 === 3 ? bal(h) : MIN(tr) && (n6 === 2 || bal(h)));
+  const nt6 = (h, c) => ntOk(h) && ctx.ok('6N') ? '6N' : c, nt7 = (h, c) => ntOk(h) && ctx.ok('7N') ? '7N' : c;
   const decide = h => {
     const mine = keycards(h, tr);
     let theirs = opts[0];
@@ -2006,16 +2011,22 @@ function rkcbPlace(ctx, pl, tr) {
     const tot = supPts(h, tr) + ctx.P.lo;
     if (missing >= 2) return ctx.cheap(tr) === 5 ? '5' + tr : (+pl.call[0] === 5 && pl.call[1] === tr ? 'P' : '6' + tr);
     if (missing === 1) {
-      if (qKnown || pl.m.q === undefined && false) return '6' + tr;
+      if (qKnown || pl.m.q === undefined && false) return nt6(h, '6' + tr);
       if (pl.m.q === false) return ctx.cheap(tr) === 5 ? '5' + tr : '6' + tr;
       const ask = qaskCall(pl.call, tr);
       if (ask) return ask;
       return '6' + tr;
     }
     if (!qKnown && q5 && tot >= G5(ctx, h, tr)) return q5; // (r30 kh5: all key cards, ask for the queen)
-    if (qKnown && tot >= G7(ctx, h, tr)) return '7' + tr;
+    if (qKnown && tot >= G7(ctx, h, tr)) return nt7(h, '7' + tr);
+    const ka = BID_K('ka35') ?? 0; // round 35 (ka35 test knob): ask for the one side king I lack instead of the grand slam try (1), also a little below the try's points (2), only a suit of 3+ cards (3)
+    if (ka && qKnown && tot >= G5(ctx, h, tr) - (ka === 2 ? 2 : 0)) {
+      const lack = SUITS.filter(s => s !== tr && !h.has[s].includes('K') && h.L[s] >= (ka === 3 ? 3 : 2)); // (3: only a king in a side suit of 3+ cards)
+      const c5 = lack.length === 1 ? '5' + lack[0] : null;
+      if (c5 && bidValue(c5) > bidValue('5' + tr) && c5 !== q5 && c5 !== qaskCall(pl.call, tr) && ctx.ok(c5)) return c5;
+    }
     if (qKnown && tot >= G5(ctx, h, tr) && ctx.ok('5N') && !BID_OFF('kask')) return '5N';
-    return '6' + tr;
+    return nt6(h, '6' + tr);
   };
   const T = [];
   const ask = qaskCall(pl.call, tr);
@@ -2030,11 +2041,11 @@ function rkcbPlace(ctx, pl, tr) {
   if (!BID_OFF('kb6x') && tr !== 'N') for (const x of ['C', 'D', 'H', 'S']) { // round 34 (kb6x): a human's call above five of the trump suit (robots never bid these; before, each read as a natural, forward-going new suit)
     const c5 = '5' + x, c6 = '6' + x, X = SNAME[x], K = SNAME[tr];
     if (x === tr) continue;
-    if (bidValue(c5) > bidValue('5' + tr) && c5 !== q5 && c5 !== ask && ctx.ok(c5)) T.push(T_(c5, () => false, MM(0, 37, { art: true, f: 1, t: 'kingask', trump: tr, a: `Asks for the ${X} king (all key cards and the ${K} queen are held): partner bids 7${SSYM[tr]} with it, else 6${SSYM[tr]}` })));
+    if (bidValue(c5) > bidValue('5' + tr) && c5 !== q5 && c5 !== ask && ctx.ok(c5)) T.push(T_(c5, h => decide(h) === c5, MM(0, 37, { art: true, f: 1, t: 'kingask', trump: tr, a: `Asks for the ${X} king (all key cards and the ${K} queen are held): partner bids 7${SSYM[tr]} with it, else 6${SSYM[tr]}` })));
     if (ctx.ok(c6)) T.push(T_(c6, () => false, MM(0, 37, { t: 'place', a: bidValue(c6) < bidValue('6' + tr) ? `To play: slam in ${X} or ${K}; partner passes with 3+ ${X}, else bids 6${SSYM[tr]}` : `To play: small slam in ${X}` })));
     if (ctx.ok('7' + x)) T.push(T_('7' + x, () => false, MM(0, 37, { t: 'place', a: `To play: grand slam in ${X}` })));
   }
-  if (!BID_OFF('kb6x') && tr !== 'N') for (const c of ['6N', '7N']) if (ctx.ok(c)) T.push(T_(c, () => false, MM(0, 37, { t: 'place', a: c === '6N' ? 'To play: small slam in notrump (at most one key card is missing)' : `To play: grand slam in notrump (all key cards and the ${SNAME[tr]} queen are held)` })));
+  if (!BID_OFF('kb6x') && tr !== 'N') for (const c of ['6N', '7N']) if (ctx.ok(c)) T.push(T_(c, h => decide(h) === c, MM(0, 37, { t: 'place', a: c === '6N' ? 'To play: small slam in notrump (at most one key card is missing)' : `To play: grand slam in notrump (all key cards and the ${SNAME[tr]} queen are held)` })));
   if (q5) T.push(T_(q5, h => decide(h) === q5, MM(0, 37, { art: true, f: 1, t: 'qask5', trump: tr, a: `All key cards are held; asks for the ${SNAME[tr]} queen: 5NT with it, 6${SSYM[tr]} without, 7${SSYM[tr]} with it and two side kings (or one and 5+ trumps)` })));
   T.push(T_('6' + tr, () => true, MM(0, 37, { t: 'place' })));
   return T;
