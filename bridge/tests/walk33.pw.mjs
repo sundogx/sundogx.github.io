@@ -15,8 +15,9 @@ for (const vp of VPS) {
   const tapEl = async el => { try { await el.tap({ timeout: 3000 }); return true; } catch (e) { return false; } };
   const tap = async sel => { const el = await page.$(sel); return el ? tapEl(el) : false; };
   const closeM = async () => { for (let i = 0; i < 3 && await page.$('#modalRoot .modal'); i++) { await page.keyboard.press('Escape'); await sleep(250); } };
-  const st = () => page.evaluate(() => typeof T !== 'undefined' && T && { phase: T.phase, turn: turnSeat(T), me: mySeat(T), tricks: T.play.tricks.length, decl: T.contract && T.contract.declarer, claimMe: !!(T.claim && T.claim.need && T.claim.need.includes(mySeat(T)) && !(T.claim.acc || {})[mySeat(T)]), modal: !!document.querySelector('#modalRoot .modal') });
-  const mineOf = s => s.turn === s.me || (s.phase === 'play' && s.decl === s.me && s.turn === PART[s.me]);
+  const st = () => page.evaluate(() => typeof T !== 'undefined' && T && { phase: T.phase, turn: turnSeat(T), ctrl: T.phase === 'play' && turnSeat(T) ? controllerOf(T, turnSeat(T)) : turnSeat(T), me: mySeat(T), tricks: T.play.tricks.length, decl: T.contract && T.contract.declarer, claimMe: !!(T.claim && T.claim.need && T.claim.need.includes(mySeat(T)) && !(T.claim.acc || {})[mySeat(T)]), modal: !!document.querySelector('#modalRoot .modal') });
+  // walk35: your turn is the seat you control (dummy's cards when you declare; none while you are dummy, the robot declarer plays yours)
+  const mineOf = s => s.ctrl === s.me;
   // play the current board as a person; stop when the board is done or stopAt(s) holds
   const playOn = async (stopAt = () => false, budget = 120000) => {
     const t0 = Date.now();
@@ -45,7 +46,15 @@ for (const vp of VPS) {
   await tap('#practiceBtn'); await sleep(1000); await shot('02-practice-start');
   await playOn(s => s.phase === 'auction' && s.turn === s.me); await shot('03-auction-myturn');
   if (await tap('#hintBtn')) { await sleep(800); await shot('04-hint-auction'); await closeM(); }
-  let s = await playOn(s => s.phase === 'play' && mineOf(s));
+  // walk35: when partner declares you are dummy, with no card of your own to play or take back (Undo rightly stays
+  // hidden; the 'undo tapped' failures seen in round 34): watch that board end and play the next one
+  let s;
+  for (let b = 0; b < 6; b++) {
+    s = await playOn(s => s.phase === 'play' && mineOf(s));
+    if (s.phase === 'play') break;
+    await closeM(); await tap('#tableView [data-next]'); await sleep(1000);
+  }
+  check(s.phase === 'play' && s.decl !== PART[s.me], `${vp}: a board you declare or defend`);
   await shot('05-play-start');
   if (await tap('#hintBtn')) { await sleep(1200); await shot('06-hint-play'); await closeM(); }
   s = await playOn(s => s.phase === 'play' && s.tricks >= 2 && mineOf(s));
