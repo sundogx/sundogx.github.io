@@ -116,9 +116,13 @@ const EXP = k => typeof globalThis !== 'undefined' && !!globalThis.BOT_EXP && gl
 // DD + 0.65 x play-out (suit leads), 0.2 / 0.8 (NT switches), 0.5 / 0.5 (suit switches); the held-out choices gain on both.
 // Fresh checks (tests/r18-stim.js, server budget): declarer +0.092 +- 0.019 IMPs/board (20,000 boards), NT switches
 // +0.051 +- 0.009 (20,000), suit switches +0.022 +- 0.009 (40,000).
-const BOT_SWITCH_NAMES = ['sigUp', 'sigDown', 'partnerLed', 'iLed', 'trump', 'throughHonour', 'upToWeak', 'dummyRuffs', 'ruffSluff', 'kNoA', 'qNoAK', 'master', 'myLen', 'dummyLen', 'seqTop', 'doubletonRuff', 'singletonRuff', 'declBid', 'dummyBid', 'partnerBid', 'dummyMasters', 'dummyLongSuit', 'partnerRuffs', 'declVoid', 'aceNoK', 'masters2', 'trumpPassive', 'declRuffs', 'cashUrgent', 'intoTenace', 'noHonour', 'tenace', 'unseen'];
+const BOT_SWITCH_NAMES = ['sigUp', 'sigDown', 'partnerLed', 'iLed', 'trump', 'throughHonour', 'upToWeak', 'dummyRuffs', 'ruffSluff', 'kNoA', 'qNoAK', 'master', 'myLen', 'dummyLen', 'seqTop', 'doubletonRuff', 'singletonRuff', 'declBid', 'dummyBid', 'partnerBid', 'dummyMasters', 'dummyLongSuit', 'partnerRuffs', 'declVoid', 'aceNoK', 'masters2', 'trumpPassive', 'declRuffs', 'cashUrgent', 'intoTenace', 'noHonour', 'tenace', 'unseen', 'dmSingleRuff', 'trumpDmShort', 'trumpDeclVoid'];
 const BOT_DISCARD_NAMES = ['hcp', 'len', 'masters', 'mateLen', 'mateMasters', 'dummyLen', 'guardDummy', 'unguards', 'voidToRuff', 'singleton', 'sigUp', 'sigDown', 'ledSuit', 'higherUnseen', 'unseen', 'longCards', 'trump'];
-const BOT_SWITCH_W = { NT: [1.23, 0.18, 2.04, 1.16, 0, 0.06, 2.04, 0, 0, -0.32, 0.42, 0.42, 0.33, -0.64, 0.79, 0, 0, -1.95, 0.2, 1.9, -0.34, 0.39, 0, 2.49, -0.5, 3.32, 0, 0, 0.71, -0.31, 0.22, -0.38, 0.24], suit: [0.4, 0, 0.36, -0.04, -2.49, 0.05, 0.96, -2.27, 0.06, -0.38, -0.07, 0.02, 0.1, -0.04, 0.68, 0.05, 0.8, -0.42, 0.19, 0.26, -0.27, -0.37, 1.62, 2.16, -0.34, 0.17, 1.87, -3.32, 0.81, -0.97, 0, -0.08, -0.13] };
+const BOT_SWITCH_W = { NT: [1.23, 0.18, 2.04, 1.16, 0, 0.06, 2.04, 0, 0, -0.32, 0.42, 0.42, 0.33, -0.64, 0.79, 0, 0, -1.95, 0.2, 1.9, -0.34, 0.39, 0, 2.49, -0.5, 3.32, 0, 0, 0.71, -0.31, 0.22, -0.38, 0.24, 0, 0, 0], suit: [0.4, 0, 0.36, -0.04, -2.49, 0.05, 0.96, -2.27, 0.06, -0.38, -0.07, 0.02, 0.1, -0.04, 0.68, 0.05, 0.8, -0.42, 0.19, 0.26, -0.27, -0.37, 1.62, 2.16, -0.34, 0.17, 1.87, -3.32, 0.81, -0.97, 0, -0.08, -0.13, 0, 0, 0] };
+// (round 37) SW_REFIT37: BOT_SWITCH_W.suit refit (tests/r18-hfdump.js KINDS=switch, 30,000 boards; tests/r18-fit.js Y=w0.5,
+// ridge lam 500) with three new features (dmSingleRuff, trumpDmShort, trumpDeclVoid). false keeps the round 18 weights.
+const SW_REFIT37 = true;
+if (SW_REFIT37) BOT_SWITCH_W.suit = [0.2, 0, 0.1, 0.1, -1.9, 0.2, 0.7, -2.2, -0.3, -0.1, 0, 0.4, 0.1, -0.1, 0.6, 0.1, 0.7, -0.9, 0.1, 0.2, -0.7, -0.2, 0.9, -0.3, -0.4, 0.1, 1.4, -0.4, 0.5, -0.6, 0, -0.3, 0, 0.3, 0.8, 0.4];
 const BOT_DLEAD_NAMES = ['rule', 'trump', 'trumpOppLeft', 'trumpNone', 'partnerRuffs', 'shortRuffs', 'oppRuffs', 'sure', 'gain', 'lost', 'myMasters', 'cashSure', 'oppLen', 'shortFirst', 'towardTenace', 'ruffRisk', 'crossruff', 'len', 'noHonour', 'toPartner', 'trumpShort', 'givesTrick', 'partnerMasters', 'trumpLong', 'trumpKillsRuff', 'ruffLoser', 'sideDevFirst', 'trumpOkLosers', 'loserIn', 'trumpWithDev'];
 const BOT_DLEAD_W = { NT: [0.7, 0, 0, 0, 0, 0, 0, 0.8, 0.9, -0.8, 0.4, 1, -0.5, 0, 0.9, 0, 0, 0.1, 1, 0.6, 0, -2.7, -0.1, 0, 0, 0, 0, 0, 0, 0], suit: [0.7, -0.64, 0.88, -1.42, 1.34, 0.16, -1.61, 0.46, 0.66, 0.26, 0.14, 0.18, 0.05, -0.23, 0.35, -1.36, 0.23, -0.15, 0.5, 0.02, -0.65, -0.67, 0.18, -0.09, -1.09, 0.52, -0.42, 0.22, -0.58, -0.47] };
 const BOT_FOLLOW_NAMES = ['rule', 'low', 'wins', 'sureWin', 'overtake', 'above', 'honour', 'rank', 'coverHonour', 'setNow', 'nextBeats', 'endgame', 'unblock', 'finesse1', 'secondWin', 'honourDoubleton', 'high', 'ourLead', 'finFew', 'finMany', 'fin2Few'];
@@ -1197,6 +1201,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         mM > 0 && dummyRun(s) ? 1 : 0,
         !dummyLeft && dmTenace(dm) ? 1 : 0, mAllLo ? 1 : 0, myTenace(srt) ? 1 : 0,
         unseenN(s) / 4,
+        // (round 37) dummy's ruffing value and declarer's voids: dummy holds a singleton here and trumps; a trump lead
+        // while dummy is short (0-1) with trumps in a side suit; a trump lead after declarer has shown out of a side suit
+        side && dm.length === 1 && dT ? 1 : 0,
+        s === trump && SUITS.some(x => x !== trump && ofN(dummyCards, x) <= 1) && dT ? 1 : 0,
+        s === trump && SUITS.some(x => x !== trump && voidIn(decl, x)) ? 1 : 0,
       ];
     };
     const swFs = {}, swF1 = s => swFs[s] || (swFs[s] = swF(s)); // (each suit's features worked out once)
@@ -1437,7 +1446,10 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // beats it, one doesn't) are not equal, though no unseen card lies between (QJ8 after the ten led and the nine gone:
     // the jack wins, the eight doesn't). Before, the cheapest winner merged into the low card and was never weighed.
     // BOT_OFF 'eqBeat': off.
-    const eqB = (!onDeclSide && (pos === 1 || pos === 2) && !OFF('eqBeat')) || EXP('eqBeatAll'); // (BOT_EXP 'eqBeatAll': every seat)
+    // (round 37) eqBeatDecl: the same for declarer and dummy in every seat. r32-stim SIDE=decl, 72k boards on 4 seeds:
+    // +0.010 +- 0.002 IMPs/board (+0.003 tricks); every seed positive. With the endgame search (EXP end) +0.002 +- 0.006
+    // (12k); r19-vsdd decl K 12 -0.000 +- 0.013 (+0.004 +- 0.003 tricks, 3k). BOT_OFF 'eqBeatDecl': off.
+    const eqB = (!onDeclSide && (pos === 1 || pos === 2) && !OFF('eqBeat')) || (onDeclSide && !OFF('eqBeatDecl')) || EXP('eqBeatAll'); // (BOT_EXP 'eqBeatAll': every seat)
     const equal = (x, y) => { if (eqB && beats(x) !== beats(y)) return false; const lo = Math.min(rankOf(x), rankOf(y)), hi = Math.max(rankOf(x), rankOf(y)); for (let r = lo + 1, b = BP_SUIT_IX[led] * 13; r < hi; r++) { const m = mk[b + r]; if (!(m & 4) || (!onDeclSide && m & 8) || (onDeclSide && m & 32)) return false; } return true; };
     const sureW = winners.filter(x => sureWin(x));
     const opts = [];

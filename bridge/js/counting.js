@@ -9,6 +9,7 @@
 // out, so the answer is known), how many cards of a suit are still out, and the high-card points a defender has shown.
 // Each answer is explained with the count. Score and streak in localStorage (bridge-ct). Own screen, built on first use;
 // read-only use of bidding.js / bots.js / engine.js. Loaded before app.js; uses app.js / explorer.js helpers at run time.
+if (typeof require !== 'undefined' && typeof trAuction === 'undefined') Object.assign(globalThis, require('./trainer.js')); // Node tests (feature: trainer)
 const CT = {
   on: false, gen: 0, d: null, shown: 0, phase: 'idle', // 'dealing', 'watch', 'ask', 'done'
   qs: [], qi: 0, fromTable: false, timer: null,
@@ -67,7 +68,7 @@ function ctFacts(d, tricks) {
 // Questions: [{ id, text (HTML), ans, max, why (HTML) }]; rand picks among the optional ones.
 function ctQuestions(d, tricks, rand = Math.random) {
   const { played, out } = ctFacts(d, tricks), H = d.hands, tr = d.contract.strain, qs = [];
-  const sy = s => (typeof ctSuit === 'function' ? ctSuit(s) : SYM[s]);
+  const sy = trSuit;
   const ns = s => ctCount(H.S, s) + ctCount(H.N, s);
   const defPlayed = s => ctCount(played.E, s) + ctCount(played.W, s);
   if (tr !== 'N') {
@@ -115,7 +116,6 @@ function ctMake(kind, len, rand = Math.random, tries = 1) {
 
 // ---- Screen ----
 const ctEl = id => document.getElementById(id);
-const ctSuit = s => `<span class="${s === 'H' || s === 'D' ? 'red ' : ''}s-${s}">${SYM[s]}</span>`;
 const ctStats = () => {
   const v = (typeof Local !== 'undefined' && Local.get('bridge-ct')) || {}, st = {};
   for (const k of ['n', 'good', 'deals', 'perfect', 'streak', 'best']) st[k] = Number.isFinite(+v[k]) ? +v[k] : 0;
@@ -218,25 +218,24 @@ function ctSlices(gen) {
   CT.timer = setTimeout(slice, 0);
 }
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the dealing worker
-  importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js');
-  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/render.js)
+  importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'trainer.js');
   self.onmessage = e => {
     const m = e.data; if (!m || !m.ct) return;
     const t0 = Date.now();
     let d = null;
     try { while (!d && Date.now() - t0 < 10000) d = ctFindLoop(m.kind, m.len, t0, 200); } catch (er) { d = null; }
-    self.postMessage({ gen: m.gen, d, descs: d ? descs(d.auction, d.vul) : null }); // the calls explained here: ~20-40 ms less on the page at 4x (perf14)
+    self.postMessage({ gen: m.gen, d, descs: d ? trDescs(d.auction, d.vul) : null }); // the calls explained here: ~20-40 ms less on the page at 4x (perf14)
   };
 }
 
 const CT_POS = { N: 'n', E: 'e', S: 's', W: 'w' };
 function ctTrickHTML(t, n) {
-  const cell = s => { const pc = t.cards.find(x => x.seat === s); return `<div class="ct-c ct-${CT_POS[s]}${t.leader === s ? ' ct-lead' : ''}${t.win === s ? ' ct-win' : ''}" aria-label="${SEAT_NAME[s]}${pc ? ' ' + rankLabel(pc.card[1]) + ' of ' + ({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[pc.card[0]] : ''}"><span class="ct-seat">${s}</span>${pc ? `<b>${ctSuit(pc.card[0])}${rankLabel(pc.card[1])}</b>` : ''}</div>`; };
+  const cell = s => { const pc = t.cards.find(x => x.seat === s); return `<div class="ct-c ct-${CT_POS[s]}${t.leader === s ? ' ct-lead' : ''}${t.win === s ? ' ct-win' : ''}" aria-label="${SEAT_NAME[s]}${pc ? ' ' + rankLabel(pc.card[1]) + ' of ' + ({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[pc.card[0]] : ''}"><span class="ct-seat">${s}</span>${pc ? `<b>${trSuit(pc.card[0])}${rankLabel(pc.card[1])}</b>` : ''}</div>`; };
   return `<div class="ct-trick" role="group" aria-label="Trick ${n}">${cell('N')}${cell('W')}<div class="ct-mid">${n}</div>${cell('E')}${cell('S')}</div>`;
 }
 function ctRowHTML(t, n) {
   const order = [0, 1, 2, 3].map(i => t.cards[i]);
-  return `<tr><td>${n}</td>${order.map(x => `<td class="${x.seat === t.win ? 'ct-won' : ''}">${x.seat} ${ctSuit(x.card[0])}${rankLabel(x.card[1])}</td>`).join('')}</tr>`;
+  return `<tr><td>${n}</td>${order.map(x => `<td class="${x.seat === t.win ? 'ct-won' : ''}">${x.seat} ${trSuit(x.card[0])}${rankLabel(x.card[1])}</td>`).join('')}</tr>`;
 }
 function ctRemaining(seat, upto) {
   const used = new Set(); CT.d.tricks.slice(0, upto).forEach(t => t.cards.forEach(x => used.add(x.card)));

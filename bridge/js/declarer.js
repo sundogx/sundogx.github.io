@@ -14,53 +14,17 @@
 // ahead while you solve the current one. Score in localStorage (bridge-dc). Own screen, built on first use;
 // read-only use of engine.js / bidding.js / bots.js / ddplay.js. Helpers copied from js/defence.js (not shared, so
 // either file can change alone). Loaded before app.js; uses app.js / explorer.js helpers at run time.
+if (typeof require !== 'undefined' && typeof trAuction === 'undefined') Object.assign(globalThis, require('./trainer.js')); // Node tests (feature: trainer)
 const DC = {
   on: false, gen: 0, p: null, pick: null, phase: 'idle', // 'finding', 'ask', 'done'
   fromTable: false, w: null, noW: false, fails: 0, ahead: null, want: 0, idle: 0, err: '', group: 'all',
   miss: null, rev: null, lastRev: false, missMsg: '', // saved missed problems (loaded on first use), the one on screen, its note
 };
-const DC_HCP = { A: 4, K: 3, Q: 2, J: 1 };
-const DC_RANKS = '23456789TJQKA';
 // DD sampling for the check: the robots' declarer settings (js/analysis.js RobotDD.DECL), 24 layouts from 96
 const DC_OPTS = { k: 24, minK: 12, pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1 };
-const DC_MARGIN = 0.3; // the right cards beat every wrong card by at least this much on average over the layouts
 
 // ---- The deal (pure; tests/declarertest.js) ----
-function dcAuction(hands, dealer, vul) {
-  const a = [];
-  while (!auctionOver(a)) {
-    const s = auctionTurn(dealer, a), r = botCall(hands[s], s, dealer, a, vul);
-    a.push(r.alert ? { by: s, call: r.call, alert: r.alert } : { by: s, call: r.call });
-  }
-  return a;
-}
 // Turn the deal so South declares (k quarter turns clockwise): seats renamed, vulnerability swapped on odd turns.
-const dcSeat = (s, k) => SEATS[(SEATS.indexOf(s) + k) & 3];
-function dcTurn(d) {
-  const k = (SEATS.indexOf('S') - SEATS.indexOf(d.contract.declarer) + 4) & 3;
-  if (!k) return d;
-  const hands = {}; for (const s of SEATS) hands[dcSeat(s, k)] = d.hands[s];
-  const vul = k & 1 ? ({ NS: 'EW', EW: 'NS' })[d.vul] || d.vul : d.vul;
-  const auction = d.auction.map(a => ({ ...a, by: dcSeat(a.by, k) }));
-  return { ...d, hands, vul, dealer: dcSeat(d.dealer, k), auction, contract: finalContract(auction) };
-}
-function dcTry(rand = Math.random) {
-  const board = 1 + Math.floor(rand() * 16), dealer = boardDealer(board), vul = boardVul(board), hands = deal(rand);
-  const auction = dcAuction(hands, dealer, vul), contract = finalContract(auction);
-  return contract ? dcTurn({ dealer, vul, hands, auction, contract }) : null;
-}
-const dcTable = d => ({ hands: d.hands, auction: d.auction, contract: d.contract, vul: d.vul, dealer: d.dealer, play: { tricks: [] } });
-const dcCopyTricks = tricks => tricks.map(t => ({ leader: t.leader, cards: t.cards.map(x => ({ seat: x.seat, card: x.card })) }));
-function dcWon(tricks, strain) {
-  let def = 0, decl = 0;
-  for (const t of tricks) if (t.cards.length === 4) { if (sideOf(trickWinner(t, strain)) === 'NS') decl++; else def++; }
-  return { def, decl };
-}
-function dcJob(t, seat) {
-  const tr = t.play.tricks[t.play.tricks.length - 1], cur = tr && tr.cards.length < 4 ? tr : null;
-  const hands = {}; for (const s of SEATS) hands[s] = remainingHand(t.hands, t.play, s);
-  return { trump: DD_TRUMP[t.contract.strain], first: SEATS.indexOf(cur ? cur.leader : seat), trick: cur ? cur.cards.map(x => x.card) : [], pbn: ddPBN(hands), hands, mover: seat };
-}
 // Trumps the defenders still hold, as declarer counts them (13 less declarer's and dummy's and the trumps played).
 function dcTrumpsOut(t) {
   const st = t.contract.strain; if (st === 'N') return 0;
@@ -72,7 +36,7 @@ function dcTrumpsOut(t) {
 function dcKind(t, seat, legal, best) {
   const tr = t.play.tricks[t.play.tricks.length - 1], cur = tr && tr.cards.length < 4 ? tr.cards : [];
   const strain = t.contract.strain, pos = cur.length; // 0 lead, 1 second hand, 2 third, 3 fourth
-  const T = DC_RANKS.indexOf('T'), other = partnerOf(seat);
+  const T = TR_RANKS.indexOf('T'), other = partnerOf(seat);
   const first = !t.play.tricks.some(x => x.cards.length === 4);
   if (!pos) {
     const out = dcTrumpsOut(t);
@@ -114,7 +78,7 @@ function dcKind(t, seat, legal, best) {
   // a card of the led suit the defender still to play may hold (not in your two hands, not played): above rank r?
   const known = new Set(remainingHand(t.hands, t.play, seat).concat(remainingHand(t.hands, t.play, other)));
   t.play.tricks.forEach(x => x.cards.forEach(y => known.add(y.card)));
-  const unseenAbove = r => { for (let q = r + 1; q < 13; q++) if (!known.has(ledSuit + DC_RANKS[q])) return true; return false; };
+  const unseenAbove = r => { for (let q = r + 1; q < 13; q++) if (!known.has(ledSuit + TR_RANKS[q])) return true; return false; };
   if (pos === 3) {
     if (best.every(wins) && wrongF.some(c => !wins(c))) return { id: 'win', title: first ? 'Win the first trick or hold up?' : 'Win it or duck?' };
     if (best.every(c => !wins(c)) && wrongF.some(wins)) return { id: 'holdup', title: first ? 'Win the first trick or hold up?' : 'Win it or duck?' };
@@ -164,36 +128,7 @@ const DC_LESSON = {
   'second': 'Think about which of your cards can be caught or promoted, and where you want to win the trick.',
 };
 // Groups of equal cards in the hand to play (as defence.js dfClasses: completed tricks gone, own hand only).
-function dcClasses(t, seat, legal) {
-  const gone = new Set(), mine = new Set(remainingHand(t.hands, t.play, seat));
-  t.play.tricks.forEach(tr => { if (tr.cards.length === 4) tr.cards.forEach(x => gone.add(x.card)); });
-  const out = [];
-  for (const s of SUITS) {
-    const cs = legal.filter(x => x[0] === s).sort((a, b) => rankOf(b) - rankOf(a));
-    let cur = null;
-    for (const x of cs) {
-      if (cur) {
-        let same = true;
-        for (let r = rankOf(x) + 1; r < rankOf(cur[cur.length - 1]); r++) { const y = s + DC_RANKS[r]; if (!gone.has(y) && !mine.has(y)) { same = false; break; } }
-        if (same) { cur.push(x); continue; }
-      }
-      cur = [x]; out.push(cur);
-    }
-  }
-  return out;
-}
 // The cards declarer would naturally consider: the lowest of each suit, the highest when following suit or on lead.
-function dcNatural(t, legal) {
-  const tr = t.play.tricks[t.play.tricks.length - 1], cur = tr && tr.cards.length < 4 ? tr.cards : [];
-  const out = new Set();
-  for (const s of SUITS) {
-    const cs = legal.filter(c => c[0] === s).sort((a, b) => rankOf(a) - rankOf(b));
-    if (!cs.length) continue;
-    out.add(cs[0]);
-    if (!cur.length || cur[0].card[0] === s) out.add(cs[cs.length - 1]);
-  }
-  return [...out];
-}
 // Sampled check from declarer's view (both hands seen): per card the weighted average tricks for declarer over layouts
 // of the defenders' hands consistent with the auction and the play, and how often each card is best.
 async function dcSampled(t, seat, legal, solve, rand) {
@@ -215,7 +150,7 @@ async function dcSampled(t, seat, legal, solve, rand) {
 // The double-dummy line after `card`: every hand plays a best card (the lowest of equals) to the end of the trick and
 // up to `more` cards beyond. -> [{ seat, card }] starting with `card`.
 async function dcLine(t, seat, card, solve, more = 8) {
-  const c = t.contract, play = { tricks: dcCopyTricks(t.play.tricks) }, tt = { ...t, play }, out = [{ seat, card }];
+  const c = t.contract, play = { tricks: trCopyTricks(t.play.tricks) }, tt = { ...t, play }, out = [{ seat, card }];
   applyPlay(play, c, seat, card);
   for (let i = 0; i < 16; i++) {
     const s = playTurn(play, c); if (!s) break;
@@ -225,7 +160,7 @@ async function dcLine(t, seat, card, solve, more = 8) {
     let x;
     if (legal.length === 1) x = legal[0];
     else {
-      const r = await solve(dcJob(tt, s)), hi = Math.max(...legal.map(y => r[y]));
+      const r = await solve(trJob(tt, s)), hi = Math.max(...legal.map(y => r[y]));
       x = legal.filter(y => r[y] === hi).sort((a, b) => rankOf(a) - rankOf(b))[0];
     }
     applyPlay(play, c, s, x); out.push({ seat: s, card: x }); more--;
@@ -235,7 +170,7 @@ async function dcLine(t, seat, card, solve, more = 8) {
 // Declarer's count (shown before the card, on request): HCP you see, the defenders' ranges from the auction (each
 // narrowed by the other), their suits, honours and show-outs, trumps out, and sure tricks (top winners) per suit.
 function dcCount(t) {
-  const pts = cs => cs.reduce((n, x) => n + (DC_HCP[x[1]] || 0), 0), done = t.play.tricks;
+  const pts = cs => cs.reduce((n, x) => n + (TR_HCP[x[1]] || 0), 0), done = t.play.tricks;
   const playedBy = { W: [], E: [] }, outs = [], gone = new Set();
   done.forEach((tr, i) => {
     const led = tr.cards[0].card[0];
@@ -254,14 +189,14 @@ function dcCount(t) {
   for (const su of SUITS) {
     const ours = new Set(S.concat(N).filter(c => c[0] === su)), lenMax = Math.max(S.filter(c => c[0] === su).length, N.filter(c => c[0] === su).length);
     let n = 0;
-    for (let r = 12; r >= 0; r--) { const y = su + DC_RANKS[r]; if (ours.has(y)) n++; else if (!gone.has(y)) break; }
+    for (let r = 12; r >= 0; r--) { const y = su + TR_RANKS[r]; if (ours.has(y)) n++; else if (!gone.has(y)) break; }
     sure[su] = Math.min(n, lenMax);
   }
   return {
     you: pts(t.hands.S), dummy: pts(t.hands.N),
     W: lw ? { min: lw.hcpMin, max: lw.hcpMax, len: lw.lenMin } : null,
     E: le ? { min: le.hcpMin, max: le.hcpMax, len: le.lenMin } : null,
-    played: { W: playedBy.W.filter(x => DC_HCP[x[1]]), E: playedBy.E.filter(x => DC_HCP[x[1]]) },
+    played: { W: playedBy.W.filter(x => TR_HCP[x[1]]), E: playedBy.E.filter(x => TR_HCP[x[1]]) },
     outs, trumpsOut: dcTrumpsOut(t), sure,
   };
 }
@@ -279,11 +214,10 @@ function dcGroupOf(id, group) {
 // How often each kind of moment is kept (the rest are skipped): the commonest, least instructive ones are thinned.
 const DC_KEEP = { fourth: 0.3, keep: 0.4, win: 0.4, cover: 0.5, 'second': 0.5, 'third': 0.5, discard: 0.6 }; // (seed r, 77 problems unthinned: win 16, suit 19, ruff 8, discard 6)
 // Problems where the card changes only an over- or undertrick are kept half the time.
-const DC_KEEP_OVER = 0.5;
 // Plays the deal with the robots and returns the first decision of declarer's (either hand) from trick `from` on where
 // a natural card costs a trick on the actual deal and the right cards beat every wrong card on the sampled layouts.
 async function dcFind(d, solve, rand = Math.random, from = 0, stats = null, group = 'all') {
-  const t = dcTable(d), c = d.contract;
+  const t = trTable(d), c = d.contract;
   for (let guard = 0; guard < 52; guard++) {
     const seat = playTurn(t.play, c);
     if (!seat) return null;
@@ -293,29 +227,29 @@ async function dcFind(d, solve, rand = Math.random, from = 0, stats = null, grou
     const robot = botPlay(t, seat);
     if ((seat === 'S' || seat === 'N') && !lead && done >= from) {
       const legal = legalPlays(t.hands, t.play, c, seat);
-      if (legal.length > 1 && dcClasses(t, seat, legal).length > 1) {
+      if (legal.length > 1 && trClasses(t, seat, legal).length > 1) {
         if (stats) stats.solved = (stats.solved || 0) + 1;
-        const dd = await solve(dcJob(t, seat));
+        const dd = await solve(trJob(t, seat));
         const hi = Math.max(...legal.map(x => dd[x])), lo = Math.min(...legal.map(x => dd[x]));
-        if (hi - lo >= 1 && dcNatural(t, legal).some(x => dd[x] < hi)) {
+        if (hi - lo >= 1 && trNatural(t, legal).some(x => dd[x] < hi)) {
           if (stats) stats.matter = (stats.matter || 0) + 1;
           const best = legal.filter(x => dd[x] === hi), wrong = legal.filter(x => dd[x] < hi);
           const kind = dcKind(t, seat, legal, best);
-          const won = dcWon(t.play.tricks, c.strain), need = 6 + c.level;
+          const won = trWon(t.play.tricks, c.strain), need = 6 + c.level;
           const crosses = won.decl + hi >= need && wrong.some(x => won.decl + dd[x] < need); // right makes, a wrong card fails
-          const keep = stats && stats.keepAll || (rand() < (DC_KEEP[kind.id] ?? 1) && (crosses || rand() < DC_KEEP_OVER));
+          const keep = stats && stats.keepAll || (rand() < (DC_KEEP[kind.id] ?? 1) && (crosses || rand() < TR_KEEP_OVER));
           const sm = keep && dcGroupOf(kind.id, group) ? await dcSampled(t, seat, legal, solve, rand) : null;
           if (sm) {
             const goodAvg = Math.min(...best.map(x => sm.avg[x])), wrongAvg = Math.max(...wrong.map(x => sm.avg[x]));
-            if (goodAvg >= wrongAvg + DC_MARGIN) {
+            if (goodAvg >= wrongAvg + TR_MARGIN) {
               const lines = [];
-              for (const cl of dcClasses(t, seat, legal)) {
+              for (const cl of trClasses(t, seat, legal)) {
                 const x = cl.slice().sort((a, b) => rankOf(a) - rankOf(b))[0];
                 lines.push({ cards: cl, line: await dcLine(t, seat, x, solve) });
               }
               return {
                 dealer: d.dealer, vul: d.vul, hands: d.hands, auction: d.auction, contract: c,
-                tricks: dcCopyTricks(t.play.tricks), seat, legal, dd, best, robot, won,
+                tricks: trCopyTricks(t.play.tricks), seat, legal, dd, best, robot, won,
                 kind, samp: sm, lines, count: dcCount(t), crosses,
               };
             }
@@ -330,14 +264,13 @@ async function dcFind(d, solve, rand = Math.random, from = 0, stats = null, grou
 }
 async function dcMake(solve, rand = Math.random, tries = 1, stats = null, group = 'all') {
   for (let i = 0; i < tries; i++) {
-    const d = dcTry(rand); if (!d) continue;
+    const d = trTry(rand); if (!d) continue;
     if (stats) stats.deals = (stats.deals || 0) + 1;
     const p = await dcFind(d, solve, rand, Math.floor(rand() * 4), stats, group);
     if (p) return p;
   }
   return null;
 }
-const dcRobotWrong = p => p.dd[p.robot] < p.dd[p.best[0]];
 
 // ---- Missed problems come back (pure; tests/missedtest.js; copied from js/defence.js) ----
 // A problem you get wrong is kept whole (deal, auction, tricks, position, the solved answers, sample and lines), so it
@@ -347,7 +280,6 @@ const dcRobotWrong = p => p.dd[p.robot] < p.dd[p.best[0]];
 // a row); "Review missed (n)" in the menu goes through them all, due or not. Kept in localStorage (bridge-dc-missed),
 // at most DC_MISS.MAX problems (the oldest dropped), checked entry by entry on load (a bad entry is dropped).
 const DC_MISS = { KEY: 'bridge-dc-missed', MAX: 30, DAYS: [1, 3, 7], AFTER: [5, 15, 40], LEARNED: 3, DAY: 864e5 };
-const dcMissId = p => p.seat + p.tricks.reduce((n, t) => n + t.cards.length, 0) + ':' + SEATS.map(s => p.hands[s].join('')).join('.');
 // a saved problem made safe: every field the screen reads is checked; -> a clean copy or null
 function dcProbClean(p, mover = ['S', 'N']) {
   const obj = o => !!o && typeof o === 'object' && !Array.isArray(o), arr = Array.isArray;
@@ -403,7 +335,7 @@ function dcMissClean(v) {
     if (out.length >= DC_MISS.MAX) break;
     if (!it || typeof it !== 'object' || !Number.isInteger(it.box) || it.box < 0 || it.box >= DC_MISS.LEARNED || !Number.isFinite(it.due) || !Number.isFinite(it.at)) continue;
     const p = dcProbClean(it.p); if (!p) continue;
-    const id = dcMissId(p); if (seen.has(id)) continue;
+    const id = trMissId(p); if (seen.has(id)) continue;
     seen.add(id); out.push({ id, p, box: it.box, due: it.due, at: it.at });
   }
   return out;
@@ -411,7 +343,7 @@ function dcMissClean(v) {
 const dcMissWhen = (box, now, n) => ({ due: now + DC_MISS.DAYS[box] * DC_MISS.DAY, at: n + DC_MISS.AFTER[box] });
 // a problem just missed (n: problems answered so far): kept at box 0, first in the list (again at box 0 if it was there)
 function dcMissAdd(list, p, now, n) {
-  const id = dcMissId(p);
+  const id = trMissId(p);
   return [{ id, p, box: 0, ...dcMissWhen(0, now, n) }].concat(list.filter(x => x.id !== id)).slice(0, DC_MISS.MAX);
 }
 // a saved problem answered again: right -> next box (learned and dropped at LEARNED), wrong -> box 0. Right before it is
@@ -425,11 +357,10 @@ function dcMissGrade(list, id, right, now, n, due = true) {
   const it = { ...old, box, ...dcMissWhen(box, now, n) };
   return { list: list.map(x => (x.id === id ? it : x)), it };
 }
-const dcMissDue = (it, now, n) => now >= it.due || n >= it.at;
 // the next saved problem to show: the earliest due in the group (any = every saved one, due or not), not `skip` unless
 // it is the only one. -> item or null
 function dcMissPick(list, now, n, group, skip, any) {
-  const c = list.filter(x => (any || (dcMissDue(x, now, n) && dcGroupOf(x.p.kind.id, group))));
+  const c = list.filter(x => (any || (trMissDue(x, now, n) && dcGroupOf(x.p.kind.id, group))));
   const d = c.filter(x => x.id !== skip), pool = d.length || !any ? d : c;
   return pool.slice().sort((a, b) => a.due - b.due || a.at - b.at)[0] || null;
 }
@@ -445,16 +376,13 @@ function dcMissText(it, fresh, early = false, saved = true) {
 }
 
 // ---- Screen ----
-const dcEl = id => document.getElementById(id);
-const dcCard = c => (typeof cardText === 'function' ? cardText(c) : SYM[c[0]] + c[1]);
-const dcSort = cs => cs.slice().sort((a, b) => SUITS.indexOf(a[0]) - SUITS.indexOf(b[0]) || rankOf(b) - rankOf(a));
 const dcStats = () => {
   const v = (typeof Local !== 'undefined' && Local.get('bridge-dc')) || {}, st = {};
   for (const k of ['n', 'good', 'streak', 'best']) st[k] = Number.isFinite(+v[k]) ? +v[k] : 0;
   return st;
 };
 function dcBuild() {
-  if (dcEl('declarer')) return;
+  if (trEl('declarer')) return;
   const s = document.createElement('section');
   s.id = 'declarer'; s.className = 'hidden';
   s.innerHTML = `<div class="topbar"><span class="tt">Declarer play practice</span><span class="code" id="dcScore"></span>
@@ -462,9 +390,9 @@ function dcBuild() {
     <button class="btn small" id="dcLeave">Leave</button></div>
     <div class="bp-wrap"><div class="bp-main"><div id="dcInfo"></div><div id="dcTable"></div><div id="dcResult" aria-live="polite"></div></div>
     <div class="bp-side" id="dcAuction"></div></div>`;
-  dcEl('tableView').after(s);
+  trEl('tableView').after(s);
   s.addEventListener('click', dcClick);
-  dcEl('dcGroup').addEventListener('change', e => {
+  trEl('dcGroup').addEventListener('change', e => {
     DC.group = e.target.value; // ('missed' is not kept: the next visit starts with new problems)
     if (DC.group !== 'missed') try { localStorage.setItem('bridge-dc-group', DC.group); } catch (er) { }
     DC.ahead = null; DC.want = 0; DC.gen++; dcDrop();
@@ -479,12 +407,12 @@ function startDeclarer() {
   DC.fromTable = bxOpenScreen('declarer');
   DC.on = true; DC.miss = null; // (read again: another tab may have changed it)
   dcGroupReset(); // each visit starts with new problems in the kept group (not in Review missed)
-  if (dcEl('dcGroup')) dcEl('dcGroup').value = DC.group;
+  if (trEl('dcGroup')) trEl('dcGroup').value = DC.group;
   dcNext();
 }
 function dcStop() { DC.on = false; DC.gen++; DC.ahead = null; DC.want = 0; dcDrop(); }
 function dcHide() {
-  const el = typeof document !== 'undefined' && dcEl('declarer');
+  const el = typeof document !== 'undefined' && trEl('declarer');
   dcStop();
   if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); if (typeof hideExplain === 'function') hideExplain(); }
 }
@@ -494,7 +422,6 @@ if (typeof bxHideScreens === 'function' && typeof window !== 'undefined') {
   bxHideScreens = function () { base(); dcHide(); }; // eslint-disable-line no-func-assign
 }
 
-const DC_IDLE_MS = 60000;
 function dcWorker() {
   if (DC.w || DC.noW) return DC.w;
   try {
@@ -527,11 +454,11 @@ function dcGot(m) {
   if (!m.p) {
     if (m.error) DC.err = 'The problem finder failed: ' + m.error;
     if (DC.phase === 'finding') { if (DC.err) dcRender(); else dcAsk(); }
-    else { clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, DC_IDLE_MS); }
+    else { clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, TR_IDLE_MS); }
     return;
   }
   if (DC.phase === 'finding') { dcShow(m.p, null, true); dcAsk(); }
-  else { DC.ahead = m.p; clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, DC_IDLE_MS); }
+  else { DC.ahead = m.p; clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, TR_IDLE_MS); }
 }
 function dcShow(p, rev = null, soon = false) {
   Object.assign(DC, { p, pick: null, phase: 'ask', rev, lastRev: !!rev, missMsg: '' });
@@ -540,7 +467,7 @@ function dcShow(p, rev = null, soon = false) {
   // shown from the worker's message: focusing at once would force the new layout inside that task (~25-35 ms at 4x
   // CPU the first time), so focus once it is painted, unless the player has moved on (perf14)
   const gen = DC.gen, go = () => {
-    const a = document.activeElement, r = dcEl('declarer');
+    const a = document.activeElement, r = trEl('declarer');
     if (gen === DC.gen && DC.p === p && DC.phase === 'ask' && r && (!a || a === document.body || r.contains(a) || !a.getClientRects().length)) dcFocus();
   };
   if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
@@ -569,9 +496,8 @@ function dcNext() {
   dcAsk();
 }
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the problem-finding worker
-  importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'ddplay.js', '../wasm/compiled.js');
+  importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'trainer.js', 'ddplay.js', '../wasm/compiled.js');
   let mod = null, solve = null;
-  const descs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } }; // = callDescriptions (js/render.js)
   self.onmessage = async e => {
     const m = e.data;
     if (m && m.wasm) { mod = mod || m.wasm; return; }
@@ -584,23 +510,22 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') { //
       const t0 = Date.now();
       let p = null;
       while (!p && Date.now() - t0 < 20000) p = await dcMake(solve, Math.random, 1, null, m.group || 'all');
-      self.postMessage({ gen: m.gen, p, descs: p ? descs(p.auction, p.vul) : null }); // the calls explained here, not on the page (perf14)
+      self.postMessage({ gen: m.gen, p, descs: p ? trDescs(p.auction, p.vul) : null }); // the calls explained here, not on the page (perf14)
     } catch (err) { self.postMessage({ gen: m.gen, p: null, error: String(err && err.message || err) }); }
   };
 }
 
 function dcRenderScore() {
-  const st = dcStats(), el = dcEl('dcScore'); if (!el) return;
-  const m = dcMiss().length, o = dcEl('dcGroup') && dcEl('dcGroup').querySelector('option[value="missed"]');
+  const st = dcStats(), el = trEl('dcScore'); if (!el) return;
+  const m = dcMiss().length, o = trEl('dcGroup') && trEl('dcGroup').querySelector('option[value="missed"]');
   el.textContent = [st.n ? `Right ${st.good} of ${st.n} (${Math.round(100 * st.good / st.n)}%) · streak ${st.streak}` : '', m ? `to review ${m}` : ''].filter(Boolean).join(' · ');
   if (o) o.textContent = `Review missed (${m})`;
-  if (dcEl('dcGroup') && dcEl('dcGroup').value !== DC.group) dcEl('dcGroup').value = DC.group;
+  if (trEl('dcGroup') && trEl('dcGroup').value !== DC.group) trEl('dcGroup').value = DC.group;
 }
-const dcN = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function dcRender() {
-  if (!dcEl('declarer')) return;
+  if (!trEl('declarer')) return;
   dcRenderScore();
-  const info = dcEl('dcInfo'), tab = dcEl('dcTable'), box = dcEl('dcResult'), auc = dcEl('dcAuction');
+  const info = trEl('dcInfo'), tab = trEl('dcTable'), box = trEl('dcResult'), auc = trEl('dcAuction');
   if (DC.phase === 'empty') {
     info.innerHTML = '<p class="note" role="status">No missed problems to review. A problem you get wrong is saved here and comes back after a day or a few other problems.</p><div class="row"><button class="btn" data-dcnew="1">New problems</button></div>';
     tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = ''; setHTML(auc, '');
@@ -615,7 +540,7 @@ function dcRender() {
   const need = 6 + c.level, left = Math.max(0, need - p.won.decl);
   const trickNo = p.tricks.filter(x => x.cards.length === 4).length + 1;
   info.innerHTML = `<p class="dc-head">${DC.rev ? '<span class="note">Review: a problem you missed before.</span><br>' : ''}${contractHTML(c)}, ${vulText(p.vul)}. You are declarer (South).<br>
-    Trick ${trickNo}. You have ${dcN(p.won.decl, 'trick')}, the defence ${p.won.def}; you need ${need}${p.won.decl ? ` (${left} more)` : ''}.<br>
+    Trick ${trickNo}. You have ${trN(p.won.decl, 'trick')}, the defence ${p.won.def}; you need ${need}${p.won.decl ? ` (${left} more)` : ''}.<br>
     ${done ? '' : `<b>Find the best card ${mover === 'N' ? 'from dummy' : 'from your hand'}.</b>`}</p>`;
   info.innerHTML += done ? '' : dcCountHTML(p);
   const rem = s => { const used = new Set(); p.tricks.forEach(t => t.cards.forEach(x => used.add(x.card))); return p.hands[s].filter(x => !used.has(x)); };
@@ -635,27 +560,26 @@ function dcRender() {
   setHTML(auc, `<div class="dc-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${dcTricksHTML(p)}`); // the same before and after the answer: not rebuilt (perf14)
   box.innerHTML = done ? dcResultHTML() : '';
 }
-const dcSy = s => `<span class="${s === 'H' || s === 'D' ? 'red ' : ''}s-${s}">${SYM[s]}</span>`;
 // "Count your tricks": what declarer can know now, folded away until asked for
 function dcCountHTML(p) {
   const k = p.count; if (!k) return '';
   const rest = 40 - k.you - k.dummy, li = [], need = Math.max(0, 6 + p.contract.level - p.won.decl);
   const sure = SUITS.reduce((n, s) => n + k.sure[s], 0);
-  li.push(`Sure tricks (top winners) from here: ${SUITS.filter(s => k.sure[s]).map(s => `${dcSy(s)} ${k.sure[s]}`).join(', ') || 'none'}, ${sure} in all; ${need ? `you need ${need} more` : 'the contract is already made'}.`);
-  if (k.trumpsOut > 0) li.push(`The defenders still hold ${dcN(k.trumpsOut, 'trump')}.`);
+  li.push(`Sure tricks (top winners) from here: ${SUITS.filter(s => k.sure[s]).map(s => `${trSuit(s)} ${k.sure[s]}`).join(', ') || 'none'}, ${sure} in all; ${need ? `you need ${need} more` : 'the contract is already made'}.`);
+  if (k.trumpsOut > 0) li.push(`The defenders still hold ${trN(k.trumpsOut, 'trump')}.`);
   li.push(`You hold ${k.you} HCP and dummy ${k.dummy}, so the defenders have ${rest} between them.`);
   const { lo, hi } = dcRange(k), A = k.W || { min: 0, max: 37 }, B = k.E || { min: 0, max: 37 };
   const rng = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
   if (lo <= hi && (lo > 0 || hi < rest)) li.push(`From the bidding (the robots' system, so roughly): West about ${rng(lo, hi)} HCP, East about ${rng(rest - hi, rest - lo)}.`);
   else if (lo > hi) li.push(`The bidding doesn't add up: West showed about ${rng(A.min, Math.min(A.max, rest))} HCP, East about ${rng(B.min, Math.min(B.max, rest))}.`);
   for (const [who, x] of [['West', k.W], ['East', k.E]]) {
-    const lens = x ? SUITS.filter(s => x.len[s] >= 4).map(s => `${x.len[s]}+ ${dcSy(s)}`) : [];
+    const lens = x ? SUITS.filter(s => x.len[s] >= 4).map(s => `${x.len[s]}+ ${trSuit(s)}`) : [];
     if (lens.length) li.push(`${who}'s suits in the auction: ${lens.join(', ')}.`);
   }
-  const pl = (cs, who) => cs.length ? `${who} has played ${cs.map(dcCard).join(' ')} (${cs.reduce((n, x) => n + DC_HCP[x[1]], 0)} HCP).` : '';
+  const pl = (cs, who) => cs.length ? `${who} has played ${cs.map(trCard).join(' ')} (${cs.reduce((n, x) => n + TR_HCP[x[1]], 0)} HCP).` : '';
   const a = pl(k.played.W, 'West'), b = pl(k.played.E, 'East');
   if (a || b) li.push([a, b].filter(Boolean).join(' '));
-  for (const o of k.outs) li.push(`${SEAT_NAME[o.seat]} showed out of ${dcSy(o.suit)} at trick ${o.trick}.`);
+  for (const o of k.outs) li.push(`${SEAT_NAME[o.seat]} showed out of ${trSuit(o.suit)} at trick ${o.trick}.`);
   return `<details class="dc-count"><summary>Count your tricks</summary><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
 }
 function dcTricksHTML(p) {
@@ -663,7 +587,7 @@ function dcTricksHTML(p) {
   if (!full.length) return '';
   const rows = full.map((tr, n) => {
     const w = trickWinner(tr, p.contract.strain);
-    return `<li><span class="note">${n + 1}.</span> ${tr.cards.map(pc => `<span class="${pc.seat === w ? 'dc-win' : ''}" title="${SEAT_NAME[pc.seat]}">${pc.seat}&nbsp;${dcCard(pc.card)}</span>`).join(' ')}</li>`;
+    return `<li><span class="note">${n + 1}.</span> ${tr.cards.map(pc => `<span class="${pc.seat === w ? 'dc-win' : ''}" title="${SEAT_NAME[pc.seat]}">${pc.seat}&nbsp;${trCard(pc.card)}</span>`).join(' ')}</li>`;
   }).join('');
   const open = typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches;
   return `<details class="dc-tricks"${open ? ' open' : ''}><summary>Tricks so far (${full.length})</summary><ol>${rows}</ol></details>`;
@@ -672,29 +596,29 @@ function dcLineHTML(line) {
   const rows = []; let row = [];
   const start = DC.p.tricks.length && DC.p.tricks[DC.p.tricks.length - 1].cards.length < 4 ? DC.p.tricks[DC.p.tricks.length - 1].cards.length : 0;
   let k = start;
-  for (const x of line) { row.push(`${x.seat}&nbsp;${dcCard(x.card)}`); if (++k % 4 === 0) { rows.push(row.join(' ')); row = []; } }
+  for (const x of line) { row.push(`${x.seat}&nbsp;${trCard(x.card)}`); if (++k % 4 === 0) { rows.push(row.join(' ')); row = []; } }
   if (row.length) rows.push(row.join(' '));
   return rows.map(r => `<li>${r}</li>`).join('');
 }
 function dcResultHTML() {
   const p = DC.p, c = p.contract, dd = p.dd, base = p.won.decl, need = 6 + c.level, pick = DC.pick;
   const hi = dd[p.best[0]], mine = dd[pick], right = mine === hi;
-  const res = n => (base + n >= need ? `makes ${contractHTML(c, true)}${base + n > need ? ' with ' + dcN(base + n - need, 'overtrick') : ''}` : `goes ${need - base - n} down`);
-  const bestTxt = p.best.length === 1 ? dcCard(p.best[0]) : p.best.length <= 4 ? dcSort(p.best).map(dcCard).join(' ') + ' (any of them)' : 'the right cards';
+  const res = n => (base + n >= need ? `makes ${contractHTML(c, true)}${base + n > need ? ' with ' + trN(base + n - need, 'overtrick') : ''}` : `goes ${need - base - n} down`);
+  const bestTxt = p.best.length === 1 ? trCard(p.best[0]) : p.best.length <= 4 ? trSort(p.best).map(trCard).join(' ') + ' (any of them)' : 'the right cards';
   const head = right
-    ? `<p class="dc-ok"><b>Right.</b> ${dcCard(pick)} gives you ${base + hi} tricks: it ${res(hi)}.</p>`
-    : `<p class="dc-bad"><b>${dcCard(pick)} costs ${dcN(hi - mine, 'trick')}.</b> It gives you ${base + mine} tricks (${res(mine)}); ${bestTxt} ${p.best.length === 1 ? 'gives' : 'give'} ${base + hi} (${res(hi)}).</p>`;
+    ? `<p class="dc-ok"><b>Right.</b> ${trCard(pick)} gives you ${base + hi} tricks: it ${res(hi)}.</p>`
+    : `<p class="dc-bad"><b>${trCard(pick)} costs ${trN(hi - mine, 'trick')}.</b> It gives you ${base + mine} tricks (${res(mine)}); ${bestTxt} ${p.best.length === 1 ? 'gives' : 'give'} ${base + hi} (${res(hi)}).</p>`;
   const by = new Map();
   for (const x of p.legal) { const t = base + dd[x]; if (!by.has(t)) by.set(t, []); by.get(t).push(x); }
-  const rows = [...by.entries()].sort((a, b) => b[0] - a[0]).map(([t, cs]) => `<tr><td class="num">${t}</td><td>${dcSort(cs).map(x => `<span class="${x === pick ? 'dc-youc' : ''}">${dcCard(x)}</span>`).join(' ')}</td></tr>`).join('');
+  const rows = [...by.entries()].sort((a, b) => b[0] - a[0]).map(([t, cs]) => `<tr><td class="num">${t}</td><td>${trSort(cs).map(x => `<span class="${x === pick ? 'dc-youc' : ''}">${trCard(x)}</span>`).join(' ')}</td></tr>`).join('');
   const sm = p.samp, wrong = p.legal.filter(x => dd[x] < hi);
   const goodAvg = Math.min(...p.best.map(x => sm.avg[x])), bw = wrong.slice().sort((a, b) => sm.avg[b] - sm.avg[a])[0];
   const one = p.best.length === 1;
-  const samp = `Not a guess: on ${sm.n} layouts of the defenders' hands that fit the auction and the play so far (weighted by how well they explain the defenders' cards), ${one ? dcCard(p.best[0]) : 'the right cards'} average${one ? 's' : ''} ${one ? '' : 'at least '}${(base + goodAvg).toFixed(1)} tricks${one ? `, and is the best card on ${sm.top[p.best[0]]} of the ${sm.n} layouts (counted unweighted)` : ''}; the best wrong card, ${dcCard(bw)}, averages ${(base + sm.avg[bw]).toFixed(1)}.`;
+  const samp = `Not a guess: on ${sm.n} layouts of the defenders' hands that fit the auction and the play so far (weighted by how well they explain the defenders' cards), ${one ? trCard(p.best[0]) : 'the right cards'} average${one ? 's' : ''} ${one ? '' : 'at least '}${(base + goodAvg).toFixed(1)} tricks${one ? `, and is the best card on ${sm.top[p.best[0]]} of the ${sm.n} layouts (counted unweighted)` : ''}; the best wrong card, ${trCard(bw)}, averages ${(base + sm.avg[bw]).toFixed(1)}.`;
   const lesson = DC_LESSON[p.kind.id];
-  const robot = p.robot === pick ? '' : dcRobotWrong(p) ? ` The robot declarer played ${dcCard(p.robot)} here, which costs ${dcN(hi - dd[p.robot], 'trick')}.` : ` The robot declarer played ${dcCard(p.robot)}.`;
+  const robot = p.robot === pick ? '' : trRobotWrong(p) ? ` The robot declarer played ${trCard(p.robot)} here, which costs ${trN(hi - dd[p.robot], 'trick')}.` : ` The robot declarer played ${trCard(p.robot)}.`;
   const lineOf = x => p.lines.find(l => l.cards.includes(x));
-  const nat = dcNatural({ play: { tricks: p.tricks } }, p.legal).filter(x => dd[x] < hi).sort((a, b) => dd[b] - dd[a] || rankOf(a) - rankOf(b));
+  const nat = trNatural({ play: { tricks: p.tricks } }, p.legal).filter(x => dd[x] < hi).sort((a, b) => dd[b] - dd[a] || rankOf(a) - rankOf(b));
   const other = right ? (dd[p.robot] < hi ? p.robot : nat[0] || wrong[0]) : p.best.slice().sort((a, b) => rankOf(a) - rankOf(b))[0];
   const lineFor = x => { const L = lineOf(x); if (!L) return null; const y = L.line[0].card; return L.line.map(e => e.card === y ? { ...e, card: x } : e.card === x ? { ...e, card: y } : e); };
   const L1 = lineFor(pick), L2 = lineFor(other);
@@ -704,17 +628,17 @@ function dcResultHTML() {
     <table class="bp-cmp dc-cards"><tr><th class="num">Tricks</th><th>Your card</th></tr>${rows}</table>
     <p class="note">Tricks for you in the whole deal, double dummy (every hand known), after each card. ${samp}</p>
     <p class="note">Each line: best play by everyone (double dummy) from your card on.</p>
-    <div class="dc-lines">${lineBox(L1, `After your ${dcCard(pick)}:`)}${lineBox(L2, `After ${dcCard(other)} (${right ? 'wrong' : 'right'}):`)}</div>
+    <div class="dc-lines">${lineBox(L1, `After your ${trCard(pick)}:`)}${lineBox(L2, `After ${trCard(other)} (${right ? 'wrong' : 'right'}):`)}</div>
     <details class="lt-deal"><summary>The deal</summary>${dcDiagramHTML()}</details>
     <div class="row"><button class="btn primary" data-dcnext="1">Next problem</button></div></div>`;
 }
 function dcDiagramHTML() {
-  const H = DC.p.hands, pts = cs => cs.reduce((n, x) => n + (DC_HCP[x[1]] || 0), 0);
+  const H = DC.p.hands, pts = cs => cs.reduce((n, x) => n + (TR_HCP[x[1]] || 0), 0);
   const h = s => `<div><div class="lbl">${SEAT_NAME[s]} · ${pts(H[s])} HCP</div>${rowsHTML(H[s])}</div>`;
   return `<div class="diagram dc-deal"><div></div>${h('N')}<div></div>${h('W')}<div class="lbl">${contractHTML(DC.p.contract)}</div>${h('E')}<div></div>${h('S')}<div></div></div>`;
 }
 function dcFocus() {
-  const r = dcEl('declarer'); if (!r || !DC.on) return;
+  const r = trEl('declarer'); if (!r || !DC.on) return;
   const b = r.querySelector(DC.phase === 'done' ? '[data-dcnext]' : DC.phase === 'empty' ? '[data-dcnew]' : '#dcTable .rk.play');
   if (!b) return;
   b.focus({ preventScroll: true });
@@ -725,7 +649,7 @@ function dcChoose(card) {
   DC.pick = card; DC.phase = 'done';
   const right = DC.p.dd[card] === DC.p.dd[DC.p.best[0]], st = dcStats(), now = Date.now();
   // a saved problem shown before it is due (Review missed) is practice: not in the score, and it can't move up a box
-  const old = DC.rev && dcMiss().find(x => x.id === DC.rev), due = !old || dcMissDue(old, now, st.n);
+  const old = DC.rev && dcMiss().find(x => x.id === DC.rev), due = !old || trMissDue(old, now, st.n);
   if (due) {
     st.n++; if (right) { st.good++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
     if (typeof Local !== 'undefined') Local.set('bridge-dc', st);
@@ -744,25 +668,25 @@ function dcClick(e) {
   if (b.id === 'dcLeave') dcLeave();
   else if (d.play) dcChoose(d.play);
   else if (d.dcnext) dcNext();
-  else if (d.dcnew) { dcGroupReset(); dcNext(); if (dcEl('dcGroup')) dcEl('dcGroup').focus({ preventScroll: true }); } // (the first card takes focus when the problem comes)
+  else if (d.dcnew) { dcGroupReset(); dcNext(); if (trEl('dcGroup')) trEl('dcGroup').focus({ preventScroll: true }); } // (the first card takes focus when the problem comes)
   else if (d.dcretry) { Object.assign(DC, { err: '', fails: 0, noW: false, want: 0 }); DC.gen++; dcDrop(); dcNext(); }
-  else if (d.alert) { if (dcEl('explainPop')) hideExplain(); else showExplain(b, d.alert); }
+  else if (d.alert) { if (trEl('explainPop')) hideExplain(); else showExplain(b, d.alert); }
   else return;
   e.stopPropagation();
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-declarer]')) startDeclarer(); });
   window.addEventListener('keydown', e => {
-    const el = dcEl('declarer');
-    if (!el || el.classList.contains('hidden') || (dcEl('modalRoot') && dcEl('modalRoot').firstChild)) return;
+    const el = trEl('declarer');
+    if (!el || el.classList.contains('hidden') || (trEl('modalRoot') && trEl('modalRoot').firstChild)) return;
     e.stopPropagation();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Escape') { if (dcEl('explainPop')) hideExplain(); else dcLeave(); return; }
+    if (e.key === 'Escape') { if (trEl('explainPop')) hideExplain(); else dcLeave(); return; }
     if (e.repeat) { e.preventDefault(); return; }
     if (/input|select|textarea/i.test(e.target.tagName || '')) return;
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#declarer .agrid [data-alert]')) { e.preventDefault(); if (dcEl('explainPop')) hideExplain(); else showExplain(e.target, e.target.dataset.alert); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#declarer .agrid [data-alert]')) { e.preventDefault(); if (trEl('explainPop')) hideExplain(); else showExplain(e.target, e.target.dataset.alert); return; }
     if (DC.phase === 'done' && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); dcNext(); }
   }, true);
 }
 
-if (typeof module !== 'undefined') module.exports = { dcProbClean, dcMissClean, dcMissAdd, dcMissGrade, dcMissPick, dcMissDue, dcMissId, dcMissText, DC_MISS, dcRange, dcGroupOf, DC_GROUPS, dcCount, dcClasses, dcLine, dcNatural, dcAuction, dcTurn, dcTry, dcWon, dcJob, dcKind, dcSampled, dcFind, dcMake, dcRobotWrong, dcTrumpsOut, DC_OPTS, DC_MARGIN, DC_LESSON };
+if (typeof module !== 'undefined') module.exports = { dcProbClean, dcMissClean, dcMissAdd, dcMissGrade, dcMissPick, dcMissDue: trMissDue, dcMissId: trMissId, dcMissText, DC_MISS, dcRange, dcGroupOf, DC_GROUPS, dcCount, dcClasses: trClasses, dcLine, dcNatural: trNatural, dcAuction: trAuction, dcTurn: trTurn, dcTry: trTry, dcWon: trWon, dcJob: trJob, dcKind, dcSampled, dcFind, dcMake, dcRobotWrong: trRobotWrong, dcTrumpsOut, DC_OPTS, DC_MARGIN: TR_MARGIN, DC_LESSON };

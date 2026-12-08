@@ -176,7 +176,6 @@
 <script src="js/min/autoplay.js"></script><!-- feature: autoplay -->
 <script src="js/min/showpoints.js"></script><!-- feature: showpoints -->
 <script src="js/min/skip.js"></script><!-- feature: skip -->
-<script src="js/min/leadtrainer.js"></script><!-- feature: leadtrainer -->
 <script src="js/min/playfrom.js"></script><!-- feature: playfrom -->
 <script src="js/min/rubber.js"></script><!-- feature: rubber -->
 <script src="js/min/minibridge.js"></script><!-- feature: minibridge -->
@@ -195,13 +194,13 @@
 // sw.js keeps them for offline use (CORE). A tap on one of their buttons before its file has run opens the screen when it has.
 (() => {
   const L = [['js/min/card.js', '[data-syscard]', 'showSystemCard'],
-    ['js/min/flashcards.js', '#flashBtn, [data-flashcards]', 'startFlashcards'], ['js/min/counting.js', '[data-counting]', 'startCounting'], ['js/min/scoring.js', '[data-scoring]', 'startScoring'],
-    ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer'],
+    ['js/min/flashcards.js', '#flashBtn, [data-flashcards]', 'startFlashcards'], ['js/min/trainer.js', '[data-counting], [data-defence], [data-declarer]', ''] /* feature: trainer (their shared helpers) */, ['js/min/counting.js', '[data-counting]', 'startCounting'], ['js/min/scoring.js', '[data-scoring]', 'startScoring'],
+    ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer'], ['js/min/leadtrainer.js', '[data-leadtrainer]', 'startLeadTrainer'], // round 37: lead practice too (5.9 KB gzipped less before the home page works)
     ['js/min/conventions.js', '[data-conv]', 'startConventions'], ['js/min/bidreview.js', '[data-bidreview]', ''],
     ['js/min/progress.js', '[data-progress]', 'showProgress'], ['js/min/solver.js', '[data-solver]', 'startSolver'], ['js/min/handeval.js', '[data-handeval]', 'startHandEval'], ['js/min/picture.js', '[data-pic]', '']]; // features: conventions, bidreview (no button: the hand record calls it), progress, solver, handeval, picture (no button of its own: it adds Image to the hand record) (after the load event too)
   // round 29: the files from Conventions on (conventions, bidreview, progress, solver, handeval) load once the page has (its load event), not with the screens: a slow first visit's
   // load is no longer held up by them; a tap on Conventions or Your progress before then loads that file at once.
-  const LATER = 6, ready = {}, added = {}; let want = null;
+  const LATER = 8, ready = {}, added = {}; let want = null;
   const takeRequest = src => {
     if (want?.src !== src) return null;
     const request = want; want = null;

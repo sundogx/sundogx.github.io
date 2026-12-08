@@ -45,7 +45,7 @@ for (const S of SCREENS) for (const vp of ['phone', 'desktop']) {
   check(await X(`${V}.miss.length === 0 && !${V}.rev && !/missed/.test(document.getElementById('${P}Score').textContent)`), 'junk in storage dropped, no review');
   check(await X(`document.querySelector('#${P}Group option[value="missed"]').textContent === 'Review missed (0)'`), 'menu: Review missed (0)');
   // a wrong card: saved
-  const Q = await X(`({ legal: ${V}.p.legal, dd: ${V}.p.dd, best: ${V}.p.best, id: ${P}MissId(${V}.p) })`);
+  const Q = await X(`({ legal: ${V}.p.legal, dd: ${V}.p.dd, best: ${V}.p.best, id: trMissId(${V}.p) })`);
   const wrong = Q.legal.find(c => Q.dd[c] < Q.dd[Q.best[0]]);
   await tap(`#${P}Table [data-play="${wrong}"]`);
   const saved = await ev(S => JSON.parse(localStorage.getItem(S.key)), S);
@@ -58,7 +58,7 @@ for (const S of SCREENS) for (const vp of ['phone', 'desktop']) {
   const oldGen = await X(`${V}.gen`);
   await page.selectOption(`#${P}Group`, 'missed');
   await tap(`[data-${P}next]`);
-  check(await X(`${V}.phase === 'ask' && ${V}.rev === ${JSON.stringify(Q.id)} && ${P}MissId(${V}.p) === ${JSON.stringify(Q.id)} && !${V}.w`), 'Review missed: the saved problem, no worker');
+  check(await X(`${V}.phase === 'ask' && ${V}.rev === ${JSON.stringify(Q.id)} && trMissId(${V}.p) === ${JSON.stringify(Q.id)} && !${V}.w`), 'Review missed: the saved problem, no worker');
   check(await X(`/Review: a problem you missed before\\./.test(document.getElementById('${P}Info').textContent) && localStorage.getItem('bridge-${P}-group') !== 'missed'`), 'Review note shown; the review choice is not kept');
   await X(`(${P}Got({ gen: ${oldGen}, p: { junk: 1 } }), 1)`);
   check(await X(`${V}.phase === 'ask' && ${V}.rev && !${V}.ahead`), 'late message from the old worker ignored');

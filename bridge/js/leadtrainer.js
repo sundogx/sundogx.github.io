@@ -371,8 +371,9 @@ document.addEventListener('keydown', e => { // N for the next deal once the anal
   if (LT.on && e.key === 'Escape' && !(ltEl('modalRoot') && ltEl('modalRoot').firstChild)) { if (ltEl('explainPop')) hideExplain(); else leaveLeadTrainer(); return; }
   if (!LT.on || LT.phase !== 'done' || e.ctrlKey || e.metaKey || e.altKey || /input|textarea|select/i.test(e.target.tagName || '')) return;
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); ltNext(); }
-});
+}, true); // capture: this file now loads after app.js (perf15 loader), and its Escape must still see an open window before app.js closes it
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-leadtrainer]')) startLeadTrainer(); });
 }
 // the practice table's More menu offers it at practice tables only
 const LeadTrainer = { render(t) { const b = ltEl('ltMoreBtn'); if (b) b.classList.toggle('hidden', !(t && t.local)); } };
+if (typeof document !== 'undefined' && typeof T !== 'undefined') LeadTrainer.render(T); // loaded after the first render: show the More menu's button at a practice table already open
