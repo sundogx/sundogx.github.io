@@ -6,8 +6,8 @@ import { DurableObject } from 'cloudflare:workers';
 import * as G from './game.js';
 import { BoardStore } from './board-store.js';
 import { cleanName, idFromSecret, tableStub, lobbyStub, hex } from './util.js';
+import { IDLE_DELETE_MS, live, staleMs, setTestKnobs, idleLimit, deadline, ACTIONS, progressMark, announceBoth, tidyPresence, passHost, hostDue, awayBlocking, freeDue, human, seatOf, seatedIds, leftOf } from './table-rules.js';
 const MARKED = new Set(['card', 'call', 'next']); // moves checked against the mark the page sends (pm)
-import { IDLE_DELETE_MS, live, staleMs, setTestKnobs, idleLimit, deadline, ACTIONS, progressMark, announceBoth, tidyPresence, passHost, hostDue, awayBlocking, freeDue } from './table-rules.js';
 
 const { SEATS, A } = G;
 G.setClaimDefer(true); // a claim the robots can't settle in one search is worked out over several alarms (claimThink)
@@ -22,7 +22,11 @@ const HELLO_WAIT_MS = 20e3;              // a connection that hasn't said hello 
 const MAX_SOCKETS = 80;    // connections per table (players, onlookers, and ones that haven't said hello yet)
 const MAX_ONLOOKERS = 60;  // onlookers' connections per table, so players can always get in
 const MAX_PER_IP = 12;     // connections per table from one address
-const histSig = h => h.length + ':' + (h.length ? h[h.length - 1].board : 0);
+const lastBoard = h => h.length ? h[h.length - 1].board : 0;
+const histSig = h => h.length + ':' + lastBoard(h);
+// What syncOther needs to know of the sender's copy of the other room's boards.
+const knownOf = o => ({ known: histSig(o), knownLast: lastBoard(o) });
+const closeWs = (ws, code, why) => { try { ws.close(code, why); } catch (e) { } };
 // The other room runs code from before syncOther (during a deploy, or after a rollback): use the old calls.
 const oldRpc = e => /syncOther/.test(String(e && e.message));
 // A copy of the other room's boards with its new ones added, kept to the last MAX_BOARDS as that room keeps them.
@@ -79,9 +83,8 @@ export class TableRoom extends DurableObject {
   // copy of the sender's boards is out of step: send them all, setOther), or null (closed).
   async syncOther(m) {
     if (!this.t) return null;
-    let need = false;
-    if (!m.add) { /* only asking (pullOther) */ } else if (histSig(this.other) === m.prev) await this.gotOther(addBoards(this.other, m.add));
-    else need = true;
+    const need = !!m.add && histSig(this.other) !== m.prev; // (no add: only asking, pullOther)
+    if (m.add && !need) await this.gotOther(addBoards(this.other, m.add));
     if (!this.t) return null;
     const h = this.t.history;
     const r = histSig(h) === m.known ? { same: true } : { prev: m.known, add: h.slice(m.knownLast ? h.findLastIndex(x => x.board === m.knownLast) + 1 : 0) };
@@ -102,7 +105,7 @@ export class TableRoom extends DurableObject {
     const stub = tableStub(this.env, t.match.otherCode);
     if (!oldHistory) return stub.setOther(t.history).then(h => this.gotOther(h));
     const h = t.history, last = oldHistory.length ? oldHistory[oldHistory.length - 1] : null;
-    const o = this.other, m = { prev: histSig(oldHistory), add: h.slice(last ? h.lastIndexOf(last) + 1 : 0), known: histSig(o), knownLast: o.length ? o[o.length - 1].board : 0 };
+    const m = { prev: histSig(oldHistory), add: h.slice(last ? h.lastIndexOf(last) + 1 : 0), ...knownOf(this.other) };
     return stub.syncOther(m).then(r => this.syncedOther(r, t), e => { if (!oldRpc(e)) throw e; return this.sendOther(t, null); });
   }
   // The other room's boards, for a room that may have missed an update (asked when someone connects, at most twice a minute).
@@ -110,9 +113,8 @@ export class TableRoom extends DurableObject {
   pullOther() {
     const t = this.t; if (!t || !t.match || Date.now() - (this.pulledAt || 0) < 30e3) return;
     this.pulledAt = Date.now();
-    const o = this.other;
     const stub = tableStub(this.env, t.match.otherCode);
-    stub.syncOther({ add: null, known: histSig(o), knownLast: o.length ? o[o.length - 1].board : 0 })
+    stub.syncOther({ add: null, ...knownOf(this.other) })
       .then(r => this.syncedOther(r, t), e => { if (!oldRpc(e)) throw e; return stub.getHistory().then(h => this.gotOther(h)); }).catch(e => console.error(e));
   }
   async gotOther(history) {
@@ -136,13 +138,14 @@ export class TableRoom extends DurableObject {
     await this.ctx.storage.deleteAlarm(); this.alarmAt = null;
     await this.ctx.storage.deleteAll();
     lobbyStub(this.env).remove(code).catch(() => { });
-    for (const ws of this.ctx.getWebSockets()) { this.sendTo(ws, { type: 'notfound', closed: true, msg: why }); try { ws.close(1000, 'closed'); } catch (e) { } }
+    this.closeAll(why);
   }
+  closeAll(why) { for (const ws of this.ctx.getWebSockets()) { this.sendTo(ws, { type: 'notfound', closed: true, msg: why }); closeWs(ws, 1000, 'closed'); } }
   // Site owner's purge: like shutdown, but also wipes storage when the table never loaded.
   async purge(why) {
     const code = this.t && this.t.id;
     if (this.t) await this.shutdown(why);
-    else { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); for (const ws of this.ctx.getWebSockets()) { this.sendTo(ws, { type: 'notfound', closed: true, msg: why }); try { ws.close(1000, 'closed'); } catch (e) { } } }
+    else { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); this.closeAll(why); }
     return code || null;
   }
   async closeBy(uid) { if (this.t && (this.t.host === uid || this.t.createdBy === uid)) await this.shutdown('The match was closed.'); }
@@ -170,16 +173,14 @@ export class TableRoom extends DurableObject {
     let socks = this.ctx.getWebSockets().filter(w => w.readyState === 1);
     if (socks.length >= MAX_SOCKETS) { // make room: drop connections that never said who they are
       const now = Date.now();
-      for (const w of socks) { const a = this.att(w) || {}; if (!a.uid && now - (a.at || 0) > HELLO_WAIT_MS) try { w.close(1008, 'no hello'); } catch (e) { } }
+      for (const w of socks) { const a = this.att(w) || {}; if (!a.uid && now - (a.at || 0) > HELLO_WAIT_MS) closeWs(w, 1008, 'no hello'); }
       socks = this.ctx.getWebSockets().filter(w => w.readyState === 1);
     }
     if (socks.length >= MAX_SOCKETS) return new Response('This table is full of onlookers. Try again later.', { status: 429 });
     const ip = req.headers.get('cf-connecting-ip') || '';
     // new connections from one address: 10 at once, then 5 a second (each one that says hello updates everyone)
-    if (ip && !this.allow('c:' + ip, false, 0.5)) return new Response('Too many connections from your address. Try again later.', { status: 429 });
-    if (ip && socks.filter(w => (this.att(w) || {}).ip === ip).length >= MAX_PER_IP) return new Response('Too many connections from your address. Try again later.', { status: 429 });
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair);
+    if (ip && (!this.allow('c:' + ip, false, 0.5) || socks.filter(w => (this.att(w) || {}).ip === ip).length >= MAX_PER_IP)) return new Response('Too many connections from your address. Try again later.', { status: 429 });
+    const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     this.setAtt(server, { uid: null, name: '', sid: hex(8), ip, at: Date.now() }); // sid: this connection, for rate limits
     return new Response(null, { status: 101, webSocket: client });
@@ -190,7 +191,7 @@ export class TableRoom extends DurableObject {
     if (typeof raw !== 'string' || raw.length > MAX_MSG) { this.complain(ws, 'That message was too long, so it was ignored.'); return; }
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
-    if (!this.t) { this.sendTo(ws, { type: 'notfound' }); try { ws.close(1000, 'not found'); } catch (e) { } return; }
+    if (!this.t) { this.sendTo(ws, { type: 'notfound' }); closeWs(ws, 1000, 'not found'); return; }
 
     if (m.type === 'hello') {
       const secret = String(m.secret || '');
@@ -205,21 +206,20 @@ export class TableRoom extends DurableObject {
       if (prev.tt != null) att.tt = prev.tt;
       if (!this.t) return; // the table may have closed while the hash was worked out
       // a full table of onlookers turns further onlookers away (players can always get to their seats)
-      if (!SEATS.some(s => this.t.seats[s] && this.t.seats[s].kind === 'human' && this.t.seats[s].id === att.uid) && !(this.t.left && Object.hasOwn(this.t.left, att.uid))) {
-        const seated = new Set(SEATS.map(s => this.t.seats[s]).filter(o => o && o.kind === 'human').map(o => o.id));
-        const kibs = this.ctx.getWebSockets().filter(w => { if (w === ws || w.readyState !== 1) return false; const a = this.att(w) || {}; return a.uid && !seated.has(a.uid) && !this.stale(w, a); }).length;
-        if (kibs >= MAX_ONLOOKERS) { this.sendTo(ws, { type: 'error', msg: 'This table is full of onlookers. Try again later.' }); try { ws.close(1008, 'full'); } catch (e) { } return; }
+      if (!seatOf(this.t, att.uid) && !(this.t.left && Object.hasOwn(this.t.left, att.uid))) {
+        const seated = seatedIds(this.t);
+        if (this.present(ws).filter(a => !seated.has(a.uid)).length >= MAX_ONLOOKERS) { this.sendTo(ws, { type: 'error', msg: 'This table is full of onlookers. Try again later.' }); closeWs(ws, 1008, 'full'); return; }
       }
       const cur = this.att(ws) || {}; // (read again: a broadcast during the hash may have moved this connection's sync on)
-      if (cur.uid && cur.uid !== att.uid) { att.hl = 0; att.ol = 0; att.cl = 0; } // a new identity starts its sync from scratch
-      else { att.hl = cur.hl || 0; att.hb = cur.hb; att.ol = cur.ol || 0; att.ob = cur.ob; att.cl = cur.cl || 0; }
+      // a new identity starts its sync from scratch
+      Object.assign(att, cur.uid && cur.uid !== att.uid ? { hl: 0, ol: 0, cl: 0 } : { hl: cur.hl || 0, hb: cur.hb, ol: cur.ol || 0, ob: cur.ob, cl: cur.cl || 0 });
       this.setAtt(ws, att);
       this.pullOther(); // a returning player may be the first to reconnect after a missed match update
       G.setMe({ id: att.uid });
       const seat = G.mySeat(this.t);
-      if (seat && ((this.t.away && this.t.away[seat]) || (this.t.subs && this.t.subs[seat]) || this.t.seats[seat].name !== att.name)) {
+      if (seat && (this.t.away?.[seat] || this.t.subs?.[seat] || this.t.seats[seat].name !== att.name)) {
         await this.apply(att, t => {
-          const wasSub = t.subs && t.subs[seat];
+          const wasSub = t.subs?.[seat];
           if (t.away) delete t.away[seat];
           if (t.subs) delete t.subs[seat];
           t.seats[seat].name = att.name;
@@ -228,7 +228,7 @@ export class TableRoom extends DurableObject {
         return;
       }
       // a seated player whose connection went without a close (see apply) gets marked away now
-      if (SEATS.some(s => { const o = this.t.seats[s]; return o && o.kind === 'human' && !(this.t.away && this.t.away[s]) && !this.here().has(o.id); })) { await this.apply(att, () => { }); return; }
+      if (this.unmarkedAway()) { await this.apply(att, () => { }); return; }
       this.broadcast(); // new viewer gets the table; everyone gets the new watcher count
       this.reportLobby();
       if (!this.robotPending()) await this.planAlarm(); // someone to play on with an away player: their stand-in may be due
@@ -259,7 +259,7 @@ export class TableRoom extends DurableObject {
 
   async webSocketClose(ws) {
     this.atts = null;
-    try { ws.close(1000); } catch (e) { }
+    closeWs(ws, 1000);
     await this.leftSocket(ws);
   }
   async webSocketError(ws) { this.atts = null; await this.leftSocket(ws); }
@@ -271,14 +271,11 @@ export class TableRoom extends DurableObject {
     // it was asked for a robot's card (friends mode): no answer can come now, so the robot plays at its due time
     // instead of waiting out THINK_MS (as dropStale does for a silent connection)
     const th = a.th ? this.getThink() : null;
-    if (th && !th.done && th.nonce === a.th.nonce) {
-      th.done = true; th.card = null;
-      if (Date.now() >= th.due) await this.setAlarm(Date.now());
-    }
+    if (th && !th.done && th.nonce === a.th.nonce) { th.done = true; th.card = null; if (Date.now() >= th.due) await this.setAlarm(Date.now()); }
     G.setMe({ id: a.uid || '' });
     const seat = a.uid ? G.mySeat(this.t) : null;
-    const stillHere = a.uid && this.ctx.getWebSockets().some(x => { if (x === ws || x.readyState !== 1) return false; const b = this.att(x) || {}; return b.uid === a.uid && !this.stale(x, b); });
-    if (seat && !stillHere && !(this.t.away && this.t.away[seat])) {
+    const stillHere = a.uid && this.present(ws).some(b => b.uid === a.uid);
+    if (seat && !stillHere && !this.t.away?.[seat]) {
       await this.apply(a, t => { t.away = { ...(t.away || {}), [seat]: Date.now() }; }, null, ws);
     } else if (a.uid && !stillHere && this.t.requests && this.t.requests[a.uid]) {
       await this.apply(a, t => { delete t.requests[a.uid]; }, null, ws); // left before the host answered
@@ -310,7 +307,7 @@ export class TableRoom extends DurableObject {
     // A seated player with no open connection is away, even if their close was never reported (a server restart
     // drops connections without telling the table), so their stand-in can come in time.
     t.away = t.away || {};
-    for (const s of SEATS) { const o = t.seats[s]; if (o && o.kind === 'human' && !here.has(o.id) && !t.away[s] && o.id !== u.uid) t.away[s] = Date.now(); }
+    for (const s of SEATS) { const o = t.seats[s]; if (human(o) && !here.has(o.id) && !t.away[s] && o.id !== u.uid) t.away[s] = Date.now(); }
     passHost(t, here);
     // number chat lines so each connection only receives the new ones
     t.chatN = t.chatN || 0;
@@ -328,24 +325,24 @@ export class TableRoom extends DurableObject {
     }
     this.broadcast(exclude);
     this.reportLobby();
-    if (t.match && histSig(t.history) !== sigBefore) {
-      this.sendOther(t, oldHistory).catch(e => console.error(e));
-    }
+    if (t.match && histSig(t.history) !== sigBefore) this.sendOther(t, oldHistory).catch(e => console.error(e));
     await this.scheduleRobot();
     return true;
   }
 
-  // The people with an open connection that has said hello.
-  here() {
-    const s = new Set();
-    for (const w of this.ctx.getWebSockets()) { const a = this.att(w); if (a && a.uid && w.readyState === 1 && !this.stale(w, a)) s.add(a.uid); }
-    return s;
+  // The attachments of the open connections that have said hello and aren't stale (but except).
+  present(except) {
+    const out = [];
+    for (const w of this.ctx.getWebSockets()) { if (w === except || w.readyState !== 1) continue; const a = this.att(w); if (a && a.uid && !this.stale(w, a)) out.push(a); }
+    return out;
   }
+  // The people with an open connection that has said hello.
+  here() { return new Set(this.present().map(a => a.uid)); }
 
   // Simple flood protection: about 10 actions a second, and 5 chat messages per 10 seconds, per person and per connection.
   // k scales the allowance (per address).
   allow(key, isChat, k = 1) {
-    this.rate = this.rate || new Map();
+    this.rate ??= new Map();
     const now = Date.now();
     let b = this.rate.get(key);
     if (!b) { b = { tokens: 20 * k, at: now, chat: [] }; this.rate.set(key, b); }
@@ -373,37 +370,32 @@ export class TableRoom extends DurableObject {
   robotPending() {
     const t = this.t; if (!t || t.claim || t.undoReq) return false;
     const ts = G.turnSeat(t); if (!ts) return false;
-    const ctrl = G.controllerOf(t, ts);
-    const o = G.occupant(t, ctrl);
+    const ctrl = G.controllerOf(t, ts), o = G.occupant(t, ctrl);
     // time is up: the robots finish the board for every seat, an empty one too (someone stood up mid-board), so
     // the board never waits for somebody to sit down; the seat stays empty for the next board
     if (t.timeUp && live(t)) return true;
-    return !!(o && (o.kind === 'robot' || (o.kind === 'human' && t.subs && t.subs[ctrl])));
+    return !!(o && (o.kind === 'robot' || (o.kind === 'human' && t.subs?.[ctrl])));
   }
 
   async scheduleRobot() {
     if (this.t && this.t.claim && this.t.claim.think) { await this.setAlarm(Date.now()); return; } // claimThink, at once
-    if (this.robotPending()) {
-      // A robot is already due for this position: keep its time (a chat line or a new watcher mustn't hold it up).
-      const mark = progressMark(this.t) + ':' + !!this.t.timeUp, rd = this.robotDue;
-      if (rd && rd.mark === mark && Date.now() < rd.due + THINK_MAX + 2000) {
-        this.askThink(rd.due);
-        // the alarm that just fired may have been the robot's own (alarm() handled a silent connection or the host
-        // first): arm it again, or the robot would never move
-        if (this.alarmAt == null || this.alarmAt < Date.now()) await this.setAlarm(Math.max(Date.now(), rd.due));
-        return;
-      }
-      const tr = this.t.play && this.t.play.tricks[this.t.play.tricks.length - 1];
-      const pause = this.t.phase === 'auction' ? 650 : (tr && tr.cards.length === 4 ? 1800 : 1000); // robot card 1 s (was 0.7 s, owner 2026-11-20)
-      const scale = Number(this.env.ROBOT_DELAY_SCALE ?? 1); // only changed for automated tests
-      const due = Date.now() + pause * (scale >= 0 ? scale : 1);
-      this.robotDue = { mark, due };
-      this.askThink(due);
-      await this.setAlarm(due);
-    } else {
-      this.robotDue = null;
-      await this.planAlarm();
+    if (!this.robotPending()) { this.robotDue = null; await this.planAlarm(); return; }
+    // A robot is already due for this position: keep its time (a chat line or a new watcher mustn't hold it up).
+    const mark = progressMark(this.t) + ':' + !!this.t.timeUp, rd = this.robotDue;
+    if (rd && rd.mark === mark && Date.now() < rd.due + THINK_MAX + 2000) {
+      this.askThink(rd.due);
+      // the alarm that just fired may have been the robot's own (alarm() handled a silent connection or the host
+      // first): arm it again, or the robot would never move
+      if (this.alarmAt == null || this.alarmAt < Date.now()) await this.setAlarm(Math.max(Date.now(), rd.due));
+      return;
     }
+    const tr = this.t.play && this.t.play.tricks[this.t.play.tricks.length - 1];
+    const pause = this.t.phase === 'auction' ? 650 : (tr && tr.cards.length === 4 ? 1800 : 1000); // robot card 1 s (was 0.7 s, owner 2026-11-20)
+    const scale = Number(this.env.ROBOT_DELAY_SCALE ?? 1); // only changed for automated tests
+    const due = Date.now() + pause * (scale >= 0 ? scale : 1);
+    this.robotDue = { mark, due };
+    this.askThink(due);
+    await this.setAlarm(due);
   }
   // (round 21) A robot on lead at a trick start late in the play first checks whether to claim (A.robotStep, js/table.js
   // robotClaim: up to ROBOT_CLAIM_NODES solver nodes) and then works out its card (endgame search, rollouts): together
@@ -473,9 +465,7 @@ export class TableRoom extends DurableObject {
     const idleAt = Math.max(now + 1000, (t.updatedAt || now) + idleLimit(t));
     if (this.alarmAt == null || this.alarmAt > idleAt) await this.setAlarm(idleAt);
   }
-  othersHere(uid) {
-    return this.ctx.getWebSockets().some(w => { const a = this.att(w); return a && a.uid && a.uid !== uid && w.readyState === 1 && !this.stale(w, a); });
-  }
+  othersHere(uid) { return this.present().some(a => a.uid !== uid); }
   async setAlarm(at) { await this.ctx.storage.setAlarm(at); this.alarmAt = at; }
 
   // Friends mode: the double-dummy solver needs more CPU time than the free plan gives this server, so a
@@ -493,7 +483,7 @@ export class TableRoom extends DurableObject {
     // (prefer: the heuristic card only; the browser solves the position itself)
     try { view = G.ddView(t, ts); if (!G.ddWorthIt(view)) return; prefer = G.botPlayH(t, ts); } catch (e) { console.error(e); return; }
     // seated players first (they are likely to stay), taking turns so one slow phone isn't always asked
-    const seated = new Set(SEATS.map(s => t.seats[s] && t.seats[s].kind === 'human' ? t.seats[s].id : null).filter(Boolean));
+    const seated = seatedIds(t);
     const socks = this.ctx.getWebSockets().filter(w => { const a = this.att(w) || {}; return a.uid && seated.has(a.uid); });
     // (an onlooker only when nobody is seated, and never in a team match: they could pass the cards to the other room)
     let pool = socks.length || t.match ? socks : this.ctx.getWebSockets().filter(w => (this.att(w) || {}).uid);
@@ -536,17 +526,17 @@ export class TableRoom extends DurableObject {
     for (const w of this.ctx.getWebSockets()) {
       const a = this.att(w);
       if (!a || !a.uid || w.readyState !== 1 || !this.stale(w, a)) continue;
-      try { w.close(1000, 'no ping'); } catch (e) { }
+      closeWs(w, 1000, 'no ping');
       // it was asked for a robot's card: don't wait THINK_MS for an answer that can't come
       if (a.th && this.think && this.think.nonce === a.th.nonce && !this.think.done) { this.think.done = true; this.think.card = null; }
-      if (t && SEATS.some(s => t.seats[s] && t.seats[s].kind === 'human' && t.seats[s].id === a.uid)) seated = true;
+      if (t && seatOf(t, a.uid)) seated = true;
     }
     return seated;
   }
   // A seated player who has no live connection but isn't marked away yet.
   unmarkedAway() {
     const t = this.t, here = this.here();
-    return SEATS.some(s => { const o = t.seats[s]; return o && o.kind === 'human' && !(t.away && t.away[s]) && !here.has(o.id); });
+    return SEATS.some(s => { const o = t.seats[s]; return human(o) && !t.away?.[s] && !here.has(o.id); });
   }
   // During a board, when the next seated player's connection would count as gone if no ping came (so the
   // alarm can check), only while someone else is here to play on. null if there is nobody to check.
@@ -560,7 +550,7 @@ export class TableRoom extends DurableObject {
     let at = null;
     for (const s of SEATS) {
       const o = t.seats[s];
-      if (!o || o.kind !== 'human' || (t.away && t.away[s]) || ![...last.keys()].some(id => id !== o.id)) continue;
+      if (!human(o) || t.away?.[s] || ![...last.keys()].some(id => id !== o.id)) continue;
       const x = last.has(o.id) ? last.get(o.id) + staleMs + 100 : Date.now();
       if (at == null || x < at) at = x;
     }
@@ -621,11 +611,11 @@ export class TableRoom extends DurableObject {
     // connections that went silent: their players are away now (apply marks them), so a stand-in can be planned
     // (unmarkedAway only during a board or with someone here: on an empty idle table after a restart the apply would
     // reset updatedAt and put off deleting the table)
-    if (this.dropStale() || ((live(this.t) || this.here().size) && this.unmarkedAway())) { await retry(await this.apply({}, () => { })); return; }
-    // a host who has been away long enough hands the job on (passHost, in apply), even if nobody acts
-    { const hd = hostDue(this.t, this.here()); if (hd != null && Date.now() >= hd) { await retry(await this.apply({}, () => { })); return; } }
+    // a host who has been away long enough hands the job on (passHost, in apply), even if nobody acts;
     // public table, between boards: the seat of someone away a long time is freed (freeAway, in apply), if anyone is here
-    { const fd = freeDue(this.t); if (fd != null && Date.now() >= fd && this.here().size) { await retry(await this.apply({}, () => { })); return; } }
+    const due = x => x != null && Date.now() >= x;
+    if (this.dropStale() || ((live(this.t) || this.here().size) && this.unmarkedAway()) || due(hostDue(this.t, this.here()))
+      || (due(freeDue(this.t)) && this.here().size)) { await retry(await this.apply({}, () => { })); return; }
     const ab = awayBlocking(this.t);
     if (ab && Date.now() >= ab.at && this.othersHere(ab.id)) {
       await retry(await this.apply({}, t => {
@@ -637,9 +627,10 @@ export class TableRoom extends DurableObject {
     if (await this.claimThink()) return;
     if (this.robotPending()) {
       const th = this.getThink(), key = this.t.phase === 'play' ? G.playKey(this.t) : null;
-      if (th && key && th.key === key && !th.done && Date.now() < th.at + (th.wait || THINK_MS)) { await this.setAlarm(th.at + (th.wait || THINK_MS)); return; } // still thinking
+      const open = th && key && th.key === key && !th.done, until = open && th.at + (th.wait || THINK_MS);
+      if (open && Date.now() < until) { await this.setAlarm(until); return; } // still thinking
       if (await this.claimFirst()) return; // the robot's claim check alone; its card in the next alarm
-      if (th && key && th.key === key && !th.done) this.thinkMissed(th);
+      if (open) this.thinkMissed(th);
       const hint = th && th.done && th.card && th.key === key ? { key, card: th.card } : null;
       const ok = await this.apply({}, t => {
         const ts = G.turnSeat(t), o = G.occupant(t, G.controllerOf(t, ts));
@@ -671,18 +662,16 @@ export class TableRoom extends DurableObject {
     // t and only turned into JSON. A deep copy per role (chat included, ~0.1 ms each) was most of a broadcast's CPU.
     const { history, seed, ...v } = t; // the seed would reveal every deal of a team match
     if (v.hands) v.hands = { ...v.hands };
-    const seated = SEATS.some(s => t.seats[s] && t.seats[s].kind === 'human' && t.seats[s].id === uid);
+    const seated = !!seatOf(t, uid);
     // Someone who stood up (or was removed) during this board still only sees what their seat could see,
     // so they can't stand up, look at all four hands, and sit back down.
-    const leftSeat = !seated && live(t) && t.left && Object.hasOwn(t.left, uid) ? t.left[uid] : null;
+    const leftSeat = seated ? null : leftOf(t, uid);
     const asSeen = leftSeat ? { ...t, seats: { ...t.seats, [leftSeat]: { kind: 'human', id: uid, name: '' } } } : t;
     const onlooker = !seated && !leftSeat;
     const otherHas = b => this.other.some(h => h.board === b);
     // In a team match an onlooker only sees a board once both rooms have played it (also once it is over here).
     const hideBoard = !!(t.match && onlooker && t.board && !otherHas(t.board));
-    if (hideBoard) {
-      v.phase = 'auction'; v.auction = []; v.contract = null; v.play = { tricks: [] }; v.claim = null; v.undoReq = null; v.masked = true;
-    }
+    if (hideBoard) Object.assign(v, { phase: 'auction', auction: [], contract: null, play: { tricks: [] }, claim: null, undoReq: null, masked: true });
     const viewer = leftSeat || G.mySeat(t);
     if (live(t) && viewer) v.auction = v.auction.map(a => {
       const robot = a.robot ?? (t.seats[a.by]?.kind === 'robot' || !!t.subs?.[a.by]);
@@ -694,8 +683,7 @@ export class TableRoom extends DurableObject {
         if (!hideBoard && G.canSee(asSeen, s)) continue;
         if (hideBoard) { v.hands[s] = Array.from({ length: 13 }, (_, i) => '?' + i); continue; }
         // Keep the cards already played (they're public) and replace the rest with blanks.
-        const played = [];
-        t.play.tricks.forEach(tr => tr.cards.forEach(pc => { if (pc.seat === s) played.push(pc.card); }));
+        const played = t.play.tricks.flatMap(tr => tr.cards.filter(pc => pc.seat === s).map(pc => pc.card));
         const left = (t.phase === 'play' || t.phase === 'done') ? G.remainingHand(t.hands, t.play, s).length : t.hands[s].length;
         v.hands[s] = played.concat(Array.from({ length: left }, (_, i) => '?' + i));
       }
@@ -707,16 +695,13 @@ export class TableRoom extends DurableObject {
     if (t.host !== uid) delete v.requests; // only the host sees who asked for a seat
     // finished boards this viewer may see: in a team match, onlookers only get boards both rooms have played
     const hist = t.match && onlooker ? history.filter(h => otherHas(h.board)) : history;
-    let other = null;
-    if (t.match) { const mine = new Set(history.map(h => h.board)); other = this.other.filter(h => mine.has(h.board)); } // never show a board you haven't played yet
-    return { v, hist, other };
+    const mine = t.match && new Set(history.map(h => h.board)); // never show a board you haven't played yet
+    return { v, hist, other: t.match ? this.other.filter(h => mine.has(h.board)) : null };
   }
 
   // Everyone with the same role sees the same table, so views are worked out per role, not per person.
   roleOf(uid) {
-    const t = this.t;
-    const seat = SEATS.find(s => t.seats[s] && t.seats[s].kind === 'human' && t.seats[s].id === uid);
-    const left = !seat && live(t) && t.left && Object.hasOwn(t.left, uid) ? t.left[uid] : null;
+    const t = this.t, seat = seatOf(t, uid), left = seat ? null : leftOf(t, uid);
     return (seat ? 'seat:' + seat : left ? 'left:' + left : 'onlooker') + (t.host === uid ? ':host' : '');
   }
 
@@ -725,7 +710,7 @@ export class TableRoom extends DurableObject {
   // messages doesn't turn into a flood of replies.
   complain(ws, msg) {
     const a = this.att(ws) || {}, k = 'e:' + (a.sid || ''), now = Date.now();
-    this.errAt = this.errAt || new Map();
+    this.errAt ??= new Map();
     if (now - (this.errAt.get(k) || 0) < 1000) return;
     if (this.errAt.size > 500) this.errAt.clear();
     this.errAt.set(k, now);
@@ -735,9 +720,7 @@ export class TableRoom extends DurableObject {
   broadcast(exclude) {
     if (!this.t) return;
     const sockets = this.ctx.getWebSockets().filter(ws => ws !== exclude);
-    const seated = new Set(SEATS.map(s => this.t.seats[s]).filter(o => o && o.kind === 'human').map(o => o.id));
-    const viewers = new Set();
-    const atts = sockets.map(ws => this.att(ws));
+    const seated = seatedIds(this.t), viewers = new Set(), atts = sockets.map(ws => this.att(ws));
     for (const a of atts) if (a && a.uid && !seated.has(a.uid)) viewers.add(a.uid);
     // Each message carries the live board. Finished boards (which only ever get added) are sent
     // once per connection, so messages stay small however long the session runs.
@@ -756,7 +739,7 @@ export class TableRoom extends DurableObject {
       if (!c.cj.has(cl)) c.cj.set(cl, JSON.stringify(c.chat.filter(m => !m.n || m.n > cl)));
       let extra = `,"chat":${c.cj.get(cl)},"chatFull":${cl ? 'false' : 'true'}`;
       const lastN = c.chat.length ? (c.chat[c.chat.length - 1].n || 0) : cl;
-      const hl = a.hl || 0, hb = H.length ? H[H.length - 1].board : 0;
+      const hl = a.hl || 0, hb = lastBoard(H);
       const histChanged = hl !== H.length || (a.hb ?? 0) !== hb;
       if (histChanged) {
         // send only the new boards if this connection's copy still lines up; otherwise resend them all
@@ -765,7 +748,7 @@ export class TableRoom extends DurableObject {
         if (!c.hj.has(from)) c.hj.set(from, JSON.stringify(H.slice(from)));
         extra += `,"histFrom":${from},"hist":${c.hj.get(from)}`;
       }
-      const ov = c.other, ob = ov && ov.length ? ov[ov.length - 1].board : 0;
+      const ov = c.other, ob = ov ? lastBoard(ov) : 0;
       const otherChanged = !!ov && ((a.ol || 0) !== ov.length || (a.ob ?? 0) !== ob);
       if (otherChanged) extra += `,"other":${c.oj ??= JSON.stringify(ov)}`;
       try {

@@ -552,21 +552,22 @@ function bpLeadOk(m, strain, card) {
   if (r === -2) { const h = []; for (let q = 12; q >= 0; q--) if (m & (1 << q)) h.push('S' + RANKS[q]); r = BP_LEADR[k] = rankOf(leadCardOf(h, strain)); }
   return r === rankOf(card);
 }
+// endPool's hand penalty (see there): L = endPenLims(lim): hcpMin, hcpMax, bal (1/0), lenMin S H D C, lenMax S H D C
+function endPenLims(lim) { return Float64Array.of(lim.hcpMin, lim.hcpMax, lim.bal ? 1 : 0, ...SUITS.map(su => lim.lenMin[su]), ...SUITS.map(su => lim.lenMax[su])); }
+function endPen(L, pts, l) {
+  let p = 0;
+  if (pts < L[0]) p += L[0] - pts;
+  if (pts > L[1]) p += pts - L[1];
+  let short = false;
+  for (let i = 0; i < 4; i++) { const n = l[i]; if (n < L[3 + i]) p += 2 * (L[3 + i] - n); if (n > L[7 + i]) p += 2 * (n - L[7 + i]); if (n < 2) short = true; }
+  return L[2] && short ? p + 2 : p;
+}
 function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, keep = false) { // ld: the opening lead check (botEndgame, ROLL_ELPEN); keep (botRollout): also each layout's shuffle, to deal its hands
   const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT;
   // (a hand's penalty: js/ddplay.js ddSeatPen's terms in the same order; the limits copied into arrays first, for speed)
-  const pens1 = lims.map(lim => {
-    const hMin = lim.hcpMin, hMax = lim.hcpMax, bal = lim.bal, lMin = SUITS.map(su => lim.lenMin[su]), lMax = SUITS.map(su => lim.lenMax[su]);
-    return (pts, l) => {
-      let p = 0;
-      if (pts < hMin) p += hMin - pts;
-      if (pts > hMax) p += pts - hMax;
-      let short = false;
-      for (let i = 0; i < 4; i++) { const n = l[i]; if (n < lMin[i]) p += 2 * (lMin[i] - n); if (n > lMax[i]) p += 2 * (n - lMax[i]); if (n < 2) short = true; }
-      return bal && short ? p + 2 : p;
-    };
-  });
-  const pen0 = pens1[0], pen1 = pens1[1];
+  // (round 44 cold44) one top-level function (endPen) over a Float64Array of the limits, not two closures made on each
+  // call: V8 kept deoptimising the closures (wrong map, ~30 times in 5 boards of tests/r32-alarmcpu.mjs). Same values.
+  const L0 = endPenLims(lims[0]), L1 = endPenLims(lims[1]);
   // bpDealer's split: F0 (to the first hand), F1 (to the second), FR (shuffled, the first hand's share first)
   const o0 = out[hidden[0]], o1 = out[hidden[1]], FR = [], f0 = [0, 0, 0, 0, 0], fm = [0, 0, 0, 0], F0 = keep ? [] : null, F1 = keep ? [] : null;
   let nF0 = 0, nF1 = 0;
@@ -594,7 +595,7 @@ function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, keep = fals
       const c = perm[q], v = frV[c], i = frS[c]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--;
       LM[4 * k + i] |= frB[c];
     }
-    pens[k] = pen0(a0[4], a0) + pen1(a1[4], a1);
+    pens[k] = endPen(L0, a0[4], a0) + endPen(L1, a1[4], a1);
     if (ld) {
       const m = ld.pm | (ld.j === 0 ? LM[4 * k + ld.s] : ld.poolS ^ LM[4 * k + ld.s]);
       if (!bpLeadOk(m, ld.strain, ld.card)) pens[k] += ld.pen; // (= !ld.f(the cards of mask m, ld.strain).includes(ld.card))

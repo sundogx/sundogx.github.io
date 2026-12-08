@@ -27,6 +27,15 @@
 // (tests/r23-warmcmp.mjs CPU=thread ORD=1, seeds c7-c12): first 30 p95 3.98 -> 3.66 ms, max 4.57 -> 4.63; endgame cards
 // (ORD=end) unchanged; first trick-1 dummy decision of an isolate (tests/r32-alarmcpu.mjs, ac1 / ac2) 4.62 / 7.95 ->
 // 4.49 / 6.61 ms. Decisions identical (tests/perfsim.mjs WARM=1 hashes). HANDOFF-r32-warm34.md.
+// (round 44 cold44) Each move is made on a structuredClone of the table, as the server's apply() does
+// (src/table-room.js): a clone's objects have other hidden classes (maps) than newTable's object literals, so a warm-up
+// on the literal table left type feedback for maps the real tables never have, and the first real board's searches
+// deoptimised ("wrong map": remainingHand, currentTrick, applyPlay, trickWinner, bpVoids...). With js/bots.js endPen
+// (same round), tests/r32-alarmcpu.mjs ACPU_FIRST, an isolate's first board: quiet machine (load ~3, 40 boards x 3 runs,
+// 3 reps) total -1.5 to -2%, slowest alarm -0.25 to -0.3 ms, all 40 boards -1.5 to -2%, p99 -2 to -3%; loaded machine
+// (load 6-9, 6 boards, min of 7 runs, 4 seeds x 4 reps) first board -14 to -19%, slowest alarm -0.9 to -1.6 ms. Cost:
+// warm-up +~3 ms in Node (55 -> 58 ms with the bundle's load; cloning only before searches costs the same).
+// Decisions identical (tests/perfsim.mjs WARM=1 hashes). HANDOFF-r44-cold44.md.
 export function warmRobots(G, boards = 1, nodes = 15000, auctions = 1, roll = 2, cards = [150, 200], dummy1 = 2, card1 = 250) {
   // boards: played boards with claim checks and endgame searches; roll: played boards with rollout leads (the first
   // `boards` of them do both; the others stop at 7 cards left); auctions: at least this many robot auctions
@@ -40,17 +49,18 @@ export function warmRobots(G, boards = 1, nodes = 15000, auctions = 1, roll = 2,
   if (cards) { g.ROLL_CARDS = cards[0]; g.ROLL_CARDSD = cards[1]; }
   if (card1) g.ROLL_CARDS1 = card1;
   try {
-    const t = G.newTable({ name: 'warm', priv: false, local: false });
+    let t = G.newTable({ name: 'warm', priv: false, local: false });
     for (const s of G.SEATS) t.seats[s] = { kind: 'robot' };
     t.seed = 'warm-up';
     const need = Math.max(boards, roll);
     for (let b = 0, played = 0; b < need + auctions + 6 && (played < need || b < auctions); b++) {
       G.startBoard(t);
-      for (let k = 0; t.phase === 'auction' && k < 60; k++) { const s = G.turnSeat(t); const r = G.botCall(t.hands[s], s, t.dealer, t.auction, t.vul); G.A.call(t, s, r.call, r.alert); }
+      for (let k = 0; t.phase === 'auction' && k < 60; k++) { t = structuredClone(t); const s = G.turnSeat(t); const r = G.botCall(t.hands[s], s, t.dealer, t.auction, t.vul); G.A.call(t, s, r.call, r.alert); }
       if (t.phase !== 'play' || played >= need) continue;
       const end = played < boards, rl = played < roll, d1 = played < dummy1;
       played++;
       for (let i = 0; i < (end ? 32 : 24) && t.phase === 'play'; i++) {
+        t = structuredClone(t); // (each move on a copy, as the server's apply(): see round 44 above)
         const s = G.turnSeat(t), left = 13 - Math.floor(i / 4);
         if (end && i % 4 === 0 && left <= 8) G.robotClaimCount(t, G.controllerOf(t, s), nodes);
         // leads after the first trick with 8-12 cards left: botPlay's rollouts (ROLL_WARMUP: not counted; budget: cards)

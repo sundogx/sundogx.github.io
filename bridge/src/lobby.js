@@ -8,6 +8,7 @@ import { dailyEntry, dailyOrder, dailyIndex, dailyChunkKey, dailyChunk, DAILY_BO
 const LOBBY_MAX_AGE_MS = 12 * 3600e3;   // the lobby lists tables active in the last 12 hours
 export const CREATE_PER_HOUR = 20; // new tables an hour from one address (Lobby.allowCreate)
 const LOBBY_EMPTY_MS = 30 * 60e3;        // the lobby hides a table with nobody at it once it has been idle this long
+const contractJson = c => c == null ? null : JSON.stringify(c);
 
 export class Lobby extends DurableObject {
   // At most 20 new tables an hour from one address. Kept in storage (under a hash of the address): the lobby
@@ -66,7 +67,7 @@ export class Lobby extends DurableObject {
     if (recent.length >= DAILY_IP_PER_HOUR) return { error: 'too many results, try again later', status: 429 };
     if (B.n >= DAILY_MAX_PER_BOARD) return { error: 'board full', status: 503 };
     recent.push(now);
-    const e = dailyEntry(d, rec.board, rec.uid, rec.name, rec.score, rec.contract == null ? null : JSON.stringify(rec.contract), rec.declTricks, now);
+    const e = dailyEntry(d, rec.board, rec.uid, rec.name, rec.score, contractJson(rec.contract), rec.declTricks, now);
     let last = B.chunks[B.chunks.length - 1];
     if (!last || last.length >= DAILY_CHUNK) B.chunks.push(last = []);
     last.splice(dailyIndex(last, e), 0, e);
@@ -105,7 +106,7 @@ export class Lobby extends DurableObject {
           const add = [];
           for (const [, r] of await st.list({ prefix: 'r:' + b + ':' })) {
             const p = d.people.get(r.uid);
-            if (r.board === b && !(p && p.e[b])) add.push(dailyEntry(d, b, r.uid, r.name, r.score, r.contract == null ? null : JSON.stringify(r.contract), r.declTricks, r.at));
+            if (r.board === b && !(p && p.e[b])) add.push(dailyEntry(d, b, r.uid, r.name, r.score, contractJson(r.contract), r.declTricks, r.at));
           }
           B.o = n; B.n += add.length;
           let j = Math.max(0, B.chunks.length - 1);
@@ -118,7 +119,7 @@ export class Lobby extends DurableObject {
       } else { // a day stored the old way (or nothing yet): copied into chunks once
         const rows = await st.list({ prefix: 'r:' });
         if (!rows.size && !ns.size) return d;
-        for (const [, r] of rows) if (d.boards[r.board]) d.boards[r.board].rs.push(dailyEntry(d, r.board, r.uid, r.name, r.score, r.contract == null ? null : JSON.stringify(r.contract), r.declTricks, r.at));
+        for (const [, r] of rows) if (d.boards[r.board]) d.boards[r.board].rs.push(dailyEntry(d, r.board, r.uid, r.name, r.score, contractJson(r.contract), r.declTricks, r.at));
         for (let b = 1; b <= DAILY_BOARDS; b++) {
           const B = d.boards[b], n = ns.get('n:' + b);
           B.rs.sort(dailyOrder); B.n = typeof n === 'number' ? n : B.rs.length; B.o = typeof n === 'number' ? n : 0;
@@ -143,11 +144,10 @@ export class Lobby extends DurableObject {
       if (i >= 100) rows.push(row(i));
       boards[b] = { count: rs.length, rows };
     }
-    const all = v.overall, p = me;
     const person = q => ({ name: q.name, boards: q.boards, pct: q.pct, rank: q.rank, you: q.uid === uid });
-    const overall = all.slice(0, 100).map(person);
-    if (p && p.stamp === v.stamp && p.idx >= 100) overall.push(person(p));
-    return { boards, overall, players: all.length };
+    const overall = v.overall.slice(0, 100).map(person);
+    if (me && me.stamp === v.stamp && me.idx >= 100) overall.push(person(me));
+    return { boards, overall, players: v.overall.length };
   }
   // Matchpoints over the sorted rows, and the overall ranking. Only the rows a reader is sent are turned into objects
   // (dailyGet); the people are kept from one rebuild to the next, so the ranking is re-sorted from the last order
@@ -202,8 +202,7 @@ export class Lobby extends DurableObject {
   }
   // (no cache here: the list is worked out from memory, and the Worker keeps each answer for a few seconds)
   async list() {
-    const m = await this.tables();
-    const now = Date.now(), out = [], stale = [];
+    const m = await this.tables(), now = Date.now(), out = [], stale = [];
     const emptyMs = LOBBY_EMPTY_MS * (Number(this.env.TEST_TIME_SCALE) > 0 ? Number(this.env.TEST_TIME_SCALE) : 1);
     for (const [k, v] of m) {
       if (now - v.updatedAt >= LOBBY_MAX_AGE_MS) stale.push(k);

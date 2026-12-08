@@ -14,14 +14,19 @@ const STALE_SOCKET_MS = 150e3;           // a connection with no ping (every 25 
 // Server-side checks on top of the shared rules. The acting person's seat always comes from
 // their identity, never from the message, so nobody can bid or play for someone else.
 export const live = t => t.phase === 'auction' || t.phase === 'play';
+export const human = o => !!(o && o.kind === 'human');
+// The seat of a seated person (uid), and the uids of everyone seated.
+export const seatOf = (t, uid) => SEATS.find(s => human(t.seats[s]) && t.seats[s].id === uid);
+export const seatedIds = t => new Set(SEATS.map(s => t.seats[s]).filter(human).map(o => o.id));
+// The seat someone stood up from (or was removed from) during this board, or null.
+export const leftOf = (t, uid) => live(t) && t.left && Object.hasOwn(t.left, uid) ? t.left[uid] : null;
 // Once a board is under way nobody may take a different seat, or they could look at more than one hand.
 // Returns why someone may not take a seat right now, or null if they may.
 const seatBlock = (t, uid, seat) => {
   if (!live(t)) return null;
-  const mine = SEATS.find(s => t.seats[s] && t.seats[s].kind === 'human' && t.seats[s].id === uid);
-  if (mine && mine !== seat) return 'A board is in progress. You can only sit in your own seat until it ends.';
-  const prev = t.left && Object.hasOwn(t.left, uid) ? t.left[uid] : null;
-  if (prev) return prev === seat ? null : 'A board is in progress. You can only sit in your own seat until it ends.';
+  const mine = seatOf(t, uid), prev = leftOf(t, uid);
+  if ((mine && mine !== seat) || (prev && prev !== seat)) return 'A board is in progress. You can only sit in your own seat until it ends.';
+  if (prev) return null;
   // never seated this board: anyone who could watch all four hands waits for the next board
   // (kibSeen: onlookers saw hands this board anyway: the host turned that off mid-board, or in friends mode a
   // robot's cards went to an onlooker's browser)
@@ -37,8 +42,9 @@ export let timeScale = 1;
 export let staleMs = STALE_SOCKET_MS;
 // Read once per TableRoom (its constructor): the test settings above, when the server was started with them.
 export function setTestKnobs(env) {
-  { const v = Number(env.TEST_TIME_SCALE); if (v > 0) timeScale = v; }
-  { const v = Number(env.TEST_STALE_MS); if (v > 0) staleMs = v; }
+  const ts = Number(env.TEST_TIME_SCALE), sm = Number(env.TEST_STALE_MS);
+  if (ts > 0) timeScale = ts;
+  if (sm > 0) staleMs = sm;
 }
 export const idleLimit = t => !t.private && !t.board ? IDLE_UNSTARTED_MS : IDLE_DELETE_MS;
 export const deadline = t => (t.boardLimit && t.boardStart && live(t) && !t.timeUp) ? t.boardStart + t.boardLimit * 60e3 * timeScale : null;
@@ -48,7 +54,7 @@ export const ACTIONS = {
     const why = seatBlock(t, u.uid, seat); if (why) return G.fail(why);
     const o = t.seats[seat];
     // Locked table: ask the host instead of sitting straight down.
-    if (t.locked && t.host !== u.uid && !(o && o.kind === 'human')) {
+    if (t.locked && t.host !== u.uid && !human(o)) {
       if (G.mySeat(t)) return false;
       if (Object.keys(t.requests || {}).length >= MAX_REQUESTS) return false;
       t.requests = { ...(t.requests || {}), [u.uid]: { name: u.name, seat, at: Date.now() } };
@@ -60,9 +66,8 @@ export const ACTIONS = {
     const r = typeof uid === 'string' && t.requests && Object.hasOwn(t.requests, uid) ? t.requests[uid] : null;
     if (t.host !== u.uid || !r) return false;
     if (seatBlock(t, uid, r.seat)) return G.fail('A board is in progress. That player can sit down when it ends.');
-    const o = t.seats[r.seat];
-    if (o && o.kind === 'human') return false;
-    for (const s of SEATS) { const x = t.seats[s]; if (x && x.kind === 'human' && x.id === uid) t.seats[s] = null; }
+    if (human(t.seats[r.seat])) return false;
+    for (const s of SEATS) if (human(t.seats[s]) && t.seats[s].id === uid) t.seats[s] = null;
     t.seats[r.seat] = { kind: 'human', id: uid, name: r.name };
     delete t.requests[uid];
     G.sysMsg(t, `The host seated ${r.name} ${G.SEAT_NAME[r.seat]}`);
@@ -77,7 +82,7 @@ export const ACTIONS = {
   kick: (t, u, seat) => {
     if (!SEATS.includes(seat)) return false;
     const o = t.seats[seat], r = A.kick(t, seat);
-    if (r !== false && o && o.kind === 'human') {
+    if (r !== false && human(o)) {
       markLeft(t, o.id, seat);
       // mid-board a robot takes over the seat: nobody new could sit there before the board ends (onlookers may have seen every hand)
       if (live(t)) { t.seats[seat] = { kind: 'robot' }; G.sysMsg(t, `A robot takes ${G.SEAT_NAME[seat]}`); }
@@ -120,7 +125,7 @@ export const ACTIONS = {
     if (!v) return false;
     const r = A.chat(t, v);
     // Spectators can't pass information to the players during a board: their messages go to other spectators.
-    if (r !== false && !G.mySeat(t) && (t.phase === 'auction' || t.phase === 'play')) t.chat[t.chat.length - 1].kib = true;
+    if (r !== false && !G.mySeat(t) && live(t)) t.chat[t.chat.length - 1].kib = true;
     return r;
   },
   // opt.replay (host only): deal that finished board again, with its dealer and vulnerability (not in a team match)
@@ -161,7 +166,7 @@ export const ACTIONS = {
   // The host hands the job to another seated player.
   makeHost: (t, u, seat) => {
     const o = SEATS.includes(seat) ? t.seats[seat] : null;
-    if (t.host !== u.uid || !o || o.kind !== 'human' || o.id === u.uid) return false;
+    if (t.host !== u.uid || !human(o) || o.id === u.uid) return false;
     t.host = o.id; G.sysMsg(t, `${o.name} is now the host`);
   },
   undo: t => {
@@ -175,8 +180,8 @@ export const ACTIONS = {
     // check the undo is possible, then ask the human opponents
     const probe = structuredClone(t);
     if (A.undo(probe, s) === false) return false;
-    const opp = SEATS.filter(x => !sameSideSeat(x, s) && t.seats[x] && t.seats[x].kind === 'human');
-    const humans = opp.filter(x => !(t.subs && t.subs[x]));
+    const opp = SEATS.filter(x => !sameSideSeat(x, s) && human(t.seats[x]));
+    const humans = opp.filter(x => !t.subs?.[x]);
     if (reveals && humans.length < opp.length) return G.fail('An opponent is away, and this undo needs their agreement.');
     if (!humans.length) return A.undo(t, s);
     t.undoReq = { by: s, need: humans, mark: progressMark(t) };
@@ -195,10 +200,10 @@ export const ACTIONS = {
   // Let a robot play for a player who lost their connection, until they come back.
   sub: (t, u, seat) => {
     const mine = G.mySeat(t), o = t.seats[seat];
-    if (!mine || !SEATS.includes(seat) || seat === mine || !o || o.kind !== 'human' || !(t.away && t.away[seat])) return false;
+    if (!mine || !SEATS.includes(seat) || seat === mine || !human(o) || !t.away?.[seat]) return false;
     // an opponent has to wait a little in case the page was only refreshed
     if (!sameSideSeat(seat, mine) && t.host !== u.uid && Date.now() - t.away[seat] < 30e3) return G.fail('Give them half a minute to come back first.');
-    if (t.subs && t.subs[seat]) return false;
+    if (t.subs?.[seat]) return false;
     t.subs = { ...(t.subs || {}), [seat]: true };
     G.sysMsg(t, `A robot is playing for ${G.SEAT_NAME[seat]} until ${o.name} comes back`);
   },
@@ -229,13 +234,10 @@ export function tidyPresence(t) {
   if (t.undoReq && t.undoReq.mark !== progressMark(t)) t.undoReq = null;
   t.away = t.away || {}; t.subs = t.subs || {};
   if (!live(t) && t.left) t.left = {};
-  for (const s of SEATS) {
-    const o = t.seats[s];
-    if (!o || o.kind !== 'human') { delete t.away[s]; delete t.subs[s]; }
-  }
-  const human = s => { const o = t.seats[s]; return !!(o && o.kind === 'human'); };
+  for (const s of SEATS) if (!human(t.seats[s])) { delete t.away[s]; delete t.subs[s]; }
+  const humanAt = s => human(t.seats[s]);
   // An undo request lapses if the person who asked, or one who has to agree, is no longer seated.
-  if (t.undoReq && (!human(t.undoReq.by) || t.undoReq.need.some(s => !human(s)))) {
+  if (t.undoReq && (!humanAt(t.undoReq.by) || t.undoReq.need.some(s => !humanAt(s)))) {
     t.undoReq = null; G.sysMsg(t, 'The undo request lapsed because a seat changed');
   }
   // ... or when a robot stands in for someone who has to agree (a robot doesn't agree to undos)
@@ -265,11 +267,10 @@ export function tidyPresence(t) {
 // or isn't at the table at all (not seated and no open connection, e.g. the Closed room of a match they opened).
 // here: the people with an open connection. Checked on every change, so it happens with the next action.
 export function passHost(t, here) {
-  const seated = SEATS.filter(s => t.seats[s] && t.seats[s].kind === 'human');
+  const seated = SEATS.filter(s => human(t.seats[s]));
   const hs = seated.find(s => t.seats[s].id === t.host);
-  const gone = hs ? !!(t.away && t.away[hs] && Date.now() - t.away[hs] >= HOST_AWAY_MS * timeScale) : !here.has(t.host);
-  if (!gone) return;
-  const to = seated.find(s => t.seats[s].id !== t.host && here.has(t.seats[s].id) && !(t.away && t.away[s]));
+  const gone = hs ? !!(t.away?.[hs] && Date.now() - t.away[hs] >= HOST_AWAY_MS * timeScale) : !here.has(t.host);
+  const to = gone && seated.find(s => t.seats[s].id !== t.host && here.has(t.seats[s].id) && !t.away?.[s]);
   if (!to) return;
   t.host = t.seats[to].id;
   G.sysMsg(t, `${t.seats[to].name} is now the host, as the host ${hs ? 'is away' : 'isn\'t at the table'}`);
@@ -277,9 +278,9 @@ export function passHost(t, here) {
 
 // When the host's job should pass (see passHost): the host is seated and away, and another seated player is here.
 export function hostDue(t, here) {
-  const hs = SEATS.find(s => t.seats[s] && t.seats[s].kind === 'human' && t.seats[s].id === t.host);
-  if (!hs || !(t.away && t.away[hs])) return null;
-  if (!SEATS.some(s => s !== hs && t.seats[s] && t.seats[s].kind === 'human' && here.has(t.seats[s].id) && !t.away[s])) return null;
+  const hs = seatOf(t, t.host);
+  if (!hs || !t.away?.[hs]) return null;
+  if (!SEATS.some(s => s !== hs && human(t.seats[s]) && here.has(t.seats[s].id) && !t.away[s])) return null;
   return t.away[hs] + HOST_AWAY_MS * timeScale;
 }
 
@@ -295,7 +296,7 @@ export function awayBlocking(t) {
   let best = null;
   for (const s of need) {
     const o = t.seats[s];
-    if (!o || o.kind !== 'human' || !t.away[s] || (t.subs && t.subs[s])) continue;
+    if (!human(o) || !t.away[s] || t.subs?.[s]) continue;
     const at = t.away[s] + AWAY_SUB_MS * timeScale;
     if (!best || at < best.at) best = { seat: s, id: o.id, at };
   }
@@ -305,9 +306,7 @@ export function awayBlocking(t) {
 // Public table: a person away for FREE_AWAY_MS gives up the seat between boards (a stand-in may play it to the end
 // of the board), so someone else can sit there; otherwise a stranger who never comes back holds it for good.
 // A private table keeps the seat for its person. When a seat is freed (now or later): freeDue / freeAway.
-const freeSeats = t => t.private || live(t) || !t.away ? [] : SEATS.filter(s => {
-  const o = t.seats[s]; return o && o.kind === 'human' && t.away[s];
-});
+const freeSeats = t => t.private || live(t) || !t.away ? [] : SEATS.filter(s => human(t.seats[s]) && t.away[s]);
 export function freeDue(t) {
   let at = null;
   for (const s of freeSeats(t)) { const x = t.away[s] + FREE_AWAY_MS * timeScale; if (at == null || x < at) at = x; }

@@ -7,8 +7,7 @@ export const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
 // The JSON body of a request, read only up to max bytes (a body sent without a length could otherwise be huge):
 // the parsed value, or null for too large or not JSON.
 export async function readJson(req, max = 4000) {
-  if (Number(req.headers.get('content-length')) > max) return null;
-  if (!req.body) return null;
+  if (Number(req.headers.get('content-length')) > max || !req.body) return null;
   const reader = req.body.getReader(), parts = [];
   let n = 0;
   for (;;) {
@@ -26,12 +25,13 @@ export const cleanName = v => String(v ?? '').replace(/\s+/g, ' ').trim().slice(
 
 export async function idFromSecret(secret) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(secret)));
-  return 'u' + [...new Uint8Array(buf)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+  return 'u' + toHex(new Uint8Array(buf, 0, 8));
 }
+const toHex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 export const tableStub = (env, code) => env.TABLE.get(env.TABLE.idFromName(code));
 export const lobbyStub = env => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
 // n random bytes as hex
-export const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+export const hex = n => toHex(crypto.getRandomValues(new Uint8Array(n)));
 
 // Rate limits count an IPv6 address by its /64 network (one user often holds a whole /64); IPv4 and 'local' as they are.
 export function ipGroup(ip) {

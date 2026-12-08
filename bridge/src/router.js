@@ -18,8 +18,7 @@ const corsHeaders = origin => ({
 
 export default {
   async fetch(req, env) {
-    const url = new URL(req.url);
-    const origin = req.headers.get('Origin');
+    const url = new URL(req.url), origin = req.headers.get('Origin');
     if (!url.pathname.startsWith('/api/')) return handle(req, env);
     // Pages on other websites must not be able to use this server.
     if (origin && origin !== url.origin && !ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403 });
@@ -38,8 +37,7 @@ let listCache = null;
 const LIST_CACHE_MS = 3000;
 
 const handle = async (req, env) => {
-  const url = new URL(req.url);
-  const path = url.pathname;
+  const path = new URL(req.url).pathname;
 
   // Site owner only: close tables by Durable Object id or table code (needs the ADMIN_TOKEN secret, set with
   // `npx wrangler secret put ADMIN_TOKEN`; without it this route doesn't exist). Body: { ids: [...], codes: [...], lobby: true }.
@@ -69,8 +67,7 @@ const handle = async (req, env) => {
     listCache = null; // whoever opens a table sees it in the list at once (from this isolate)
     const body = await readJson(req);
     if (!body || typeof body !== 'object') return json({ error: 'Could not open the table: the request was not understood. Reload the page and try again.' }, 400);
-    const secret = String(body.secret || '');
-    const name = cleanName(body.name);
+    const secret = String(body.secret || ''), name = cleanName(body.name);
     if (secret.length < 16 || !name) return json({ error: 'Enter your name first, then open the table.' }, 400); // checked first: a bad request doesn't use up the hourly allowance
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     const wait = await lobbyStub(env).allowCreate(ipGroup(ip)); // seconds until another table may be opened (0: now)
@@ -81,18 +78,8 @@ const handle = async (req, env) => {
       return res;
     }
     const uid = await idFromSecret(secret);
-    const tableName = String(body.tableName || '').trim().slice(0, 30);
-    const priv = !!body.priv;
+    const tableName = String(body.tableName || '').trim().slice(0, 30), priv = !!body.priv;
     G.setMe({ id: uid, name });
-
-    // Pick unused codes; a fresh Durable Object refuses init() only if the code is taken.
-    const make = async (build) => {
-      for (let i = 0; i < 8; i++) {
-        const t = build();
-        if (await tableStub(env, t.id).init(t)) return t;
-      }
-      throw new Error('no free code');
-    };
 
     if (body.match) {
       const seed = 'm' + hex(16);
@@ -117,15 +104,17 @@ const handle = async (req, env) => {
       return json({ code: open.id });
     }
 
-    let t;
-    try { t = await make(() => {
-      const t = G.newTable({ name: tableName, priv });
-      t.host = t.createdBy = uid; // (G's current person may have changed during the await of an earlier try)
-      t.seats.S = { kind: 'human', id: uid, name };
-      G.sysMsg(t, `${name} opened the table`);
-      return t;
-    }); } catch (e) { console.error(e); return json({ error: 'Could not open the table. Please try again.' }, 503); }
-    return json({ code: t.id });
+    // Pick unused codes; a fresh Durable Object refuses init() only if the code is taken.
+    try {
+      for (let i = 0; i < 8; i++) {
+        const t = G.newTable({ name: tableName, priv });
+        t.host = t.createdBy = uid; // (G's current person may have changed during the await of an earlier try)
+        t.seats.S = { kind: 'human', id: uid, name };
+        G.sysMsg(t, `${name} opened the table`);
+        if (await tableStub(env, t.id).init(t)) return json({ code: t.id });
+      }
+      throw new Error('no free code');
+    } catch (e) { console.error(e); return json({ error: 'Could not open the table. Please try again.' }, 503); }
   }
 
   const m = path.match(/^\/api\/table\/([A-Z]{5})\/ws$/);
