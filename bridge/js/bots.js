@@ -271,6 +271,12 @@ function rollE(onDecl) {
 // Plays each candidate in each layout (the hidden hands' whole 13 cards: the cards they played plus the layout's) and
 // the rest of the hand by the heuristic for all four seats; the candidate with the best mean IMPs against the
 // heuristic's card rc if that is more than M a layout, else rc.
+function rollStepVal(S, g, maxV) {
+  let v = g, r = S.win(v);
+  if (r) { while (r === true && v < maxV) { r = S.win(v + 1); if (r) v++; } if (r === false) r = true; }
+  else { while (r === false && v > 0) { v--; r = S.win(v); } }
+  return r === null ? null : v;
+}
 function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) {
   const play = t.play, c = t.contract, hands = t.hands, onDecl = sameSide(seat, c.declarer);
   const left = remainingHand(hands, play, seat).length, tr0 = currentTrick(play), pos = tr0 ? tr0.cards.length : 0;
@@ -280,10 +286,11 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
   const ri = cands.indexOf(rc);
   const val = cands.map(() => 0);
   const E = rollE(onDecl), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = (!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT;
-  let nd = 0; // (nodes so far)
+  let nd = 0, guess = -1; // (nodes so far; previous layout's rc DD tricks)
   for (const h of lays) {
     const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
-    const res = cands.map(x => {
+    let baseD = -1;
+    const res = cands.map((x, ci) => {
       const p2 = { tricks: play.tricks.map(tr => ({ leader: tr.leader, cards: tr.cards.slice() })) };
       const t2 = { hands: H, auction: t.auction, contract: c, vul: t.vul, play: p2 };
       applyPlay(p2, c, seat, x);
@@ -291,12 +298,18 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
       if (E > 0 && E < left && ETOT - nd >= 200) {
         for (let q = 4 * (left - E) - 1 - pos; q > 0; q--, j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); }
         const rh = {}; for (const s of SEATS) rh[s] = remainingHand(H, p2, s);
-        const S = claimSolver(claimPos({ play: p2, contract: c }, rh), dside, Math.min(ENODES, ETOT - nd), tts), v = S.value();
+        const got = bpTricksWon(p2, c).decl;
+        const S = claimSolver(claimPos({ play: p2, contract: c }, rh), dside, Math.min(ENODES, ETOT - nd), tts);
+        let v;
+        if (ci === ri) { v = guess >= 0 ? rollStepVal(S, guess, E) : S.value(); if (v !== null) guess = v; }
+        else if (baseD >= 0) v = rollStepVal(S, Math.max(0, Math.min(E, baseD - got)), E);
+        else v = S.value();
         nd += S.nodes();
         if (!wu) { botRollStats.nodes = (botRollStats.nodes || 0) + S.nodes(); botRollStats.solves = (botRollStats.solves || 0) + 1; }
-        if (v !== null) d = bpTricksWon(p2, c).decl + v; else if (!wu) botRollStats.fails = (botRollStats.fails || 0) + 1;
+        if (v !== null) d = got + v; else if (!wu) botRollStats.fails = (botRollStats.fails || 0) + 1;
       }
       if (d < 0) { for (; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); } d = bpTricksWon(p2, c).decl; }
+      if (ci === ri) baseD = d;
       if (!wu) botRollStats.cards += 4 * left - 1 - pos - j;
       return (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
     });
@@ -316,7 +329,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
 // total score (the heuristic's card unless another scores higher); up to END_LAYOUTS layouts within END_NODES search
 // nodes (round 39: 35000), fewer than END_MINL (round 36: 2) solved: the heuristic's card. The page has its own limits
 // (globals END_PT, END_PN, END_PL: harness knobs). END_ROLLFB 1: the rollouts choose when the search gives up (off: CPU).
-const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 35000, END_NODES_PAGE = 30000, END_POOL = 256;
+const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 35000, END_NODES_PAGE = 30000, END_POOL = 1024;
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24;
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
 const END_MINL = 2, END_ROLLFB = 0;
@@ -324,7 +337,7 @@ let endGave = false; // the last botEndgame call gave up on the node budget
 // What a hidden hand's calls showed, as limits for the endgame's layouts: js/ddplay.js ddAuctionLimits (shown() from
 // js/bidding.js, plus the ranges of opening bids and a passed hand), with a 2C opener's minimum never lowered.
 const endLimCache = new Map();
-const ROLL_LIMX = 0, ROLL_PMIN = 256;
+const ROLL_LIMX = 0, ROLL_PMIN = 512;
 function endLimits(auction, seat, vul) {
   const key = (vul || '') + ':' + seat + ':' + auction.map(a => a.by + a.call).join(' ') + ':' + JSON.stringify([globalThis.BID_OFF, globalThis.BID_K, globalThis.ROLL_LIMX]); // (the bidding's test knobs too)
   let k = endLimCache.get(key);
