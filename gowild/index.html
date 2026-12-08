@@ -302,17 +302,30 @@ let links = [];
 const openedRaw = store.get('gowild-opened', []);
 const opened = new Set(Array.isArray(openedRaw) ? openedRaw.filter(x => typeof x === 'string') : []);
 const helperTabs = new Set();
+const helperTok = new WeakMap();
 const FRONTIER_ORIGIN = 'https://booking.flyfrontier.com';
-const trackHelper = w => { if (w && !w.closed) helperTabs.add(w); return w; };
+const newTok = () => {
+  const a = new Uint8Array(16);
+  crypto.getRandomValues(a);
+  return [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+};
+const trackHelper = w => {
+  if (!w || w.closed) return w;
+  helperTabs.add(w);
+  if (!helperTok.has(w)) helperTok.set(w, newTok());
+  return w;
+};
 const markOpened = L => { L.opened = true; opened.add(L.href); store.set('gowild-opened', [...opened].slice(-300)); };
 // Open a Frontier tab without leaving window.opener set: blank first (same-origin),
-// clear opener, then navigate. Parent keeps the WindowProxy to bind the helper.
+// clear opener, then navigate. Parent keeps the WindowProxy and a bind token.
 function bindHelper(w) {
   if (!w || w.closed) return;
+  const token = helperTok.get(w) || newTok();
+  helperTok.set(w, token);
   let n = 0;
   const tick = () => {
     if (!w || w.closed || n >= 24) return;
-    try { w.postMessage({ type: 'gowild-bind', v: 1 }, FRONTIER_ORIGIN); } catch (e) { }
+    try { w.postMessage({ type: 'gowild-bind', v: 1, token }, FRONTIER_ORIGIN); } catch (e) { }
     n++; setTimeout(tick, 500);
   };
   tick();
@@ -655,17 +668,16 @@ let rTimer = 0;
 const refresh = () => { clearTimeout(rTimer); rTimer = setTimeout(() => { renderResults(); if (links.length) renderLinks(); }, 50); };
 const MSG_ORIGINS = new Set(['https://booking.flyfrontier.com']);
 function fromHelperTab(source) {
-  if (!source || source === window) return false;
-  if (helperTabs.has(source)) return true;
-  try { return source.opener === window; } catch (e) { return false; }
+  return !!(source && source !== window && helperTabs.has(source));
 }
 window.addEventListener('message', e => {
   if (!MSG_ORIGINS.has(e.origin)) return;
   if (!fromHelperTab(e.source)) return;
   const data = e.data;
-  if (data && typeof data === 'object' && data.type === 'gowild-hello' && data.v === 1 && e.source) {
-    helperTabs.add(e.source);
-    try { e.source.postMessage({ type: 'gowild-hello-ack', v: 1 }, e.origin); } catch (err) { }
+  const tok = helperTok.get(e.source);
+  if (!tok || !data || typeof data !== 'object' || data.v !== 1 || data.token !== tok) return;
+  if (data.type === 'gowild-hello') {
+    try { e.source.postMessage({ type: 'gowild-hello-ack', v: 1, token: tok }, e.origin); } catch (err) { }
     return;
   }
   if (addResult(data)) refresh();

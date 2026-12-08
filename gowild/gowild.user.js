@@ -1,17 +1,20 @@
 // ==UserScript==
 // @name         GoWild Seat Reader
 // @namespace    https://gowild.apps.grok.bot/
-// @version      0.3.6
+// @version      0.3.7
 // @description  Reads GoWild fares and seats left from a Frontier flight-select page you already have open, and hands them to the GoWild Finder.
 // @match        https://booking.flyfrontier.com/Flight/*
-// @grant        none
+// @grant        GM.info
 // @run-at       document-idle
 // ==/UserScript==
 // This script makes no network requests. It only reads the page that is open in your browser.
 // Install or update from the Finder install page (no remote update URL).
 (function () {
   'use strict';
-  if (window.__gowildReader) { window.__gowildReader.rescan(); return; }
+  // Userscript managers honor @grant and run this in an isolated world. The bookmarklet
+  // build strips metadata, so it still runs in-page and needs a tiny rescan hook.
+  var IS_USERSCRIPT = typeof GM !== 'undefined' && GM && typeof GM.info !== 'undefined';
+  if (!IS_USERSCRIPT && window.__gowildReader) { window.__gowildReader.rescan(); return; }
   // Only this Finder host may complete the hello handshake and receive results.
   var FINDER_ALLOW = {
     'https://sundogx.github.io': 1,
@@ -19,6 +22,7 @@
   };
   var finderOrigin = null;
   var finderWin = null;
+  var bindToken = null;
   function captureFinder(w) {
     if (!w || w.closed) return false;
     finderWin = w;
@@ -437,18 +441,27 @@
   function setAutoClose(on) { try { if (on) localStorage.setItem(ACK, '1'); else localStorage.removeItem(ACK); } catch (e) { } }
   function cancelClose() { clearTimeout(closeT); closeT = null; }
   function closeSoon() { cancelClose(); closeT = setTimeout(function () { if (getAutoClose() && lastSent) window.close(); }, 1500); }
+  function tokenOk(t) {
+    return typeof t === 'string' && t.length >= 16 && t.length <= 128 && /^[0-9a-f]+$/i.test(t);
+  }
   function pingFinder() {
     var w = finderWin;
-    if (!w || w.closed) return;
+    if (!w || w.closed || !bindToken) return;
     var origins = Object.keys(FINDER_ALLOW);
     for (var i = 0; i < origins.length; i++) {
-      try { w.postMessage({ type: 'gowild-hello', v: 1 }, origins[i]); } catch (e) { }
+      try { w.postMessage({ type: 'gowild-hello', v: 1, token: bindToken }, origins[i]); } catch (e) { }
     }
   }
   function send(result) {
     var w = finderWin;
-    if (!w || w.closed || !finderOrigin) return false;
-    try { w.postMessage(result, finderOrigin); return true; } catch (e) { return false; }
+    if (!w || w.closed || !finderOrigin || !bindToken) return false;
+    try {
+      var payload = {};
+      for (var k in result) if (Object.prototype.hasOwnProperty.call(result, k)) payload[k] = result[k];
+      payload.token = bindToken;
+      w.postMessage(payload, finderOrigin);
+      return true;
+    } catch (e) { return false; }
   }
   var scanning = false, lastPosted = false;
   function deliver(result, source) {
@@ -469,12 +482,13 @@
   window.addEventListener('message', function (e) {
     if (!e.data || e.data.v !== 1 || !FINDER_ALLOW[e.origin]) return;
     if (e.data.type === 'gowild-bind') {
-      if (!captureFinder(e.source)) return;
+      if (!tokenOk(e.data.token) || !captureFinder(e.source)) return;
+      bindToken = e.data.token;
       onFinderLinked(e.origin);
       return;
     }
     if (e.data.type !== 'gowild-hello-ack') return;
-    if (!finderWin || e.source !== finderWin) return;
+    if (!finderWin || e.source !== finderWin || !bindToken || e.data.token !== bindToken) return;
     onFinderLinked(e.origin);
   });
   var obs = null, timer = null, deadline = 0, prevKey = '', sendRetry = null, lastSource = 'none', pingN = 0;
@@ -520,6 +534,7 @@
     obs.observe(document.body, { childList: true, subtree: true, characterData: true });
     timer = setTimeout(check, 300);
   }
-  window.__gowildReader = { rescan: start, extract: function () { return extract().result; } };
+  // Bookmarklet only: small in-page hook so a second click re-scans. Userscript stays sandboxed.
+  if (!IS_USERSCRIPT) window.__gowildReader = { rescan: start };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
