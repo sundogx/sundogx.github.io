@@ -162,20 +162,11 @@ function syscardExample(spec, ms = SYSCARD_EXAMPLE_MS) {
 // Worker-backed in browsers. A short-tasks fallback keeps keyboard and scroll responsive when workers are unavailable.
 function findSyscardExample(spec, complete) {
   let worker, timer, stopped = false;
-  const stop = () => {
-    stopped = true;
-    clearTimeout(timer);
-    worker?.terminate();
-  };
-  const finish = result => {
-    if (stopped) return;
-    stop();
-    complete(result);
-  };
+  const halt = () => { clearTimeout(timer); worker?.terminate(); worker = null; };
+  const stop = () => { stopped = true; halt(); };
+  const finish = result => { if (!stopped) { stop(); complete(result); } };
   const fallback = () => {
-    clearTimeout(timer);
-    worker?.terminate();
-    worker = null;
+    halt();
     const deadline = performance.now() + SYSCARD_EXAMPLE_MS;
     const step = () => {
       const left = deadline - performance.now();
@@ -200,18 +191,13 @@ function findSyscardExample(spec, complete) {
 
 function syscardExHTML(r) {
   if (!r) return `<p class="note">No hand found this time. <button class="sc-ex" data-scagain="1">Try again</button></p>`;
-  const bySuit = SUITS.map(s => {
-    const cs = r.hand.filter(c => c[0] === s).map(c => rankLabel(c[1])).join(' ') || '—';
-    return `<div>${syscardSyms(`{${s}}`)} ${cs}</div>`;
-  }).join('');
-  const seats = ['W', 'N', 'E', 'S'];
+  const bySuit = SUITS.map(s => `<div>${syscardSyms(`{${s}}`)} ${r.hand.filter(c => c[0] === s).map(c => rankLabel(c[1])).join(' ') || '—'}</div>`).join('');
   // auction grid W N E S, dealer North (West's first cell empty)
-  const rows = []; let row = [''];
-  r.auction.forEach((a, i) => { row.push(i === r.auction.length - 1 ? `<b>${syscardCall(a.call)}</b>` : syscardCall(a.call)); if (row.length === 4) { rows.push(row); row = []; } });
-  if (row.length) { while (row.length < 4) row.push(''); rows.push(row); }
-  const grid = `<table class="sc-auc"><tr>${seats.map(s => `<th>${s}</th>`).join('')}</tr>${rows.map(rw => `<tr>${rw.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
-  const hc = hcp(r.hand);
-  return `<div class="sc-deal"><div class="sc-hand"><div class="note">${SEAT_NAME[r.seat]}, ${hc} HCP</div>${bySuit}</div>${grid}</div>${r.alert ? `<p class="note">${syscardSyms(syscardEsc(r.alert).replace(/[♠♥♦♣]/g, m => `{${'SHDC'['♠♥♦♣'.indexOf(m)]}}`))}</p>` : ''}<p><button class="sc-ex" data-scagain="1">Another</button></p>`;
+  const cells = ['', ...r.auction.map((a, i) => i === r.auction.length - 1 ? `<b>${syscardCall(a.call)}</b>` : syscardCall(a.call))], rows = [];
+  while (cells.length % 4) cells.push('');
+  for (let i = 0; i < cells.length; i += 4) rows.push(cells.slice(i, i + 4));
+  const grid = `<table class="sc-auc"><tr><th>W</th><th>N</th><th>E</th><th>S</th></tr>${rows.map(rw => `<tr>${rw.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  return `<div class="sc-deal"><div class="sc-hand"><div class="note">${SEAT_NAME[r.seat]}, ${hcp(r.hand)} HCP</div>${bySuit}</div>${grid}</div>${r.alert ? `<p class="note">${syscardSyms(syscardEsc(r.alert).replace(/[♠♥♦♣]/g, m => `{${'SHDC'['♠♥♦♣'.indexOf(m)]}}`))}</p>` : ''}<p><button class="sc-ex" data-scagain="1">Another</button></p>`;
 }
 
 function showSystemCard() {
