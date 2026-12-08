@@ -327,9 +327,9 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
 // The endgame (round 10): with END_TRICKS or fewer cards left, deal the unseen cards (the layouts that fit the auction
 // best first, from a pool of END_POOL), solve each layout double dummy after each candidate card, and play the best
 // total score (the heuristic's card unless another scores higher); up to END_LAYOUTS layouts within END_NODES search
-// nodes (round 39: 35000), fewer than END_MINL (round 36: 2) solved: the heuristic's card. The page has its own limits
+// nodes (round 39: 35000; round 50: 45000 / 64), fewer than END_MINL (round 36: 2) solved: the heuristic's card. The page has its own limits
 // (globals END_PT, END_PN, END_PL: harness knobs). END_ROLLFB 1: the rollouts choose when the search gives up (off: CPU).
-const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 35000, END_NODES_PAGE = 30000, END_POOL = 1024;
+const END_TRICKS = 7, END_LAYOUTS = 64, END_NODES = 45000, END_NODES_PAGE = 30000, END_POOL = 1024;
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24;
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
 const END_MINL = 2, END_ROLLFB = 0;
