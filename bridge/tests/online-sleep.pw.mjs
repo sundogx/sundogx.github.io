@@ -4,13 +4,10 @@
 //   npx wrangler dev --port 8832 --var TEST_TIME_SCALE:0.0167 --var TEST_STALE_MS:30000
 //   NODE_PATH=<dir with playwright-core> node tests/online-sleep.pw.mjs http://localhost:8832/
 // (TEST_STALE_MS must be above the page's 25 s ping interval; about a minute.)
-import { createRequire } from 'node:module';
+import { chromium, sleep } from './lib/pw.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
 const BASE = (process.argv[2] || 'http://localhost:8832/').replace(/\/?$/, '/');
 const WS = BASE.replace(/^http/, 'ws');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
 const until = async (cond, ms, step = 200) => { for (let i = 0; i < ms / step; i++) { if (await cond()) return true; await sleep(step); } return !!(await cond()); };
 

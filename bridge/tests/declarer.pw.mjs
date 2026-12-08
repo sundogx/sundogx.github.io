@@ -6,14 +6,9 @@
 // coming from the worker's spare, Count the hand, the menu of moments (ruffs and discards only), the More menu at a practice table (Leave goes back to the table), Escape to home
 // (worker closed), no sideways scrolling, dark mode readable, no main-thread long task over 50 ms, no page errors;
 // and without the solver (wasm blocked) a message instead of an endless wait.
-import { serve } from './lib/pw.mjs';
-import { createRequire } from 'node:module';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { serve, chromium, args, sleep, ROOT } from './lib/pw.mjs';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const A = args();
 const { server, base: BASE } = await serve(); // tests/lib/pw.mjs: static server for bridge/, /config.js = no server
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
 let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };

@@ -12,8 +12,8 @@
 // peek at the hidden hands. Grading is on the actual deal; the explanation gives both numbers and the DD lines.
 // Problems are found in a worker (this same file, js/min/declarer.js, with the robots' scripts and the solver), one
 // ahead while you solve the current one. Score in localStorage (bridge-dc). Own screen, built on first use;
-// read-only use of engine.js / bidding.js / bots.js / ddplay.js. Helpers copied from js/defence.js (not shared, so
-// either file can change alone). Loaded before app.js; uses app.js / explorer.js helpers at run time.
+// read-only use of engine.js / bidding.js / bots.js / ddplay.js. Shares its helpers and screen code with js/defence.js (js/trainer.js).
+// Loaded before app.js; uses app.js / bx.js helpers at run time.
 if (typeof require !== 'undefined' && typeof trAuction === 'undefined') Object.assign(globalThis, require('./trainer.js')); // Node tests (feature: trainer)
 const DC = {
   on: false, gen: 0, p: null, pick: null, phase: 'idle', // 'finding', 'ask', 'done'
@@ -127,46 +127,6 @@ const DC_LESSON = {
   'second-high': 'Play high now: take the trick (or cover) while you can; ducking costs a trick.',
   'second': 'Think about which of your cards can be caught or promoted, and where you want to win the trick.',
 };
-// Groups of equal cards in the hand to play (as defence.js dfClasses: completed tricks gone, own hand only).
-// The cards declarer would naturally consider: the lowest of each suit, the highest when following suit or on lead.
-// Sampled check from declarer's view (both hands seen): per card the weighted average tricks for declarer over layouts
-// of the defenders' hands consistent with the auction and the play, and how often each card is best.
-async function dcSampled(t, seat, legal, solve, rand) {
-  const view = ddView(t, seat), opts = { ...DC_OPTS, rand };
-  const { deals, weights } = ddDeals(view, opts);
-  if (!deals || deals.length < DC_OPTS.minK) return null;
-  const avg = {}, top = {}; let wsum = 0;
-  for (const c of legal) { avg[c] = 0; top[c] = 0; }
-  for (let i = 0; i < deals.length; i++) {
-    const r = await solve(ddJob(view, deals[i])), w = weights ? weights[i] : 1;
-    const best = Math.max(...legal.map(c => r[c]));
-    for (const c of legal) { avg[c] += w * r[c]; if (r[c] === best) top[c]++; }
-    wsum += w;
-  }
-  if (!(wsum > 0)) return null;
-  for (const c of legal) avg[c] = avg[c] / wsum;
-  return { n: deals.length, avg, top };
-}
-// The double-dummy line after `card`: every hand plays a best card (the lowest of equals) to the end of the trick and
-// up to `more` cards beyond. -> [{ seat, card }] starting with `card`.
-async function dcLine(t, seat, card, solve, more = 8) {
-  const c = t.contract, play = { tricks: trCopyTricks(t.play.tricks) }, tt = { ...t, play }, out = [{ seat, card }];
-  applyPlay(play, c, seat, card);
-  for (let i = 0; i < 16; i++) {
-    const s = playTurn(play, c); if (!s) break;
-    const cur = play.tricks[play.tricks.length - 1];
-    if (cur.cards.length === 4 || !cur.cards.length) { if (more <= 0) break; }
-    const legal = legalPlays(t.hands, play, c, s);
-    let x;
-    if (legal.length === 1) x = legal[0];
-    else {
-      const r = await solve(trJob(tt, s)), hi = Math.max(...legal.map(y => r[y]));
-      x = legal.filter(y => r[y] === hi).sort((a, b) => rankOf(a) - rankOf(b))[0];
-    }
-    applyPlay(play, c, s, x); out.push({ seat: s, card: x }); more--;
-  }
-  return out;
-}
 // Declarer's count (shown before the card, on request): HCP you see, the defenders' ranges from the auction (each
 // narrowed by the other), their suits, honours and show-outs, trumps out, and sure tricks (top winners) per suit.
 function dcCount(t) {
@@ -238,14 +198,14 @@ async function dcFind(d, solve, rand = Math.random, from = 0, stats = null, grou
           const won = trWon(t.play.tricks, c.strain), need = 6 + c.level;
           const crosses = won.decl + hi >= need && wrong.some(x => won.decl + dd[x] < need); // right makes, a wrong card fails
           const keep = stats && stats.keepAll || (rand() < (DC_KEEP[kind.id] ?? 1) && (crosses || rand() < TR_KEEP_OVER));
-          const sm = keep && dcGroupOf(kind.id, group) ? await dcSampled(t, seat, legal, solve, rand) : null;
+          const sm = keep && dcGroupOf(kind.id, group) ? await trSampled(DC_OPTS, t, seat, legal, solve, rand) : null;
           if (sm) {
             const goodAvg = Math.min(...best.map(x => sm.avg[x])), wrongAvg = Math.max(...wrong.map(x => sm.avg[x]));
             if (goodAvg >= wrongAvg + TR_MARGIN) {
               const lines = [];
               for (const cl of trClasses(t, seat, legal)) {
                 const x = cl.slice().sort((a, b) => rankOf(a) - rankOf(b))[0];
-                lines.push({ cards: cl, line: await dcLine(t, seat, x, solve) });
+                lines.push({ cards: cl, line: await trLine(t, seat, x, solve) });
               }
               return {
                 dealer: d.dealer, vul: d.vul, hands: d.hands, auction: d.auction, contract: c,
@@ -262,280 +222,41 @@ async function dcFind(d, solve, rand = Math.random, from = 0, stats = null, grou
   }
   return null;
 }
-async function dcMake(solve, rand = Math.random, tries = 1, stats = null, group = 'all') {
-  for (let i = 0; i < tries; i++) {
-    const d = trTry(rand); if (!d) continue;
-    if (stats) stats.deals = (stats.deals || 0) + 1;
-    const p = await dcFind(d, solve, rand, Math.floor(rand() * 4), stats, group);
-    if (p) return p;
-  }
-  return null;
-}
+function dcMake(solve, rand = Math.random, tries = 1, stats = null, group = 'all') { return trMake(dcFind, 4, solve, rand, tries, stats, group); }
 
-// ---- Missed problems come back (pure; tests/missedtest.js; copied from js/defence.js) ----
-// A problem you get wrong is kept whole (deal, auction, tricks, position, the solved answers, sample and lines), so it
-// is shown again with no solving. It comes back after 1, 3 and 7 days or after 5, 15 and 40 other problems, whichever
-// is first (a Leitner box, as Your mistakes in js/drills.js; as in js/defence.js): right moves it up a box and right three times in a row
-// it is learned (dropped); wrong sends it back to box 0. Due problems are mixed in with new ones (never two reviews in
-// a row); "Review missed (n)" in the menu goes through them all, due or not. Kept in localStorage (bridge-dc-missed),
-// at most DC_MISS.MAX problems (the oldest dropped), checked entry by entry on load (a bad entry is dropped).
+// ---- Missed problems come back (pure; tests/missedtest.js; js/trainer.js trMiss*), kept in bridge-dc-missed ----
 const DC_MISS = { KEY: 'bridge-dc-missed', MAX: 30, DAYS: [1, 3, 7], AFTER: [5, 15, 40], LEARNED: 3, DAY: 864e5 };
-// a saved problem made safe: every field the screen reads is checked; -> a clean copy or null
+// a saved problem made safe (js/trainer.js trProbClean) with its count and crosses; -> a clean copy or null
 function dcProbClean(p, mover = ['S', 'N']) {
-  const obj = o => !!o && typeof o === 'object' && !Array.isArray(o), arr = Array.isArray;
-  const card = c => typeof c === 'string' && /^[SHDC][2-9TJQKA]$/.test(c), seat = s => SEATS.includes(s);
-  const num = v => typeof v === 'number' && Number.isFinite(v), int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-  const cards = (a, max = 13) => arr(a) && a.length <= max && a.every(card);
-  if (!obj(p) || !seat(p.dealer) || !['None', 'NS', 'EW', 'Both'].includes(p.vul) || !obj(p.hands)) return null;
-  const all = new Set();
-  for (const s of SEATS) { if (!cards(p.hands[s]) || p.hands[s].length !== 13) return null; p.hands[s].forEach(c => all.add(c)); }
-  if (all.size !== 52) return null;
-  const owner = c => SEATS.find(s => p.hands[s].includes(c));
-  const c = p.contract;
-  if (!obj(c) || !int(c.level, 1, 7) || typeof c.strain !== 'string' || c.strain.length !== 1 || !'SHDCN'.includes(c.strain) || c.declarer !== 'S' || ![0, 1, 2].includes(c.doubled || 0)) return null;
-  if (!arr(p.auction) || p.auction.length < 4 || p.auction.length > 60 || !p.auction.every(a => obj(a) && seat(a.by) && typeof a.call === 'string' && /^(P|X|XX|[1-7][SHDCN])$/.test(a.call) && (a.alert === undefined || typeof a.alert === 'string' && a.alert.length < 300))) return null;
-  if (!arr(p.tricks) || p.tricks.length > 13 || !p.tricks.every((t, i) => obj(t) && seat(t.leader) && arr(t.cards) && t.cards.length >= 1 && t.cards.length <= 4
-    && (t.cards.length === 4 || i === p.tricks.length - 1) && t.cards.every(x => obj(x) && seat(x.seat) && card(x.card) && owner(x.card) === x.seat))) return null;
-  if (!mover.includes(p.seat) || !cards(p.legal) || !p.legal.length || !p.legal.every(x => owner(x) === p.seat)) return null;
-  if (!obj(p.dd) || !p.legal.every(x => int(p.dd[x], 0, 13))) return null;
-  const hi = Math.max(...p.legal.map(x => p.dd[x]));
-  if (!cards(p.best) || !p.best.length || !p.best.every(x => p.legal.includes(x) && p.dd[x] === hi) || !p.legal.some(x => p.dd[x] < hi)) return null;
-  if (!p.legal.includes(p.robot) || !obj(p.won) || !int(p.won.def, 0, 13) || !int(p.won.decl, 0, 13)) return null;
-  if (!obj(p.kind) || typeof p.kind.id !== 'string' || !Object.prototype.hasOwnProperty.call(DC_LESSON, p.kind.id) || typeof p.kind.title !== 'string' || !/^[A-Za-z ?:,'-]{1,60}$/.test(p.kind.title)) return null;
-  const sm = p.samp;
-  if (!obj(sm) || !int(sm.n, 1, 1000) || !obj(sm.avg) || !obj(sm.top) || !p.legal.every(x => num(sm.avg[x]) && num(sm.top[x]))) return null;
-  if (!arr(p.lines) || p.lines.length > 52 || !p.lines.every(l => obj(l) && cards(l.cards) && l.cards.every(x => p.legal.includes(x)) && arr(l.line) && l.line.length >= 1 && l.line.length <= 20 && l.line.every(x => obj(x) && seat(x.seat) && card(x.card)))) return null;
-  // rebuilt from the checked fields only (nothing unknown kept, nothing shared with the saved object)
-  const pick = (o, ks) => Object.fromEntries(ks.map(x => [x, o[x]]));
-  const hands = {}; for (const s of SEATS) hands[s] = p.hands[s].slice();
-  const out = {
-    dealer: p.dealer, vul: p.vul, hands,
-    auction: p.auction.map(a => (a.alert === undefined ? { by: a.by, call: a.call } : { by: a.by, call: a.call, alert: a.alert })),
-    contract: { level: c.level, strain: c.strain, doubled: c.doubled || 0, declarer: c.declarer },
-    tricks: p.tricks.map(t => ({ leader: t.leader, cards: t.cards.map(x => ({ seat: x.seat, card: x.card })) })),
-    seat: p.seat, legal: p.legal.slice(), dd: pick(p.dd, p.legal), best: p.best.slice(), robot: p.robot,
-    won: { def: p.won.def, decl: p.won.decl }, kind: { id: p.kind.id, title: p.kind.title },
-    samp: { n: sm.n, avg: pick(sm.avg, p.legal), top: pick(sm.top, p.legal) },
-    lines: p.lines.map(l => ({ cards: l.cards.slice(), line: l.line.map(x => ({ seat: x.seat, card: x.card })) })), count: null,
-  };
-  const limC = x => x && { min: x.min, max: x.max, len: pick(x.len, SUITS) }, outsC = os => os.map(o => ({ seat: o.seat, suit: o.suit, trick: o.trick }));
-  // the count (shown on request): kept only if its every field is sound (else the problem shows without it)
-  const k = p.count, lim = x => x === null || (obj(x) && num(x.min) && num(x.max) && obj(x.len) && SUITS.every(s => num(x.len[s])));
-  if (obj(k) && num(k.you) && num(k.dummy) && lim(k.W) && lim(k.E) && obj(k.played) && cards(k.played.W) && cards(k.played.E)
-    && arr(k.outs) && k.outs.every(o => obj(o) && seat(o.seat) && SUITS.includes(o.suit) && int(o.trick, 1, 13))
-    && num(k.trumpsOut) && obj(k.sure) && SUITS.every(s => num(k.sure[s]))) out.count = { you: k.you, dummy: k.dummy, W: limC(k.W), E: limC(k.E), played: { W: k.played.W.slice(), E: k.played.E.slice() }, outs: outsC(k.outs), trumpsOut: k.trumpsOut, sure: pick(k.sure, SUITS) };
-  out.crosses = !!p.crosses;
+  const out = trProbClean(p, mover, DC_LESSON, (k, h) => (h.lim(k.W) && h.lim(k.E) && h.obj(k.played) && h.cards(k.played.W) && h.cards(k.played.E) && h.num(k.trumpsOut) && h.obj(k.sure) && SUITS.every(s => h.num(k.sure[s]))
+    ? { you: k.you, dummy: k.dummy, W: h.limC(k.W), E: h.limC(k.E), played: { W: k.played.W.slice(), E: k.played.E.slice() }, outs: h.outs, trumpsOut: k.trumpsOut, sure: h.pick(k.sure, SUITS) } : null));
+  if (out) out.crosses = !!p.crosses;
   return out;
 }
-// the saved list made safe: -> [{ id, p, box, due, at }], newest first, no repeats, at most DC_MISS.MAX
-function dcMissClean(v) {
-  const out = [], seen = new Set();
-  if (!v || typeof v !== 'object' || !Array.isArray(v.items)) return out;
-  for (const it of v.items) {
-    if (out.length >= DC_MISS.MAX) break;
-    if (!it || typeof it !== 'object' || !Number.isInteger(it.box) || it.box < 0 || it.box >= DC_MISS.LEARNED || !Number.isFinite(it.due) || !Number.isFinite(it.at)) continue;
-    const p = dcProbClean(it.p); if (!p) continue;
-    const id = trMissId(p); if (seen.has(id)) continue;
-    seen.add(id); out.push({ id, p, box: it.box, due: it.due, at: it.at });
-  }
-  return out;
-}
-const dcMissWhen = (box, now, n) => ({ due: now + DC_MISS.DAYS[box] * DC_MISS.DAY, at: n + DC_MISS.AFTER[box] });
-// a problem just missed (n: problems answered so far): kept at box 0, first in the list (again at box 0 if it was there)
-function dcMissAdd(list, p, now, n) {
-  const id = trMissId(p);
-  return [{ id, p, box: 0, ...dcMissWhen(0, now, n) }].concat(list.filter(x => x.id !== id)).slice(0, DC_MISS.MAX);
-}
-// a saved problem answered again: right -> next box (learned and dropped at LEARNED), wrong -> box 0. Right before it is
-// due (a practice repeat from Review missed) leaves it as it was, so a problem can't be learned in a few seconds.
-// -> { list, it, early }
-function dcMissGrade(list, id, right, now, n, due = true) {
-  const old = list.find(x => x.id === id); if (!old) return { list, it: null };
-  if (right && !due) return { list, it: old, early: true };
-  const box = right ? old.box + 1 : 0;
-  if (box >= DC_MISS.LEARNED) return { list: list.filter(x => x.id !== id), it: { ...old, box } };
-  const it = { ...old, box, ...dcMissWhen(box, now, n) };
-  return { list: list.map(x => (x.id === id ? it : x)), it };
-}
-// the next saved problem to show: the earliest due in the group (any = every saved one, due or not), not `skip` unless
-// it is the only one. -> item or null
-function dcMissPick(list, now, n, group, skip, any) {
-  const c = list.filter(x => (any || (trMissDue(x, now, n) && dcGroupOf(x.p.kind.id, group))));
-  const d = c.filter(x => x.id !== skip), pool = d.length || !any ? d : c;
-  return pool.slice().sort((a, b) => a.due - b.due || a.at - b.at)[0] || null;
-}
-// what the result says about the problem's next showing
-// (early: a practice repeat, right before it was due; saved false: storage failed, kept for this visit only)
-function dcMissText(it, fresh, early = false, saved = true) {
-  if (!it) return '';
-  if (early) return 'Practice before it is due: not counted in your score, and it comes back as planned.';
-  if (!saved) return fresh ? 'Not saved (this browser\'s storage is full or blocked): it comes back during this visit only.' : 'Not saved (this browser\'s storage is full or blocked): the change lasts for this visit only.';
-  if (it.box >= DC_MISS.LEARNED) return 'Right three times in a row: learned, it won\'t come back.';
-  const d = DC_MISS.DAYS[it.box], when = `${d === 1 ? 'tomorrow' : `in ${d} days`} or after ${DC_MISS.AFTER[it.box]} other problems`;
-  return fresh ? `Saved in Review missed: it comes back ${when}.` : `It comes back ${when}.`;
-}
+const dcMissClean = v => trMissClean(DC_MISS, dcProbClean, v), dcMissAdd = (...a) => trMissAdd(DC_MISS, ...a), dcMissGrade = (...a) => trMissGrade(DC_MISS, ...a);
+const dcMissPick = (...a) => trMissPick(dcGroupOf, ...a), dcMissText = (...a) => trMissText(DC_MISS, ...a);
 
-// ---- Screen ----
-const dcStats = () => {
-  const v = (typeof Local !== 'undefined' && Local.get('bridge-dc')) || {}, st = {};
-  for (const k of ['n', 'good', 'streak', 'best']) st[k] = Number.isFinite(+v[k]) ? +v[k] : 0;
-  return st;
+// ---- Screen (js/trainer.js tr*: K = DC_K) ----
+const DC_K = {
+  s: DC, M: DC_MISS, x: 'dc', id: 'declarer', name: 'Declarer play practice', groups: DC_GROUPS, groupOf: dcGroupOf, clean: dcProbClean,
+  prog: 'decl', btn: 'declarerBtn', finding: 'one of declarer\'s cards', render: () => dcRender(),
+  side: { base: p => p.won.decl, need: c => 6 + c.level, gives: 'you', hidden: 'the defenders\' hands', explain: 'the defenders\' cards', robot: 'declarer', whose: 'you', lessons: DC_LESSON,
+    res: (base, n, need, c) => (base + n >= need ? `makes ${contractHTML(c, true)}${base + n > need ? ' with ' + trN(base + n - need, 'overtrick') : ''}` : `goes ${need - base - n} down`) },
 };
-function dcBuild() {
-  if (trEl('declarer')) return;
-  const s = document.createElement('section');
-  s.id = 'declarer'; s.className = 'hidden';
-  s.innerHTML = `<div class="topbar"><span class="tt">Declarer play practice</span><span class="code" id="dcScore"></span>
-    <select id="dcGroup" aria-label="Which moments">${DC_GROUPS.map(o => `<option value="${o[0]}"${o[0] === DC.group ? ' selected' : ''}>${o[1]}</option>`).join('')}<option value="missed">Review missed</option></select>
-    <button class="btn small" id="dcLeave">Leave</button></div>
-    <div class="bp-wrap"><div class="bp-main"><div id="dcInfo"></div><div id="dcTable"></div><div id="dcResult" aria-live="polite"></div></div>
-    <div class="bp-side" id="dcAuction"></div></div>`;
-  trEl('tableView').after(s);
-  s.addEventListener('click', dcClick);
-  trEl('dcGroup').addEventListener('change', e => {
-    DC.group = e.target.value; // ('missed' is not kept: the next visit starts with new problems)
-    if (DC.group !== 'missed') try { localStorage.setItem('bridge-dc-group', DC.group); } catch (er) { }
-    DC.ahead = null; DC.want = 0; DC.gen++; dcDrop();
-    if (DC.phase !== 'done') dcNext(); else dcAsk();
-  });
-}
-if (typeof document !== 'undefined') try { const g = localStorage.getItem('bridge-dc-group'); if (DC_GROUPS.some(o => o[0] === g)) DC.group = g; } catch (e) { }
-// the kept group (bridge-dc-group), or all moments
-function dcGroupReset() { DC.group = 'all'; try { const g = localStorage.getItem('bridge-dc-group'); if (DC_GROUPS.some(o => o[0] === g)) DC.group = g; } catch (e) { } }
-function startDeclarer() {
-  dcBuild();
-  DC.fromTable = bxOpenScreen('declarer');
-  DC.on = true; DC.miss = null; // (read again: another tab may have changed it)
-  dcGroupReset(); // each visit starts with new problems in the kept group (not in Review missed)
-  if (trEl('dcGroup')) trEl('dcGroup').value = DC.group;
-  dcNext();
-}
-function dcStop() { DC.on = false; DC.gen++; DC.ahead = null; DC.want = 0; dcDrop(); }
-function dcHide() {
-  const el = typeof document !== 'undefined' && trEl('declarer');
-  dcStop();
-  if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); if (typeof hideExplain === 'function') hideExplain(); }
-}
-function dcLeave() { dcStop(); bxCloseScreen('declarer', DC.fromTable, 'declarerBtn'); }
-if (typeof bxHideScreens === 'function' && typeof window !== 'undefined') {
-  const base = bxHideScreens;
-  bxHideScreens = function () { base(); dcHide(); }; // eslint-disable-line no-func-assign
-}
-
-function dcWorker() {
-  if (DC.w || DC.noW) return DC.w;
-  try {
-    const w = new Worker('js/min/declarer.js');
-    if (typeof ddGiveWasm === 'function') ddGiveWasm(w);
-    w.onmessage = e => { if (DC.w === w) dcGot(e.data); };
-    w.onerror = e => {
-      if (e && e.preventDefault) e.preventDefault();
-      if (DC.w !== w) return;
-      dcDrop(); DC.want = 0;
-      if (++DC.fails >= 2) { DC.noW = true; DC.err = 'The problem finder stopped twice: the solver could not start in this browser.'; if (DC.phase === 'finding') dcRender(); }
-      else if (DC.phase === 'finding') dcAsk();
-    };
-    DC.w = w;
-  } catch (e) { DC.noW = true; DC.err = 'Declarer play practice needs Web Workers, which this browser doesn\'t allow.'; }
-  return DC.w;
-}
-function dcDrop() { clearTimeout(DC.idle); const w = DC.w; DC.w = null; if (w) { w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } } }
-function dcAsk() { // (none while reviewing missed problems)
-  if (DC.want || DC.group === 'missed') return;
-  const w = dcWorker();
-  if (!w) { if (!DC.err) DC.err = 'Declarer play practice needs Web Workers and the solver, which this browser doesn\'t allow.'; if (DC.phase === 'finding') dcRender(); return; }
-  DC.want = DC.gen; clearTimeout(DC.idle);
-  w.postMessage({ dc: 1, gen: DC.gen, group: DC.group });
-}
-function dcGot(m) {
-  if (!m || m.gen !== DC.gen) return;
-  if (m.p && typeof ltDescsIn === 'function') ltDescsIn(m.p.auction, m.p.vul, m.descs); // the worker explained the calls (perf14)
-  DC.want = 0; DC.fails = 0;
-  if (!m.p) {
-    if (m.error) DC.err = 'The problem finder failed: ' + m.error;
-    if (DC.phase === 'finding') { if (DC.err) dcRender(); else dcAsk(); }
-    else { clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, TR_IDLE_MS); }
-    return;
-  }
-  if (DC.phase === 'finding') { dcShow(m.p, null, true); dcAsk(); }
-  else { DC.ahead = m.p; clearTimeout(DC.idle); DC.idle = setTimeout(dcDrop, TR_IDLE_MS); }
-}
-function dcShow(p, rev = null, soon = false) {
-  Object.assign(DC, { p, pick: null, phase: 'ask', rev, lastRev: !!rev, missMsg: '' });
-  dcRender();
-  if (!soon) { dcFocus(); return; }
-  // shown from the worker's message: focusing at once would force the new layout inside that task (~25-35 ms at 4x
-  // CPU the first time), so focus once it is painted, unless the player has moved on (perf14)
-  const gen = DC.gen, go = () => {
-    const a = document.activeElement, r = trEl('declarer');
-    if (gen === DC.gen && DC.p === p && DC.phase === 'ask' && r && (!a || a === document.body || r.contains(a) || !a.getClientRects().length)) dcFocus();
-  };
-  if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
-}
-// the saved missed problems (read once per visit) and saving them
-function dcMiss() { if (!DC.miss) DC.miss = dcMissClean(typeof Local !== 'undefined' && Local.get(DC_MISS.KEY)); return DC.miss; }
-function dcMissSave(list) { // -> saved (false: storage full or blocked; the list still works for this visit)
-  DC.miss = list;
-  try { localStorage.setItem(DC_MISS.KEY, JSON.stringify({ v: 1, items: list })); return true; } catch (e) { return false; }
-}
-function dcNext() {
-  if (!DC.noW) DC.err = '';
-  const now = Date.now(), n = dcStats().n, prev = DC.rev;
-  if (DC.group === 'missed') { // reviewing: every saved problem in turn, no worker
-    const it = dcMissPick(dcMiss(), now, n, 'all', prev, true);
-    if (it) dcShow(it.p, it.id);
-    else { Object.assign(DC, { phase: 'empty', p: null, pick: null, rev: null }); dcRender(); dcFocus(); }
-    return;
-  }
-  // a missed problem that is due comes back between new ones (never two in a row)
-  const due = !DC.lastRev && dcMissPick(dcMiss(), now, n, DC.group, prev, false);
-  if (due) { dcShow(due.p, due.id); if (!DC.ahead) dcAsk(); return; }
-  if (DC.ahead) { const p = DC.ahead; DC.ahead = null; dcShow(p); dcAsk(); return; }
-  Object.assign(DC, { phase: 'finding', p: null, pick: null, rev: null, lastRev: false });
-  dcRender();
-  dcAsk();
-}
+function startDeclarer() { trStart(DC_K); }
+function dcShow(p, rev, soon) { trShow(DC_K, p, rev, soon); }
+function dcDrop() { trDrop(DC_K); }
+function dcMiss() { return trMiss(DC_K); }
+function dcGot(m) { trGot(DC_K, m); }
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the problem-finding worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'trainer.js', 'ddplay.js', '../wasm/compiled.js');
-  let mod = null, solve = null;
-  self.onmessage = async e => {
-    const m = e.data;
-    if (m && m.wasm) { mod = mod || m.wasm; return; }
-    if (!m || !m.dc) return;
-    try {
-      if (!solve) {
-        if (!mod) mod = await WebAssembly.compile(await (await fetch('../wasm/compiled.wasm')).arrayBuffer());
-        solve = ddSolver(create_dds_module, mod);
-      }
-      const t0 = Date.now();
-      let p = null;
-      while (!p && Date.now() - t0 < 20000) p = await dcMake(solve, Math.random, 1, null, m.group || 'all');
-      self.postMessage({ gen: m.gen, p, descs: p ? trDescs(p.auction, p.vul) : null }); // the calls explained here, not on the page (perf14)
-    } catch (err) { self.postMessage({ gen: m.gen, p: null, error: String(err && err.message || err) }); }
-  };
-}
-
-function dcRenderScore() {
-  const st = dcStats(), el = trEl('dcScore'); if (!el) return;
-  const m = dcMiss().length, o = trEl('dcGroup') && trEl('dcGroup').querySelector('option[value="missed"]');
-  el.textContent = [st.n ? `Right ${st.good} of ${st.n} (${Math.round(100 * st.good / st.n)}%) · streak ${st.streak}` : '', m ? `to review ${m}` : ''].filter(Boolean).join(' · ');
-  if (o) o.textContent = `Review missed (${m})`;
-  if (trEl('dcGroup') && trEl('dcGroup').value !== DC.group) trEl('dcGroup').value = DC.group;
-}
+  trWorkerMain('dc', dcMake);
+} else trHooks(DC_K);
 function dcRender() {
   if (!trEl('declarer')) return;
-  dcRenderScore();
+  trRenderScore(DC_K);
   const info = trEl('dcInfo'), tab = trEl('dcTable'), box = trEl('dcResult'), auc = trEl('dcAuction');
-  if (DC.phase === 'empty') {
-    info.innerHTML = '<p class="note" role="status">No missed problems to review. A problem you get wrong is saved here and comes back after a day or a few other problems.</p><div class="row"><button class="btn" data-dcnew="1">New problems</button></div>';
-    tab.innerHTML = box.innerHTML = ''; auc.style.minHeight = ''; setHTML(auc, '');
-    return;
-  }
-  if (DC.phase === 'finding' || !DC.p) {
-    info.innerHTML = DC.err ? `<p>${esc(DC.err)}</p><div class="row"><button class="btn" data-dcretry="1">Try again</button></div>` : '<p class="note">Finding a problem: the robots bid and play random deals until one of declarer\'s cards matters…</p>';
-    tab.innerHTML = box.innerHTML = ''; const aucH = auc.firstChild || auc.style.minHeight ? auc.offsetHeight : 0; /* perf28: an empty auction box with no height held is 0 px high (phone and desktop): no forced layout on a screen's first open */ auc.style.minHeight = aucH ? auc.getBoundingClientRect().height + 'px' : ''; /* exact: offsetHeight rounds, a 1 px jump (round 25) */ setHTML(auc, aucH || !matchMedia('(max-width: 640px)').matches ? '' : `<div class="dc-auc" style="visibility:hidden" aria-hidden="true">${auctionGridHTML({ seats: {}, auction: [], phase: 'done' }, [], 'N', 'None', 'S')}</div>`); /* round 25: nothing shown before (first problem, or after "Review missed" had none): an empty auction holds its place on phones */ // keep the old auction's space while waiting: phones show it above the table, which would jump up and back down (ux6)
-    return;
-  }
+  if (trRenderWait(DC_K, info, tab, box, auc)) return;
   const p = DC.p, c = p.contract, mover = p.seat, done = DC.phase === 'done';
   const need = 6 + c.level, left = Math.max(0, need - p.won.decl);
   const trickNo = p.tricks.filter(x => x.cards.length === 4).length + 1;
@@ -557,8 +278,8 @@ function dcRender() {
   tab.innerHTML = `<div class="replay dc-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
   const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: p.auction, phase: 'done' };
   auc.style.minHeight = '';
-  setHTML(auc, `<div class="dc-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${dcTricksHTML(p)}`); // the same before and after the answer: not rebuilt (perf14)
-  box.innerHTML = done ? dcResultHTML() : '';
+  setHTML(auc, `<div class="dc-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${trTricksHTML(DC_K, p)}`); // the same before and after the answer: not rebuilt (perf14)
+  box.innerHTML = done ? trResultHTML(DC_K) : '';
 }
 // "Count your tricks": what declarer can know now, folded away until asked for
 function dcCountHTML(p) {
@@ -582,111 +303,5 @@ function dcCountHTML(p) {
   for (const o of k.outs) li.push(`${SEAT_NAME[o.seat]} showed out of ${trSuit(o.suit)} at trick ${o.trick}.`);
   return `<details class="dc-count"><summary>Count your tricks</summary><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
 }
-function dcTricksHTML(p) {
-  const full = p.tricks.filter(t => t.cards.length === 4);
-  if (!full.length) return '';
-  const rows = full.map((tr, n) => {
-    const w = trickWinner(tr, p.contract.strain);
-    return `<li><span class="note">${n + 1}.</span> ${tr.cards.map(pc => `<span class="${pc.seat === w ? 'dc-win' : ''}" title="${SEAT_NAME[pc.seat]}">${pc.seat}&nbsp;${trCard(pc.card)}</span>`).join(' ')}</li>`;
-  }).join('');
-  const open = typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches;
-  return `<details class="dc-tricks"${open ? ' open' : ''}><summary>Tricks so far (${full.length})</summary><ol>${rows}</ol></details>`;
-}
-function dcLineHTML(line) {
-  const rows = []; let row = [];
-  const start = DC.p.tricks.length && DC.p.tricks[DC.p.tricks.length - 1].cards.length < 4 ? DC.p.tricks[DC.p.tricks.length - 1].cards.length : 0;
-  let k = start;
-  for (const x of line) { row.push(`${x.seat}&nbsp;${trCard(x.card)}`); if (++k % 4 === 0) { rows.push(row.join(' ')); row = []; } }
-  if (row.length) rows.push(row.join(' '));
-  return rows.map(r => `<li>${r}</li>`).join('');
-}
-function dcResultHTML() {
-  const p = DC.p, c = p.contract, dd = p.dd, base = p.won.decl, need = 6 + c.level, pick = DC.pick;
-  const hi = dd[p.best[0]], mine = dd[pick], right = mine === hi;
-  const res = n => (base + n >= need ? `makes ${contractHTML(c, true)}${base + n > need ? ' with ' + trN(base + n - need, 'overtrick') : ''}` : `goes ${need - base - n} down`);
-  const bestTxt = p.best.length === 1 ? trCard(p.best[0]) : p.best.length <= 4 ? trSort(p.best).map(trCard).join(' ') + ' (any of them)' : 'the right cards';
-  const head = right
-    ? `<p class="dc-ok"><b>Right.</b> ${trCard(pick)} gives you ${base + hi} tricks: it ${res(hi)}.</p>`
-    : `<p class="dc-bad"><b>${trCard(pick)} costs ${trN(hi - mine, 'trick')}.</b> It gives you ${base + mine} tricks (${res(mine)}); ${bestTxt} ${p.best.length === 1 ? 'gives' : 'give'} ${base + hi} (${res(hi)}).</p>`;
-  const by = new Map();
-  for (const x of p.legal) { const t = base + dd[x]; if (!by.has(t)) by.set(t, []); by.get(t).push(x); }
-  const rows = [...by.entries()].sort((a, b) => b[0] - a[0]).map(([t, cs]) => `<tr><td class="num">${t}</td><td>${trSort(cs).map(x => `<span class="${x === pick ? 'dc-youc' : ''}">${trCard(x)}</span>`).join(' ')}</td></tr>`).join('');
-  const sm = p.samp, wrong = p.legal.filter(x => dd[x] < hi);
-  const goodAvg = Math.min(...p.best.map(x => sm.avg[x])), bw = wrong.slice().sort((a, b) => sm.avg[b] - sm.avg[a])[0];
-  const one = p.best.length === 1;
-  const samp = `Not a guess: on ${sm.n} layouts of the defenders' hands that fit the auction and the play so far (weighted by how well they explain the defenders' cards), ${one ? trCard(p.best[0]) : 'the right cards'} average${one ? 's' : ''} ${one ? '' : 'at least '}${(base + goodAvg).toFixed(1)} tricks${one ? `, and is the best card on ${sm.top[p.best[0]]} of the ${sm.n} layouts (counted unweighted)` : ''}; the best wrong card, ${trCard(bw)}, averages ${(base + sm.avg[bw]).toFixed(1)}.`;
-  const lesson = DC_LESSON[p.kind.id];
-  const robot = p.robot === pick ? '' : trRobotWrong(p) ? ` The robot declarer played ${trCard(p.robot)} here, which costs ${trN(hi - dd[p.robot], 'trick')}.` : ` The robot declarer played ${trCard(p.robot)}.`;
-  const lineOf = x => p.lines.find(l => l.cards.includes(x));
-  const nat = trNatural({ play: { tricks: p.tricks } }, p.legal).filter(x => dd[x] < hi).sort((a, b) => dd[b] - dd[a] || rankOf(a) - rankOf(b));
-  const other = right ? (dd[p.robot] < hi ? p.robot : nat[0] || wrong[0]) : p.best.slice().sort((a, b) => rankOf(a) - rankOf(b))[0];
-  const lineFor = x => { const L = lineOf(x); if (!L) return null; const y = L.line[0].card; return L.line.map(e => e.card === y ? { ...e, card: x } : e.card === x ? { ...e, card: y } : e); };
-  const L1 = lineFor(pick), L2 = lineFor(other);
-  const lineBox = (L, lab) => L ? `<div><div class="lbl">${lab}</div><ol class="dc-line">${dcLineHTML(L)}</ol></div>` : '';
-  return `<div class="bp-res">${head}${DC.missMsg ? `<p class="note">${DC.missMsg}</p>` : ''}
-    <p><b>${p.kind.title}</b>${lesson ? ' ' + lesson : ''}${robot}</p>
-    <table class="bp-cmp dc-cards"><tr><th class="num">Tricks</th><th>Your card</th></tr>${rows}</table>
-    <p class="note">Tricks for you in the whole deal, double dummy (every hand known), after each card. ${samp}</p>
-    <p class="note">Each line: best play by everyone (double dummy) from your card on.</p>
-    <div class="dc-lines">${lineBox(L1, `After your ${trCard(pick)}:`)}${lineBox(L2, `After ${trCard(other)} (${right ? 'wrong' : 'right'}):`)}</div>
-    <details class="lt-deal"><summary>The deal</summary>${dcDiagramHTML()}</details>
-    <div class="row"><button class="btn primary" data-dcnext="1">Next problem</button></div></div>`;
-}
-function dcDiagramHTML() {
-  const H = DC.p.hands, pts = cs => cs.reduce((n, x) => n + (TR_HCP[x[1]] || 0), 0);
-  const h = s => `<div><div class="lbl">${SEAT_NAME[s]} · ${pts(H[s])} HCP</div>${rowsHTML(H[s])}</div>`;
-  return `<div class="diagram dc-deal"><div></div>${h('N')}<div></div>${h('W')}<div class="lbl">${contractHTML(DC.p.contract)}</div>${h('E')}<div></div>${h('S')}<div></div></div>`;
-}
-function dcFocus() {
-  const r = trEl('declarer'); if (!r || !DC.on) return;
-  const b = r.querySelector(DC.phase === 'done' ? '[data-dcnext]' : DC.phase === 'empty' ? '[data-dcnew]' : '#dcTable .rk.play');
-  if (!b) return;
-  b.focus({ preventScroll: true });
-  if (DC.phase === 'done' && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
-}
-function dcChoose(card) {
-  if (DC.phase !== 'ask' || !DC.p.legal.includes(card)) return;
-  DC.pick = card; DC.phase = 'done';
-  const right = DC.p.dd[card] === DC.p.dd[DC.p.best[0]], st = dcStats(), now = Date.now();
-  // a saved problem shown before it is due (Review missed) is practice: not in the score, and it can't move up a box
-  const old = DC.rev && dcMiss().find(x => x.id === DC.rev), due = !old || trMissDue(old, now, st.n);
-  if (due) {
-    st.n++; if (right) { st.good++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
-    if (typeof Local !== 'undefined') Local.set('bridge-dc', st);
-    if (typeof progLog === 'function') progLog('decl', right); // feature: progress
-  }
-  // missed problems: a wrong new one is saved; a saved one moves up a box (when due) or back to box 0
-  if (DC.rev) {
-    const g = dcMissGrade(dcMiss(), DC.rev, right, now, st.n, due), ok = g.early || dcMissSave(g.list);
-    DC.missMsg = (due || g.early ? '' : 'Practice before it is due (not counted in your score). ') + dcMissText(g.it, false, g.early, ok);
-  } else if (!right) { const l = dcMissAdd(dcMiss(), DC.p, now, st.n); DC.missMsg = dcMissText(l[0], true, false, dcMissSave(l)); }
-  dcRender(); dcFocus();
-}
-function dcClick(e) {
-  const b = e.target.closest('button, [data-alert]'); if (!b) return;
-  const d = b.dataset;
-  if (b.id === 'dcLeave') dcLeave();
-  else if (d.play) dcChoose(d.play);
-  else if (d.dcnext) dcNext();
-  else if (d.dcnew) { dcGroupReset(); dcNext(); if (trEl('dcGroup')) trEl('dcGroup').focus({ preventScroll: true }); } // (the first card takes focus when the problem comes)
-  else if (d.dcretry) { Object.assign(DC, { err: '', fails: 0, noW: false, want: 0 }); DC.gen++; dcDrop(); dcNext(); }
-  else if (d.alert) { if (trEl('explainPop')) hideExplain(); else showExplain(b, d.alert); }
-  else return;
-  e.stopPropagation();
-}
-if (typeof document !== 'undefined') {
-  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-declarer]')) startDeclarer(); });
-  window.addEventListener('keydown', e => {
-    const el = trEl('declarer');
-    if (!el || el.classList.contains('hidden') || (trEl('modalRoot') && trEl('modalRoot').firstChild)) return;
-    e.stopPropagation();
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Escape') { if (trEl('explainPop')) hideExplain(); else dcLeave(); return; }
-    if (e.repeat) { e.preventDefault(); return; }
-    if (/input|select|textarea/i.test(e.target.tagName || '')) return;
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#declarer .agrid [data-alert]')) { e.preventDefault(); if (trEl('explainPop')) hideExplain(); else showExplain(e.target, e.target.dataset.alert); return; }
-    if (DC.phase === 'done' && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); dcNext(); }
-  }, true);
-}
 
-if (typeof module !== 'undefined') module.exports = { dcProbClean, dcMissClean, dcMissAdd, dcMissGrade, dcMissPick, dcMissDue: trMissDue, dcMissId: trMissId, dcMissText, DC_MISS, dcRange, dcGroupOf, DC_GROUPS, dcCount, dcClasses: trClasses, dcLine, dcNatural: trNatural, dcAuction: trAuction, dcTurn: trTurn, dcTry: trTry, dcWon: trWon, dcJob: trJob, dcKind, dcSampled, dcFind, dcMake, dcRobotWrong: trRobotWrong, dcTrumpsOut, DC_OPTS, DC_MARGIN: TR_MARGIN, DC_LESSON };
+if (typeof module !== 'undefined') module.exports = { dcProbClean, dcMissClean, dcMissAdd, dcMissGrade, dcMissPick, dcMissDue: trMissDue, dcMissId: trMissId, dcMissText, DC_MISS, dcRange, dcGroupOf, DC_GROUPS, dcCount, dcClasses: trClasses, dcLine: trLine, dcNatural: trNatural, dcAuction: trAuction, dcTurn: trTurn, dcTry: trTry, dcWon: trWon, dcJob: trJob, dcKind, dcSampled: (...a) => trSampled(DC_OPTS, ...a), dcFind, dcMake, dcRobotWrong: trRobotWrong, dcTrumpsOut, DC_OPTS, DC_MARGIN: TR_MARGIN, DC_LESSON };

@@ -1,11 +1,6 @@
 // Run with node bridge/tests/declunblocktest.js.
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const E = require('../js/engine.js');
-const D = require('../js/ddplay.js');
-Object.assign(globalThis, E, D);
-globalThis.DD_TRUMP = { S: 0, H: 1, D: 2, C: 3, N: 4 };
-const { botPlay } = require('../js/bots.js');
+const { E, B: { botPlay }, solver } = require('./lib/trainerenv.js');
 const { dcJob } = require('../js/declarer.js');
 
 async function main() {
@@ -30,8 +25,7 @@ async function main() {
   assert.equal(E.tricksWon(play, contract).decl, 2);
 
   // South must drop the king under dummy's ace to leave dummy on lead for four more club winners.
-  const wasm = await WebAssembly.compile(readFileSync(require.resolve('../js/wasm/compiled.wasm')));
-  const solve = D.ddSolver(require('../js/wasm/compiled.js'), wasm);
+  const solve = await solver();
   const tricks = await solve(dcJob(table, 'S'));
   assert.equal(tricks.CK, 5);
   assert.equal(tricks.C2, 3);

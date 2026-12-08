@@ -5,15 +5,11 @@
 // offline: first visit, no service worker, then offline: starting practice and playing (workers can't load their scripts)
 //          raises no page errors / uncaught worker errors
 // history: a practice table keeps its last 200 boards in memory; the open hand record still points at its board
-import { createRequire } from 'node:module';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
+import { chromium, args, sleep, ROOT } from './lib/pw.mjs';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const A = args();
 const phone = (A.vp || 'phone') === 'phone';
 const ONLY = A.only ? A.only.split(',') : null, run = k => !ONLY || ONLY.includes(k);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
 let offline = false;
 const server = http.createServer((req, res) => {

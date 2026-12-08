@@ -5,13 +5,9 @@
 // the kind chosen, and the explanations put into app.js's callDescriptions cache equal what callDescriptions works out
 // on the page. Also: Next shows the deal found ahead at once, a change of kind deals that kind, Leave ends the worker,
 // and without the worker (its script missing) the deals are made on the page as before. No page errors.
-import { createRequire } from 'node:module';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { chromium, args, sleep, ROOT } from './lib/pw.mjs';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const A = args();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
 let block = false;
 const server = http.createServer((req, res) => {

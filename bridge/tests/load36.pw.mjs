@@ -11,12 +11,9 @@
 //   load    the load event
 //   NODE_PATH=<dir with playwright-core> node tests/load36.pw.mjs [--runs=5] [--root=<bridge dir>] [--net=none] [--cert=c.pem --key=k.pem] [--list]
 // --list prints each load's resource waterfall: [file, start, end, transfer bytes, protocol].
-import { createRequire } from 'node:module';
+import { chromium, args, sleep } from './lib/pw.mjs';
 import http from 'node:http'; import http2 from 'node:http2'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import zlib from 'node:zlib';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const A = args();
 const ROOT = A.root ? path.resolve(A.root) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 const gzCache = new Map();

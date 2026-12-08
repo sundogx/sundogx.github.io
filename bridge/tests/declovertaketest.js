@@ -1,11 +1,6 @@
 // Run with node bridge/tests/declovertaketest.js.
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const E = require('../js/engine.js');
-const D = require('../js/ddplay.js');
-Object.assign(globalThis, E, D);
-globalThis.DD_TRUMP = { S: 0, H: 1, D: 2, C: 3, N: 4 };
-const { botPlay } = require('../js/bots.js');
+const { E, D, B: { botPlay }, solver } = require('./lib/trainerenv.js');
 const { dcJob } = require('../js/declarer.js');
 
 const hands = {
@@ -39,8 +34,7 @@ async function main() {
 
   // Dummy wins with the queen and can cash the ace next. Its diamond eight is a
   // winner, but declarer has run out of diamonds and cannot lead to it.
-  const wasm = await WebAssembly.compile(readFileSync(require.resolve('../js/wasm/compiled.wasm')));
-  const solve = D.ddSolver(require('../js/wasm/compiled.js'), wasm);
+  const solve = await solver();
   const tricks = await solve(dcJob(table, seat));
   assert.deepEqual(tricks, { SA: 7, SQ: 7, S8: 5 });
   assert.equal(botPlay(table, seat), 'SQ');

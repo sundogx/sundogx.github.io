@@ -6,13 +6,10 @@
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/loadperf.pw.mjs [--runs=3] [--root=<bridge dir>]
 // Provide --cert and --key for local HTTPS/HTTP2. --experiment=startup-bundle|config-bottom|config-preload
 // alternates fresh browser contexts between the ordinary page and a synthetic candidate.
+import { chromium, args, sleep } from './lib/pw.mjs';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import http from 'node:http'; import http2 from 'node:http2'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import zlib from 'node:zlib';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const A = args();
 const ROOT = A.root ? path.resolve(A.root) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 if (Boolean(A.cert) !== Boolean(A.key)) throw new Error('--cert and --key must be supplied together');

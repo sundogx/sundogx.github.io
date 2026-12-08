@@ -3,12 +3,9 @@
 // label, Continue practice with its 60 boards), is rewritten in the new format, survives reloads and a finished board;
 // and measures one save (stringify + localStorage.setItem) the old way and the new way with 60 boards played.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/practicesave.pw.mjs [--root=<bridge dir>]
-import { createRequire } from 'node:module';
+import { chromium, args, sleep } from './lib/pw.mjs';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const A = args();
 const ROOT = A.root ? path.resolve(A.root) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {

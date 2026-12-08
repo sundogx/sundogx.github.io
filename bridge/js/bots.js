@@ -127,6 +127,13 @@ const BOT_DLEAD_NAMES = ['rule', 'trump', 'trumpOppLeft', 'trumpNone', 'partnerR
 const BOT_DLEAD_W = { NT: [0.7, 0, 0, 0, 0, 0, 0, 0.8, 0.9, -0.8, 0.4, 1, -0.5, 0, 0.9, 0, 0, 0.1, 1, 0.6, 0, -2.7, -0.1, 0, 0, 0, 0, 0, 0, 0], suit: [0.7, -0.64, 0.88, -1.42, 1.34, 0.16, -1.61, 0.46, 0.66, 0.26, 0.14, 0.18, 0.05, -0.23, 0.35, -1.36, 0.23, -0.15, 0.5, 0.02, -0.65, -0.67, 0.18, -0.09, -1.09, 0.52, -0.42, 0.22, -0.58, -0.47] };
 const BOT_FOLLOW_NAMES = ['rule', 'low', 'wins', 'sureWin', 'overtake', 'above', 'honour', 'rank', 'coverHonour', 'setNow', 'nextBeats', 'endgame', 'unblock', 'finesse1', 'secondWin', 'honourDoubleton', 'high', 'ourLead', 'finFew', 'finMany', 'fin2Few'];
 const BOT_FOLLOW_W = { decl1n: [-0.8, -0.8, 1.8, 2.8, 0, 0.9, -1.1, -0.5, 2.2, 2.8, 0, 0.4, 1.4, 0.8, -1, 0.5, -2.4, 0, -0.6, 0.8, 0.3], decl1s: [0, -0.7, 1.1, 1.9, 0, 0.5, -0.6, -0.4, 1.5, 1.9, 0, 0.7, 0.7, 0.6, -0.8, 0.5, -1.1, 0, 0.1, 0.5, -0.1], def1n: [0.4, -0.3, 3, 5.6, 0, 0.2, 0.4, -2.1, 0.6, 0.3, 1, 0.2, 0, -0.2, -2.6, 0.2, -0.6, 0, -1.8, 0.6, -0.5], def1s: [0.1, -0.3, 1.7, 3.2, 0, 0.3, 0.1, -1, 1.7, 0.3, 0.9, 0.4, 0, -0.3, -1.4, 0.5, -0.5, 0, 0, 0.2, -0.7], def2n: [2.4, -1.5, 2.4, 10.4, -6.1, 0.3, 2.1, -3.1, 0, 0.9, -0.5, 1.9, 0, 3.6, 0, 1, -0.1, 0, -1.9, 2.6, 2], def2s: [0.9, -0.3, 2.8, 7.7, -5.2, -0.1, 1.8, -1.9, 0, 1, 0, 0.4, 0, 1.1, 0, 0.2, -0.2, 0, -0.8, 1.8, -0.2] };
+// (round 38) FL_REFIT38: BOT_FOLLOW_W refit on follow decisions dumped with eqBeat and eqBeatDecl on (tests/r18-hfdump.js
+// KINDS=follow, 40,000 boards; tests/r18-fit.js Y=w0.5, ridge toward the old weights, lam 500). Only decl1s and def2n
+// gained held out; the other groups keep BOT_FOLLOW_W. tests/r32-stim.js, 80,000 boards a side on 4 seeds: declarer
+// +0.010 +- 0.003 IMPs/board (+0.003 +- 0.001 tricks), defenders +0.010 +- 0.003 (+0.004 +- 0.001). r19-vsdd K 12,
+// 200 boards a side: decl +0.065 +- 0.053, def +0.051 +- 0.029. false keeps the old weights (BOT_EXP 'flr38': on).
+const FL_REFIT38 = true;
+const BOT_FOLLOW_W38 = { decl1s: [0.2, -1.1, 1.6, 2.7, 0, 0.4, 0.8, -1, 1.8, 2.7, 0, 0.6, 0.5, 0.8, -1.2, 0.2, -1.2, 0, -0.2, 0.6, 0], def2n: [1.4, -1.2, 2.5, 10.5, -4.4, 0.1, 2.4, -2.5, 0, 1.2, -0.2, 1.5, 0, 2.4, 0, 0.7, -0.9, 0, -2.1, 1.9, 1.3] };
 const BOT_DISCARD_W = { declNT: [-0.2, 0.6, -0.3, 0.1, -0.3, 0.1, 0.3, -1, 0, -1.1, 0, 0, 0, 0.1, 0.1, 0.1, 0], declSuit: [-0.1, 0.1, 0, 0.1, -0.3, 0.1, -0.2, -0.6, 1, -0.3, 0, 0, 0, 0.1, 0.1, 0.3, 0], defNT: [0.1, 0.3, -0.4, 0, 0, 0, 0.5, -1.2, 0, -0.3, 0.2, 0, -0.1, 0.4, 0.1, 0.8, 0], defSuit: [-0.1, 0.3, -0.1, 0, 0, 0, 0.2, -0.7, 0.9, -0.4, 0, 0.2, 0, 0.1, 0, 0.3, 0] };
 // What each seat's calls showed (the meanings auctionMetas in js/bidding.js gives every call, as shown() reads
 // them): HCP range and suit lengths, worked out once per auction (a small cache keyed by the calls).
@@ -1461,7 +1468,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     }
     const group = pos >= 1 && pos <= 3 ? BP_FG[(onDeclSide ? 6 : 0) + 2 * (pos - 1) + (trump ? 1 : 0)] : (onDeclSide ? 'decl' : 'def') + pos + (trump ? 's' : 'n');
     if (want === 'follow') return opts.length > 1 ? { group, opts: opts.map(x => ({ f: flF(x, rc, sureW), card: x })) } : null;
-    const W = BOT_FOLLOW_W[group];
+    const W = ((FL_REFIT38 || EXP('flr38')) && BOT_FOLLOW_W38[group]) || BOT_FOLLOW_W[group];
     if (!W || opts.length < 2) return R(rwhy, rc);
     // (round 36) d23n / d23s: a defender in second or third seat keeps the rule's card (second hand low, cover an honour,
     // third hand high, lowest of equals) instead of the fitted choice; notrump / suit contracts. Off (BOT_EXP 'd23n', 'd23s'):

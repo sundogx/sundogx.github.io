@@ -2,7 +2,7 @@
 // "What do you bid?": single bidding decisions by topic. A card is made by dealing and letting the robots bid
 // (botCall, read-only) until South faces a decision of the topic; you pick a call and see the robot's call and
 // what the system takes it to mean. Streak and per-topic accuracy are kept in localStorage (bridge-fc).
-// Loaded after js/explorer.js (its bx* helpers) and before app.js.
+// Uses js/bx.js's bx* helpers.
 const FC_TOPICS = [
   ['openings', 'Openings'], ['responses', 'Responses'], ['notrump', 'Notrump'], ['competition', 'Competition'], ['slam', 'Slam'],
 ];
@@ -181,7 +181,7 @@ function fcClick(e) {
   else return;
   e.stopPropagation();
 }
-// keys (from explorer.js's listener): the bidding box, and N for the next card
+// keys (from js/bx.js's listener): the bidding box, and N for the next card
 function fcKey(k, e) {
   const c = FC.card; if (!c) { if (FC.failed && k === 'n') fcNew(); return; }
   if (FC.answer) { if (k === 'n') { fcNew(); e.preventDefault(); } return; }

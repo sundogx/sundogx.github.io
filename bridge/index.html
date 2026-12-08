@@ -167,8 +167,7 @@
 <script src="js/min/drills.js"></script><!-- feature: drills (not loaded later with the practice screens below: its Escape key must run before app.js's, which closes a window first) -->
 <script src="js/min/chatsym.js"></script><!-- feature: chatsym -->
 <script src="js/min/daily.js"></script><!-- feature: daily -->
-<script src="js/min/bidpractice.js"></script><!-- feature: bidpractice -->
-<script src="js/min/explorer.js"></script><!-- feature: explorer -->
+<script src="js/min/bx.js"></script><!-- feature: explorer (the bx* screen helpers every practice screen uses) -->
 <script src="js/min/notify.js"></script><!-- feature: notify -->
 <script src="js/min/share.js"></script><!-- feature: share -->
 <script src="js/min/played.js"></script><!-- feature: played -->
@@ -196,13 +195,14 @@
   const L = [['js/min/card.js', '[data-syscard]', 'showSystemCard'],
     ['js/min/flashcards.js', '#flashBtn, [data-flashcards]', 'startFlashcards'], ['js/min/trainer.js', '[data-counting], [data-defence], [data-declarer]', ''] /* feature: trainer (their shared helpers) */, ['js/min/counting.js', '[data-counting]', 'startCounting'], ['js/min/scoring.js', '[data-scoring]', 'startScoring'],
     ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer'], ['js/min/leadtrainer.js', '[data-leadtrainer]', 'startLeadTrainer'], // round 37: lead practice too (5.9 KB gzipped less before the home page works)
+    ['js/min/explorer.js', '[data-explorer]', 'startExplorer'], ['js/min/bidpractice.js', '#bidPracticeBtn, [data-conv]', 'startBidPractice'], // round 38: these two as well (js/bx.js keeps their shared helpers)
     ['js/min/conventions.js', '[data-conv]', 'startConventions'], ['js/min/bidreview.js', '[data-bidreview]', ''],
     ['js/min/progress.js', '[data-progress]', 'showProgress'], ['js/min/solver.js', '[data-solver]', 'startSolver'], ['js/min/handeval.js', '[data-handeval]', 'startHandEval'], ['js/min/picture.js', '[data-pic]', '']]; // features: conventions, bidreview (no button: the hand record calls it), progress, solver, handeval, picture (no button of its own: it adds Image to the hand record) (after the load event too)
-  // round 29: the files from Conventions on (conventions, bidreview, progress, solver, handeval) load once the page has (its load event), not with the screens: a slow first visit's
-  // load is no longer held up by them; a tap on Conventions or Your progress before then loads that file at once.
+  // round 29: the files from LATER on (round 38: explorer, bidpractice, conventions, ...) load once the page has (its load event), not with the screens: a slow first visit's
+  // load is no longer held up by them; a tap on one of their buttons before then loads its files at once.
   const LATER = 8, ready = {}, added = {}; let want = null;
-  const takeRequest = src => {
-    if (want?.src !== src) return null;
+  const takeRequest = src => { // a request waits for all its files (Conventions needs bidpractice.js too)
+    if (!want?.need.includes(src) || !want.need.every(n => ready[n])) return null;
     const request = want; want = null;
     return request.button.isConnected && !request.button.closest('.hidden, [inert]') ? request : null;
   };
@@ -216,20 +216,22 @@
     };
     s.onerror = () => {
       added[src] = 0; s.remove(); // a later tap can retry
-      if (takeRequest(src) && typeof toast === 'function') toast('Could not load that screen. Choose it again to retry.');
+      if (!want?.need.includes(src)) return;
+      want = null;
+      if (typeof toast === 'function') toast('Could not load that screen. Choose it again to retry.');
     };
     document.body.appendChild(s);
   };
   // Opening another screen or dismissing the current one cancels the request. The files still load for later use.
   document.addEventListener('click', e => {
     if (!e.target.closest) return;
-    for (const [i, [src, sel, fn]] of L.entries()) {
-      const button = e.target.closest(sel);
-      if (fn && button && !ready[src] && typeof window[fn] !== 'function') {
-        want = { src, fn, button };
-        add(src, i);
-        return;
-      }
+    // every file the tap needs; the screen is the last one's (Conventions, not Bidding practice)
+    const hit = L.map(([src, sel, fn], i) => ({ src, fn, i, button: fn && e.target.closest(sel) })).filter(h => h.button);
+    const need = hit.filter(h => !ready[h.src] && typeof window[h.fn] !== 'function');
+    if (need.length) {
+      want = { ...hit[hit.length - 1], need: need.map(h => h.src) };
+      need.forEach(h => add(h.src, h.i));
+      return;
     }
     if (e.target.closest('button, a, [role="button"]')) want = null;
   }, true);

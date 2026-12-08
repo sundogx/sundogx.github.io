@@ -6,23 +6,13 @@
 // re-solved on a separate solver instance; some natural card costs a trick; the right cards beat every wrong card on
 // the sampled layouts by the margin; each line of play is legal and double-dummy best (played out to the end with
 // best play it gives the defence exactly the tricks its first card was rated at); the kind matches the position; the count's HCP and show-outs are real; the menu's groups give only their kinds.
-const E = require('../js/engine.js');
-Object.assign(globalThis, E);
-Object.assign(globalThis, require('../js/leads.js'));
-const B = require('../js/bots.js');
-globalThis.botCall = B.botCall; globalThis.botPlay = B.botPlay;
-const D = require('../js/ddplay.js');
-Object.assign(globalThis, D); globalThis.DD_TRUMP = { S: 0, H: 1, D: 2, C: 3, N: 4 };
+const { E, B, D, solver } = require('./lib/trainerenv.js');
 const F = require('../js/defence.js');
-const fs = require('fs'), path = require('path');
-const wasmDir = path.join(__dirname, '..', 'js', 'wasm');
 let fails = 0;
 const ok = (c, m) => { if (!c) { if (fails < 20) console.log('FAIL', m); fails++; process.exitCode = 1; } };
 
 (async () => {
-  const create = require(path.join(wasmDir, 'compiled.js'));
-  const mod = await WebAssembly.compile(fs.readFileSync(path.join(wasmDir, 'compiled.wasm')));
-  const solve = D.ddSolver(create, mod), check = D.ddSolver(create, mod); // check: a separate instance
+  const solve = await solver(), check = await solver(); // check: a separate instance
   // South is void in spades on trick five. Dummy plays last and can overruff the H8 or H9 with the HJ.
   {
     const hands = E.deal(E.seededRand('defender-third-ruff:1896'));

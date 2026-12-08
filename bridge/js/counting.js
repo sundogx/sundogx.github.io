@@ -8,7 +8,7 @@
 // the defenders still hold, how many cards of a suit a defender started with (asked only once a defender has shown
 // out, so the answer is known), how many cards of a suit are still out, and the high-card points a defender has shown.
 // Each answer is explained with the count. Score and streak in localStorage (bridge-ct). Own screen, built on first use;
-// read-only use of bidding.js / bots.js / engine.js. Loaded before app.js; uses app.js / explorer.js helpers at run time.
+// read-only use of bidding.js / bots.js / engine.js. Loaded before app.js; uses app.js / bx.js helpers at run time.
 if (typeof require !== 'undefined' && typeof trAuction === 'undefined') Object.assign(globalThis, require('./trainer.js')); // Node tests (feature: trainer)
 const CT = {
   on: false, gen: 0, d: null, shown: 0, phase: 'idle', // 'dealing', 'watch', 'ask', 'done'

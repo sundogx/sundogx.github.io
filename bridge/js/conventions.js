@@ -258,84 +258,86 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return q;
   };
   const same = (q, id, dealer, vul, unc) => q && q.id === id && q.dealer === dealer && q.vul === vul && q.unc === (!!unc && !Conv.get(id)[3]) && (!q.done || q.r !== undefined);
-  // Bidding practice's next deal is asked for as its auction ends (bpFinish calls bpDeal), and swapped in by bpNext
-  if (typeof bpFinish === 'function') {
-    const baseFinish = bpFinish;
+  // round 38: js/bidpractice.js loads on first tap too, before or after this file: whichever runs second wraps its
+  // functions here (bidpractice.js calls Conv.hookBP at its end)
+  Conv.hookBP = () => {
+    if (Conv.hooked || typeof startBidPractice !== 'function') return;
+    Conv.hooked = true;
+    // Bidding practice's next deal is asked for as its auction ends (bpFinish calls bpDeal), and swapped in by bpNext
+    const baseFinish = bpFinish, baseNext = bpNext;
     bpFinish = function () { Conv.ahead = true; try { return baseFinish.apply(this, arguments); } finally { Conv.ahead = false; } }; // eslint-disable-line no-func-assign
-  }
-  if (typeof bpNext === 'function') {
-    const baseNext = bpNext;
     bpNext = function () { if (BP.next && BP.next.cvq) BP.next = Conv.settle(BP.next); return baseNext.apply(this, arguments); }; // eslint-disable-line no-func-assign
-  }
-  // Opening Bidding practice with a convention chosen: the screen opens when the worker has the first deal (or after
-  // 1.5 s, finding it here). Moving to another control or pressing Escape cancels the opening.
-  const nextQ = () => { const b = BP.board + 1; return [Conv.id || 'stayman', boardDealer(b), boardVul(b), BP.uncontested]; };
-  if (typeof startBidPractice === 'function') {
-    const baseStart = startBidPractice;
-    const launchers = '[data-conv], #bidPracticeBtn';
-    const status = document.createElement('div');
-    status.className = 'sr';
-    status.setAttribute('role', 'status');
-    document.body.appendChild(status);
-    let cancelOpening = null;
-    startBidPractice = function () { // eslint-disable-line no-func-assign
-      if (Conv.opening) return;
-      used();
-      if (!Conv.id || BP.next || BP.on) return baseStart.apply(this, arguments);
-      const [id, dealer, vul, unc] = nextQ(), board = BP.board + 1;
-      const q = same(Conv.pre, id, dealer, vul, unc) ? Conv.pre : Conv.ask(id, dealer, vul, unc);
-      Conv.pre = null;
-      if (!q) return baseStart.apply(this, arguments);
-      let t = 0;
-      cancelOpening = () => {
-        clearTimeout(t);
-        q.cb = null;
-        Conv.opening = null;
-        cancelOpening = null;
-        status.textContent = '';
-        status.className = 'sr';
+    // Opening Bidding practice with a convention chosen: the screen opens when the worker has the first deal (or after
+    // 1.5 s, finding it here). Moving to another control or pressing Escape cancels the opening.
+    const nextQ = () => { const b = BP.board + 1; return [Conv.id || 'stayman', boardDealer(b), boardVul(b), BP.uncontested]; };
+    {
+      const baseStart = startBidPractice;
+      const launchers = '[data-conv], #bidPracticeBtn';
+      const status = document.createElement('div');
+      status.className = 'sr';
+      status.setAttribute('role', 'status');
+      document.body.appendChild(status);
+      let cancelOpening = null;
+      startBidPractice = function () { // eslint-disable-line no-func-assign
+        if (Conv.opening) return;
+        used();
+        if (!Conv.id || BP.next || BP.on) return baseStart.apply(this, arguments);
+        const [id, dealer, vul, unc] = nextQ(), board = BP.board + 1;
+        const q = same(Conv.pre, id, dealer, vul, unc) ? Conv.pre : Conv.ask(id, dealer, vul, unc);
+        Conv.pre = null;
+        if (!q) return baseStart.apply(this, arguments);
+        let t = 0;
+        cancelOpening = () => {
+          clearTimeout(t);
+          q.cb = null;
+          Conv.opening = null;
+          cancelOpening = null;
+          status.textContent = '';
+          status.className = 'sr';
+        };
+        const go = r => {
+          if (Conv.opening !== q) return;
+          cancelOpening();
+          if (r !== undefined) BP.next = Conv.bpFound(board, dealer, vul, r || null, id, r ? null : deal());
+          baseStart();
+          const s = document.getElementById('bpConv'); if (s) s.value = Conv.id;
+        };
+        Conv.opening = q;
+        if (q.done) return go(q.r);
+        status.className = 'toast';
+        status.textContent = `Looking for a ${Conv.name(id)} deal…`;
+        q.cb = go;
+        t = setTimeout(() => {
+          if (Conv.opening !== q) return;
+          Conv.wFail = true; // don't create another worker if this one goes away
+          go(undefined);
+        }, 1500);
       };
-      const go = r => {
-        if (Conv.opening !== q) return;
-        cancelOpening();
-        if (r !== undefined) BP.next = Conv.bpFound(board, dealer, vul, r || null, id, r ? null : deal());
-        baseStart();
-        const s = document.getElementById('bpConv'); if (s) s.value = Conv.id;
+      document.addEventListener('focusin', e => {
+        if (cancelOpening && !e.target.closest?.(launchers)) cancelOpening();
+      }, true);
+      const cancelOnOtherControl = e => {
+        if (cancelOpening && !e.target.closest?.(launchers) && e.target.closest?.('button, a, input, select, textarea, summary, [role="button"]')) cancelOpening();
       };
-      Conv.opening = q;
-      if (q.done) return go(q.r);
-      status.className = 'toast';
-      status.textContent = `Looking for a ${Conv.name(id)} deal…`;
-      q.cb = go;
-      t = setTimeout(() => {
-        if (Conv.opening !== q) return;
-        Conv.wFail = true; // don't create another worker if this one goes away
-        go(undefined);
-      }, 1500);
-    };
-    document.addEventListener('focusin', e => {
-      if (cancelOpening && !e.target.closest?.(launchers)) cancelOpening();
-    }, true);
-    const cancelOnOtherControl = e => {
-      if (cancelOpening && !e.target.closest?.(launchers) && e.target.closest?.('button, a, input, select, textarea, summary, [role="button"]')) cancelOpening();
-    };
-    for (const ev of ['pointerdown', 'click']) document.addEventListener(ev, cancelOnOtherControl, true);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') cancelOpening?.(); }, true);
-    // pointing at or pressing the button starts the search, so the deal is often there by the click
-    const warm = e => {
-      const b = e.target.closest && e.target.closest(launchers); if (!b || BP.on || BP.next || Conv.opening) return;
-      if (!b.matches('[data-conv]') && !Conv.id) return;
-      const [id, dealer, vul, unc] = nextQ(); if (!same(Conv.pre, id, dealer, vul, unc)) Conv.pre = Conv.ask(id, dealer, vul, unc);
-    };
-    for (const ev of ['pointerdown', 'mouseover', 'focusin']) document.addEventListener(ev, warm, { capture: true, passive: true });
-    // someone who has practised conventions in the last 14 days: the first deal is found in idle time a few seconds after
-    // the page loads (not for an old choice: that would start the worker on every visit, polish29)
-    let last = 0; try { last = +localStorage.getItem('bridge-conv-t') || 0; } catch (e) { }
-    if (Conv.id && Date.now() - last < 14 * 864e5) {
-      const idle = () => { if (!BP.on && !BP.next && !Conv.opening && !Conv.pre) { const [id, dealer, vul, unc] = nextQ(); Conv.pre = Conv.ask(id, dealer, vul, unc); } };
-      setTimeout(() => typeof requestIdleCallback === 'function' ? requestIdleCallback(idle, { timeout: 5000 }) : idle(), 3000);
+      for (const ev of ['pointerdown', 'click']) document.addEventListener(ev, cancelOnOtherControl, true);
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') cancelOpening?.(); }, true);
+      // pointing at or pressing the button starts the search, so the deal is often there by the click
+      const warm = e => {
+        const b = e.target.closest && e.target.closest(launchers); if (!b || BP.on || BP.next || Conv.opening) return;
+        if (!b.matches('[data-conv]') && !Conv.id) return;
+        const [id, dealer, vul, unc] = nextQ(); if (!same(Conv.pre, id, dealer, vul, unc)) Conv.pre = Conv.ask(id, dealer, vul, unc);
+      };
+      for (const ev of ['pointerdown', 'mouseover', 'focusin']) document.addEventListener(ev, warm, { capture: true, passive: true });
+      // someone who has practised conventions in the last 14 days: the first deal is found in idle time a few seconds after
+      // the page loads (not for an old choice: that would start the worker on every visit, polish29)
+      let last = 0; try { last = +localStorage.getItem('bridge-conv-t') || 0; } catch (e) { }
+      if (Conv.id && Date.now() - last < 14 * 864e5) {
+        const idle = () => { if (!BP.on && !BP.next && !Conv.opening && !Conv.pre) { const [id, dealer, vul, unc] = nextQ(); Conv.pre = Conv.ask(id, dealer, vul, unc); } };
+        setTimeout(() => typeof requestIdleCallback === 'function' ? requestIdleCallback(idle, { timeout: 5000 }) : idle(), 3000);
+      }
     }
-  }
+  };
+  Conv.hookBP();
 
   // Home page > Convention practice: Bidding practice with the last convention, Stayman the first time
   window.startConventions = function () {

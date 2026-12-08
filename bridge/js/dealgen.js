@@ -5,7 +5,7 @@
 // that fit (Options > Deals in practice > My deal setup), and the same setup can be saved under a name or written
 // to a PBN file to play elsewhere. The screen shows how often a random deal fits and a sample deal with the robots'
 // auction. The pure part (parsing, checking, dealing, PBN) is at the top and Node can require it; the page part is
-// at the bottom. Loaded after js/deals.js and js/explorer.js, before app.js; uses their helpers at run time.
+// at the bottom. Loaded after js/deals.js and js/bx.js, before app.js; uses their helpers at run time.
 if (typeof module !== 'undefined' && typeof SEATS === 'undefined') Object.assign(globalThis, require('./engine.js'));
 
 const DG_SHAPES = [['any', 'Any shape'], ['bal', 'Balanced'], ['semi', 'Semi-balanced'], ['unbal', 'Unbalanced'],

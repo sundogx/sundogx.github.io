@@ -9,21 +9,17 @@
 // It reports page errors, console errors, unhandled rejections, layout shifts (CLS without recent input),
 // screens that stop making progress, listener growth on window/document (duplicate handlers) and state checks
 // (T vs. the screen). Exit code 1 if anything was found.
-import { createRequire } from 'node:module';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
+import { chromium, args, sleep, ROOT } from './lib/pw.mjs';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
+const A = args();
 const MODE = A.mode || 'mix', VP = A.vp || 'phone', SECS = +(A.secs || 120), CPU = +(A.cpu || 4), CHAOS = A.chaos !== '0';
 const STORAGE = A.storage || 'ok', SHOTS = A.shots || '';
 let seed = +(A.seed || 1);
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
 const pick = a => a[Math.floor(rnd() * a.length)];
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // --- static server for bridge/
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.bin': 'application/octet-stream' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split(/[?#]/)[0]);

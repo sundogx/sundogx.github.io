@@ -7,23 +7,13 @@
 // legal and double-dummy best (played out to the end with best play it gives declarer exactly the tricks its first
 // card was rated at); the kind matches the position; the count (HCP, show-outs, trumps out, top winners) is real;
 // the menu's groups give only their kinds. Also made-up positions for the kinds (finesse, rise, hold-up, unblock, draw).
-const E = require('../js/engine.js');
-Object.assign(globalThis, E);
-Object.assign(globalThis, require('../js/leads.js'));
-const B = require('../js/bots.js');
-globalThis.botCall = B.botCall; globalThis.botPlay = B.botPlay;
-const D = require('../js/ddplay.js');
-Object.assign(globalThis, D); globalThis.DD_TRUMP = { S: 0, H: 1, D: 2, C: 3, N: 4 };
+const { E, B, D, solver } = require('./lib/trainerenv.js');
 const F = require('../js/declarer.js');
-const fs = require('fs'), path = require('path');
-const wasmDir = path.join(__dirname, '..', 'js', 'wasm');
 let fails = 0;
 const ok = (c, m) => { if (!c) { if (fails < 20) console.log('FAIL', m); fails++; process.exitCode = 1; } };
 
 (async () => {
-  const create = require(path.join(wasmDir, 'compiled.js'));
-  const mod = await WebAssembly.compile(fs.readFileSync(path.join(wasmDir, 'compiled.wasm')));
-  const solve = D.ddSolver(create, mod), check = D.ddSolver(create, mod); // check: a separate instance
+  const solve = await solver(), check = await solver(); // check: a separate instance
   {
     const a = [{ by: 'W', call: '1S' }, { by: 'N', call: 'P' }, { by: 'E', call: '4S' }, { by: 'S', call: 'P' }, { by: 'W', call: 'P' }, { by: 'N', call: 'P' }];
     const hands = E.deal(E.seededRand('turn'));

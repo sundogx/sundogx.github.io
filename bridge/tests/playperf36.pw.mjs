@@ -34,14 +34,14 @@ await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
 await tap('#practiceBtn'); await sleep(1500);
 await page.evaluate(() => __wrap());
 const chunks = []; cdp.on('Tracing.dataCollected', d => chunks.push(...d.value));
-let traced = false, boards = 0; const t0 = Date.now();
+let traced = false, tracing = false, boards = 0; const t0 = Date.now();
 const reset = () => page.evaluate(() => { __P.long = []; __P.calls = {}; __P.ms = {}; });
 while (boards < BOARDS && Date.now() - t0 < 900000) {
   const s = await st(); if (!s) { await sleep(300); continue; }
-  if (s.phase === 'play' && !traced) {
-    await reset(); traced = true;
-    if (!boards && OUT) await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.stack,disabled-by-default-v8.cpu_profiler', transferMode: 'ReportEvents' });
-  }
+  // the trace starts during the auction: starting V8's profiler blocks the page's thread for 100-200 ms at 4x, which
+  // used to land on the robot's opening lead and read as a long task there
+  if (s.phase === 'auction' && !boards && OUT && !tracing) { tracing = true; await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.stack,disabled-by-default-v8.cpu_profiler', transferMode: 'ReportEvents' }); }
+  if (s.phase === 'play' && !traced) { await reset(); traced = true; }
   if (s.phase === 'done') {
     if (traced) {
       await sleep(2500);

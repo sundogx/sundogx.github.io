@@ -12,7 +12,7 @@
 // Each answer is explained step by step; a scoring table and the IMP scale are on the screen. A second tab is a
 // score pad for rubber or Chicago at a real table (sheet drawn by js/rubber.js). Score and streak in
 // localStorage (bridge-sq). Own screen, built on first use; reads engine.js scoring (scoreContract, toImps) at run time.
-// Loaded before app.js; uses app.js / explorer.js helpers (contractHTML, rowsHTML, bxOpenScreen) at run time.
+// Loaded before app.js; uses app.js / bx.js helpers (contractHTML, rowsHTML, bxOpenScreen) at run time.
 const SQ = { on: false, kind: 'mixed', tab: 'practice', p: null, qi: 0, phase: 'idle', fromTable: false }; // phase 'ask' | 'done'
 const SQ_KINDS = [['mixed', 'Mixed'], ['score', 'Contract scores'], ['dbl', 'Doubled contracts'], ['imps', 'IMPs'], ['mp', 'Matchpoints'], ['hand', 'Points and losers']];
 const SQ_WORD = { C: 'clubs', D: 'diamonds', H: 'hearts', S: 'spades', N: 'notrump' };

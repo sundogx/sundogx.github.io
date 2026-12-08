@@ -12,14 +12,10 @@
 // 7. no forced layout in the practice open click (Long Animation Frame forced style and layout under 5 ms)
 // 8. (round 28) the screen-reader h1 (#srH1) shows only while the home screen is hidden, set without a sibling rule; the
 //    practice screens' first open reads no layout of their empty auction box, and it is still 0 px high and unheld
-import { createRequire } from 'node:module';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const require = createRequire(path.join(process.env.NODE_PATH || process.cwd(), 'x.js'));
-const { chromium } = require('playwright-core');
-const A = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? '1'] : [a, '1']; }));
+import { chromium, args, sleep, ROOT } from './lib/pw.mjs';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const A = args();
 const CPU = +(A.cpu || 4);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split(/[?#]/)[0]);

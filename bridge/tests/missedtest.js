@@ -3,16 +3,8 @@
 // no repeats, and the schedule (1, 3, 7 days or 5, 15, 40 other problems; learned after three right in a row; wrong
 // back to box 0) and the choice of the next problem (due only, never the same one twice in a row, the menu's group).
 // node tests/missedtest.js
-const E = require('../js/engine.js');
-Object.assign(globalThis, E);
-Object.assign(globalThis, require('../js/leads.js'));
-const B = require('../js/bots.js');
-globalThis.botCall = B.botCall; globalThis.botPlay = B.botPlay;
-const D = require('../js/ddplay.js');
-Object.assign(globalThis, D); globalThis.DD_TRUMP = { S: 0, H: 1, D: 2, C: 3, N: 4 };
+const { E, B, D, solver } = require('./lib/trainerenv.js');
 const F = require('../js/defence.js'), C = require('../js/declarer.js');
-const fs = require('fs'), path = require('path');
-const wasmDir = path.join(__dirname, '..', 'js', 'wasm');
 let fails = 0;
 const ok = (c, m) => { if (!c) { if (fails < 30) console.log('FAIL', m); fails++; process.exitCode = 1; } };
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -108,9 +100,7 @@ async function suite(name, X, pre, make, solve) {
 }
 
 (async () => {
-  const create = require(path.join(wasmDir, 'compiled.js'));
-  const mod = await WebAssembly.compile(fs.readFileSync(path.join(wasmDir, 'compiled.wasm')));
-  const solve = D.ddSolver(create, mod);
+  const solve = await solver();
   await suite('defence', F, 'df', F.dfMake, solve);
   await suite('declarer', C, 'dc', C.dcMake, solve);
   console.log(fails ? `missedtest: ${fails} failures` : 'missedtest: ok');

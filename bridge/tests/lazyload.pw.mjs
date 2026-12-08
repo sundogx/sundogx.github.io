@@ -2,7 +2,7 @@
 // has arrived still opens the screen once it has, exactly once. Each file is held back 2 s by the test server.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/lazyload.pw.mjs
 import { chromium, serve, checks, sleep } from './lib/pw.mjs';
-const LATE = /\/js\/min\/(card|flashcards|counting|scoring|defence|declarer|conventions|progress|bidreview)\.js$/;
+const LATE = /\/js\/min\/(card|flashcards|counting|scoring|defence|declarer|explorer|bidpractice|conventions|progress|bidreview)\.js$/;
 const srv = await serve({ delay: p => LATE.test(p) ? 2000 : 0 }), BASE = srv.base;
 const browser = await chromium.launch({ channel: 'chrome' });
 const C = checks(), { check } = C;
@@ -79,6 +79,36 @@ for (const [btn, check1, name] of [['convBtn', () => typeof BP !== 'undefined' &
   if (!(await page.locator('.pgbox').isVisible())) await page.locator('#progBtn').click({ timeout: 3000 }).catch(() => { });
   await page.locator('.pgbox').waitFor({ timeout: 6000 }).catch(() => { });
   check(await page.locator('.pgbox').isVisible(), 'tapping the action again opens Your progress');
+  await ctx.close();
+}
+// round 38: Bidding practice (home) and the Bidding explorer (the table's tools) load on first tap too; the bx* screen
+// helpers they share stay in js/bx.js, loaded with the page
+for (const [name, open, sel, id, on] of [['bidpractice', null, '#bidPracticeBtn', 'bidPractice', 'BP'], ['explorer', () => startPractice(false), '[data-explorer]', 'explorer', 'EX']]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  check(await page.evaluate(() => typeof bxOpenScreen === 'function' && typeof bxHideScreens === 'function'), `${name}: the bx helpers are there at DOMContentLoaded`);
+  if (open) { await page.waitForFunction(() => typeof startPractice === 'function'); await page.evaluate(open); await page.locator('#tableView').waitFor(); }
+  const early = await page.evaluate(n => typeof window[n] !== 'function', name === 'explorer' ? 'startExplorer' : 'startBidPractice');
+  await page.evaluate(s => document.querySelector(s).click(), sel);
+  await page.waitForFunction(i => { const e = document.getElementById(i); return e && !e.classList.contains('hidden'); }, id, { timeout: 15000 }).catch(() => { });
+  check(early && await page.evaluate(([i, s]) => !!document.getElementById(i) && !document.getElementById(i).classList.contains('hidden') && eval(s).on, [id, on]), `${name}: an early tap opens it once loaded (not loaded at the tap: ${early})`);
+  await page.waitForLoadState('load'); await sleep(2600);
+  check(!errs.length, `${name}: no page errors ${errs.join(' | ')}`);
+  await ctx.close();
+}
+// conventions.js wraps Bidding practice's functions whichever of the two files runs first: here bidpractice.js last
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await ctx.route('**/js/min/bidpractice.js', async route => { await sleep(3000); route.continue(); });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => document.getElementById('convBtn').click());
+  await page.waitForFunction(() => typeof BP !== 'undefined' && BP.on && !!BP.conv, null, { timeout: 15000 }).catch(() => { });
+  check(await page.evaluate(() => typeof BP !== 'undefined' && BP.on && !!BP.conv && Conv.hooked && /Conv\.settle/.test(String(bpNext))), 'Conventions opens and wraps Bidding practice when bidpractice.js runs last');
+  check(!errs.length, `conventions first: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }
 await browser.close(); await srv.close();

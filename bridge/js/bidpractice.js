@@ -2,7 +2,7 @@
 // Bidding-only practice: you bid South with a robot partner, the play is skipped. After the auction the board shows
 // your contract's double-dummy result, the par contract, IMPs against par, and what the robots would have bid in
 // your seat call by call, with each robot call's meaning. A running score is kept for the session.
-// Self-contained: its own screen, built on first use. Loaded before app.js; uses js/render.js / js/app.js helpers at run time.
+// Self-contained: its own screen, built on first use. Loaded on first tap (index.html, perf15); uses js/render.js / js/app.js helpers at run time.
 const BP = { on: false, board: 0, hands: null, dealer: 'N', vul: 'None', auction: [], level: null, pending: null, done: false,
   next: null, total: 0, deals: 0, uncontested: false };
 try { BP.uncontested = localStorage.getItem('bridge-bp-unc') === '1'; } catch (e) { }
@@ -282,3 +282,4 @@ function bpKeydown(e) {
   if (button) { e.preventDefault(); e.stopPropagation(); button.click(); }
 }
 { const b = bpEl('bidPracticeBtn'); if (b) b.addEventListener('click', () => startBidPractice()); }
+if (typeof Conv !== 'undefined') Conv.hookBP(); // js/conventions.js ran first: it wraps these functions now (feature: conventions)
