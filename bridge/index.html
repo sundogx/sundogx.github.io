@@ -162,13 +162,11 @@
 <script src="js/min/benbridge.js"></script>
 <script src="js/min/deals.js"></script><!-- feature: deals -->
 <script src="js/min/stats.js"></script><!-- feature: stats -->
-<script src="js/min/leaks.js"></script><!-- feature: history -->
 <script src="js/min/drills.js"></script><!-- feature: drills (not loaded later with the practice screens below: its Escape key must run before app.js's, which closes a window first) -->
 <script src="js/min/chatsym.js"></script><!-- feature: chatsym -->
 <script src="js/min/daily.js"></script><!-- feature: daily -->
 <script src="js/min/bx.js"></script><!-- feature: explorer (the bx* screen helpers every practice screen uses) -->
 <script src="js/min/notify.js"></script><!-- feature: notify -->
-<script src="js/min/share.js"></script><!-- feature: share -->
 <script src="js/min/played.js"></script><!-- feature: played -->
 <script src="js/min/suitorder.js"></script><!-- feature: suitorder -->
 <script src="js/min/autoplay.js"></script><!-- feature: autoplay -->
@@ -178,7 +176,6 @@
 <script src="js/min/rubber.js"></script><!-- feature: rubber -->
 <script src="js/min/minibridge.js"></script><!-- feature: minibridge -->
 <script src="js/min/match8.js"></script><!-- feature: match8 -->
-<script src="js/min/challenge.js"></script>
 <script src="js/min/claimrest.js"></script><!-- feature: challenge -->
 <script src="js/min/learn.js"></script><!-- feature: learn -->
 <script src="js/min/dealgen.js"></script><!-- feature: dealgen -->
@@ -194,6 +191,9 @@
     ['js/min/defence.js', '[data-defence]', 'startDefence'], ['js/min/declarer.js', '[data-declarer]', 'startDeclarer'], ['js/min/leadtrainer.js', '[data-leadtrainer]', 'startLeadTrainer'], // round 37: lead practice too (5.9 KB gzipped less before the home page works)
     ['js/min/explorer.js', '[data-explorer]', 'startExplorer'], ['js/min/bidpractice.js', '#bidPracticeBtn, [data-conv]', 'startBidPractice'], // round 38: these two as well (js/bx.js keeps their shared helpers)
     ['js/min/conventions.js', '[data-conv]', 'startConventions'], ['js/min/bidreview.js', '[data-bidreview]', ''],
+    ['js/min/share.js', '[data-import]', 'showImport'], ['js/min/share.js', '#shareOne', 'shareCopyAsked'], // round 45: deal links and import (feature: share): Import a deal, a hand record's Copy link; a #deal= link loads it at once (below)
+    ['js/min/challenge.js', '[data-chal]', 'chalOpen'], // round 45: Challenge a friend (js/render.js's hooks wait for a challenge table, which only this file opens); a #ch= link loads it at once (below)
+    ['js/min/leaks.js', '[data-history], [data-histback], [data-progress]', 'leaksFill'], // round 45: History's "Where the IMPs went" (feature: history), which Your progress reads too; js/stats.js draws an empty box until it has run
     ['js/min/progress.js', '[data-progress]', 'showProgress'], ['js/min/solver.js', '[data-solver]', 'startSolver'], ['js/min/handeval.js', '[data-handeval]', 'startHandEval'], ['js/min/picture.js', '[data-pic]', '']]; // features: conventions, bidreview (no button: the hand record calls it), progress, solver, handeval, picture (no button of its own: it adds Image to the hand record) (after the load event too)
   // round 29: the files from LATER on load after the page's load event, so they don't hold it up; a tap on their buttons loads them at once.
   const LATER = 8, ready = {}, added = {}; let want = null;
@@ -242,6 +242,11 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') want = null; }, true);
   window.addEventListener('popstate', () => { want = null; });
   L.slice(0, LATER).forEach(([src], i) => add(src, i));
+  const link = () => { // a challenge or deal link: js/challenge.js or js/share.js reads it once it has run
+    const fn = /^#ch=/.test(location.hash) ? 'chalOpen' : /^#deal=/.test(location.hash) ? 'showImport' : '';
+    const i = fn ? L.findIndex(l => l[2] === fn) : -1; if (i >= 0) add(L[i][0], i);
+  };
+  link(); addEventListener('hashchange', link);
   const rest = () => setTimeout(() => L.slice(LATER).forEach(([src], i) => add(src, LATER + i)), 0);
   if (document.readyState === 'complete') rest(); else addEventListener('load', rest, { once: true });
 })();

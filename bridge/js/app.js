@@ -58,7 +58,7 @@ function showRecord(i, review) { // review: the card-by-card replay takes the di
   openRecord = i;
   if (typeof BidReview !== 'undefined') BidReview.wire(); /* feature: bidreview */
   $('pbnOne').addEventListener('click', () => copyText(pbnBoard(h, T)));
-  $('shareOne').addEventListener('click', () => copyText(shareURL(h))); /* feature: share */
+  $('shareOne').addEventListener('click', () => { if (typeof shareURL === 'function') copyText(shareURL(h)); else window.shareAsked = h; }); /* feature: share (js/share.js loads after the page: its loader copies once the file has run) */
   $('modalRoot').querySelectorAll('[data-export]').forEach(b => b.addEventListener('click', () => exportRecord(h, b.dataset.export)));
   $('replayBtn')?.addEventListener('click', () => startReplay(h, true));
   if (review) {

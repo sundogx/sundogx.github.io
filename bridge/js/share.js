@@ -337,5 +337,7 @@ if (typeof document !== 'undefined') {
     showSharedDeal(h);
   };
   window.addEventListener('hashchange', fromHash);
-  window.addEventListener('load', () => setTimeout(fromHash, 0));
+  if (document.readyState === 'complete') setTimeout(fromHash, 0); else window.addEventListener('load', () => setTimeout(fromHash, 0)); // round 45: index.html may load this file after the load event
+  // round 45: the perf15 loader calls this after an early tap on a hand record's Copy link (js/app.js keeps the board in shareAsked)
+  window.shareCopyAsked = () => { const h = window.shareAsked; window.shareAsked = null; if (h) copyText(shareURL(h)); };
 }

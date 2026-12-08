@@ -6,7 +6,7 @@
 //   and with your opening lead, each turned into the IMPs they cost on that board.
 // The double-dummy tables and play reviews are worked out lazily, one board at a time, only while the History window
 // is open or no table is open (never while you play, so the robots aren't slowed), and the play results are kept
-// in the record (r.rv), so each board is checked once. Loaded after stats.js, before app.js.
+// in the record (r.rv), so each board is checked once. Loaded after the page (index.html's perf15 loader); uses stats.js.
 
 const Leaks = {
   N: 50,
@@ -145,5 +145,13 @@ document.addEventListener('change', e => {
   Leaks.N = +e.target.value; Leaks.redraw();
   const s = document.querySelector('[data-leakn]'); if (s) s.focus();
 });
+// round 45: index.html loads this file after the page (feature: perf15). A History window opened before it ran has an
+// empty #leakBox: fill it now. The loader also calls this after an early tap on History, Your progress or ‹ History.
+function leaksFill() {
+  const el = document.getElementById('leakBox');
+  if (!el || !el.isConnected || el.firstChild || typeof statsFiltered !== 'function') return;
+  Leaks.watch(el.closest('.modal') || el, statsFiltered()); Leaks.redraw();
+}
+if (typeof document !== 'undefined') leaksFill();
 // at home, the boards you haven't looked at are checked too (no table open: nothing to slow down)
 if (typeof Stats !== 'undefined') Stats.open().then(() => { if (!Leaks.timer) Leaks.timer = setInterval(() => { try { Leaks.step(); } catch (e) { console.error(e); } }, 1500); });

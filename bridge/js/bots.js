@@ -4,47 +4,21 @@ if (typeof require !== 'undefined' && typeof botCall === 'undefined') Object.ass
 if (typeof require !== 'undefined' && typeof botLead === 'undefined') Object.assign(globalThis, require('./leads.js'));
 // ---- Card play ----
 const FIN_SHARE = 0.45; // declarer's third hand finesses only if the second hand has at least this share of the opponents' high cards
-// BOT_OFF k (test knob): switch feature k off, to measure it. Settled features have no knob (round 39 folded them, and
-// dropped the experiments measured as no gain: hold-up, trump-lead score, signal readings, p2fin, d23). (rolldef, the
-// defenders' rollouts: round 22, at ROLL_CARDS 200, +0.062 +- 0.013 IMPs a board (20,000 boards), and against a
-// double-dummy declarer (tests/r19-vsdd.js) -0.019 +- 0.027: on.)
-// (round 30) BOT_OFF rolldecl / rolldef also stop that side's second-hand follow rollouts (rollfol: those alone).
+// BOT_OFF k (test knob): switch feature k off, to measure it. Settled features have no knob (rounds 39 and 45 folded them).
 const OFF = k => !!globalThis.BOT_OFF && globalThis.BOT_OFF.includes(k);
 const EXP = k => !!globalThis.BOT_EXP && globalThis.BOT_EXP.includes(k); // BOT_EXP 'end': the endgame search and rollouts off a server table (tests)
 // ---- Card play v2: finesses, covering honours, ruffing in the short hand, signals ----
 // Weights of the features in swF (a defender's lead after the opening lead), dsF (a discard), dlF (the declaring side's
 // lead) and flF (following suit; only the groups listed, side + seat 1|2 + n|s), by contract kind: fitted with
 // tests/heurfit.js (ridge regression, x10) to the average of the double-dummy result and a heuristic play-out (Y=mix).
-// (round 18) BOT_DLEAD_W.suit, BOT_SWITCH_W.NT and BOT_SWITCH_W.suit refit (tests/r18-fit.js on tests/r18-hfdump.js data,
-// decisions with 8+ cards left, ridge toward the old weights) to a mix of the double-dummy result and the play-out: 0.35 x
-// DD + 0.65 x play-out (suit leads), 0.2 / 0.8 (NT switches), 0.5 / 0.5 (suit switches); the held-out choices gain on both.
-// Fresh checks (tests/r18-stim.js, server budget): declarer +0.092 +- 0.019 IMPs/board (20,000 boards), NT switches
-// +0.051 +- 0.009 (20,000), suit switches +0.022 +- 0.009 (40,000).
+// Refits since (tests/r18-fit.js on tests/r18-hfdump.js dumps): round 18 leads and switches, 37 suit switches, 38 suit leads and follows.
 const BOT_SWITCH_NAMES = ['sigUp', 'sigDown', 'partnerLed', 'iLed', 'trump', 'throughHonour', 'upToWeak', 'dummyRuffs', 'ruffSluff', 'kNoA', 'qNoAK', 'master', 'myLen', 'dummyLen', 'seqTop', 'doubletonRuff', 'singletonRuff', 'declBid', 'dummyBid', 'partnerBid', 'dummyMasters', 'dummyLongSuit', 'partnerRuffs', 'declVoid', 'aceNoK', 'masters2', 'trumpPassive', 'declRuffs', 'cashUrgent', 'intoTenace', 'noHonour', 'tenace', 'unseen', 'dmSingleRuff', 'trumpDmShort', 'trumpDeclVoid'];
 const BOT_DISCARD_NAMES = ['hcp', 'len', 'masters', 'mateLen', 'mateMasters', 'dummyLen', 'guardDummy', 'unguards', 'voidToRuff', 'singleton', 'sigUp', 'sigDown', 'ledSuit', 'higherUnseen', 'unseen', 'longCards', 'trump'];
-const BOT_SWITCH_W = { NT: [1.23, 0.18, 2.04, 1.16, 0, 0.06, 2.04, 0, 0, -0.32, 0.42, 0.42, 0.33, -0.64, 0.79, 0, 0, -1.95, 0.2, 1.9, -0.34, 0.39, 0, 2.49, -0.5, 3.32, 0, 0, 0.71, -0.31, 0.22, -0.38, 0.24, 0, 0, 0], suit: [0.4, 0, 0.36, -0.04, -2.49, 0.05, 0.96, -2.27, 0.06, -0.38, -0.07, 0.02, 0.1, -0.04, 0.68, 0.05, 0.8, -0.42, 0.19, 0.26, -0.27, -0.37, 1.62, 2.16, -0.34, 0.17, 1.87, -3.32, 0.81, -0.97, 0, -0.08, -0.13, 0, 0, 0] };
-// (round 37) SW_REFIT37: BOT_SWITCH_W.suit refit (tests/r18-hfdump.js KINDS=switch, 30,000 boards; tests/r18-fit.js Y=w0.5,
-// ridge lam 500) with three new features (dmSingleRuff, trumpDmShort, trumpDeclVoid). false keeps the round 18 weights.
-const SW_REFIT37 = true;
-if (SW_REFIT37) BOT_SWITCH_W.suit = [0.2, 0, 0.1, 0.1, -1.9, 0.2, 0.7, -2.2, -0.3, -0.1, 0, 0.4, 0.1, -0.1, 0.6, 0.1, 0.7, -0.9, 0.1, 0.2, -0.7, -0.2, 0.9, -0.3, -0.4, 0.1, 1.4, -0.4, 0.5, -0.6, 0, -0.3, 0, 0.3, 0.8, 0.4];
+const BOT_SWITCH_W = { NT: [1.23, 0.18, 2.04, 1.16, 0, 0.06, 2.04, 0, 0, -0.32, 0.42, 0.42, 0.33, -0.64, 0.79, 0, 0, -1.95, 0.2, 1.9, -0.34, 0.39, 0, 2.49, -0.5, 3.32, 0, 0, 0.71, -0.31, 0.22, -0.38, 0.24, 0, 0, 0], suit: [0.2, 0, 0.1, 0.1, -1.9, 0.2, 0.7, -2.2, -0.3, -0.1, 0, 0.4, 0.1, -0.1, 0.6, 0.1, 0.7, -0.9, 0.1, 0.2, -0.7, -0.2, 0.9, -0.3, -0.4, 0.1, 1.4, -0.4, 0.5, -0.6, 0, -0.3, 0, 0.3, 0.8, 0.4] };
 const BOT_DLEAD_NAMES = ['rule', 'trump', 'trumpOppLeft', 'trumpNone', 'partnerRuffs', 'shortRuffs', 'oppRuffs', 'sure', 'gain', 'lost', 'myMasters', 'cashSure', 'oppLen', 'shortFirst', 'towardTenace', 'ruffRisk', 'crossruff', 'len', 'noHonour', 'toPartner', 'trumpShort', 'givesTrick', 'partnerMasters', 'trumpLong', 'trumpKillsRuff', 'ruffLoser', 'sideDevFirst', 'trumpOkLosers', 'loserIn', 'trumpWithDev', 'trumpCtrl', 'longEstab', 'lastEntryP', 'lastEntryM'];
-const BOT_DLEAD_W = { NT: [0.7, 0, 0, 0, 0, 0, 0, 0.8, 0.9, -0.8, 0.4, 1, -0.5, 0, 0.9, 0, 0, 0.1, 1, 0.6, 0, -2.7, -0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], suit: [0.7, -0.64, 0.88, -1.42, 1.34, 0.16, -1.61, 0.46, 0.66, 0.26, 0.14, 0.18, 0.05, -0.23, 0.35, -1.36, 0.23, -0.15, 0.5, 0.02, -0.65, -0.67, 0.18, -0.09, -1.09, 0.52, -0.42, 0.22, -0.58, -0.47, 0, 0, 0, 0] };
-// (round 38) DL_REFIT38: BOT_DLEAD_W.suit refit (tests/r18-hfdump.js KINDS=lead SKIPLATE=7, 24,000 boards; tests/r18-fit.js
-// Y=roll, ridge toward the old weights, lam 10000) with four new features: trumpCtrl (a trump lead while we hold the top
-// trump), longEstab (a side suit of 7+ cards to develop whose long hand has an entry outside it), lastEntryP / lastEntryM
-// (the suit holds the last masters partner / I have outside trumps). Fits to DD (Y=w0.5, w0.3) lost against heuristic
-// defenders; NT refits gained nothing (NT kept). false keeps the round 18 weights (the new features then weigh 0).
-const DL_REFIT38 = true;
-if (DL_REFIT38) BOT_DLEAD_W.suit = [0.56, -0.5, 0.91, -1.31, 1.06, 0.11, -1.57, 0.35, 0.58, 0.19, 0.06, 0.18, 0.03, -0.28, 0.38, -1.28, 0.12, -0.15, 0.42, -0.23, -0.56, -0.77, 0.16, -0.1, -0.99, 0.47, -0.4, 0.18, -0.4, -0.49, 0.07, 0.15, -0.16, -0.27];
+const BOT_DLEAD_W = { NT: [0.7, 0, 0, 0, 0, 0, 0, 0.8, 0.9, -0.8, 0.4, 1, -0.5, 0, 0.9, 0, 0, 0.1, 1, 0.6, 0, -2.7, -0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], suit: [0.56, -0.5, 0.91, -1.31, 1.06, 0.11, -1.57, 0.35, 0.58, 0.19, 0.06, 0.18, 0.03, -0.28, 0.38, -1.28, 0.12, -0.15, 0.42, -0.23, -0.56, -0.77, 0.16, -0.1, -0.99, 0.47, -0.4, 0.18, -0.4, -0.49, 0.07, 0.15, -0.16, -0.27] };
 const BOT_FOLLOW_NAMES = ['rule', 'low', 'wins', 'sureWin', 'overtake', 'above', 'honour', 'rank', 'coverHonour', 'setNow', 'nextBeats', 'endgame', 'unblock', 'finesse1', 'secondWin', 'honourDoubleton', 'high', 'ourLead', 'finFew', 'finMany', 'fin2Few'];
-const BOT_FOLLOW_W = { decl1n: [-0.8, -0.8, 1.8, 2.8, 0, 0.9, -1.1, -0.5, 2.2, 2.8, 0, 0.4, 1.4, 0.8, -1, 0.5, -2.4, 0, -0.6, 0.8, 0.3], decl1s: [0, -0.7, 1.1, 1.9, 0, 0.5, -0.6, -0.4, 1.5, 1.9, 0, 0.7, 0.7, 0.6, -0.8, 0.5, -1.1, 0, 0.1, 0.5, -0.1], def1n: [0.4, -0.3, 3, 5.6, 0, 0.2, 0.4, -2.1, 0.6, 0.3, 1, 0.2, 0, -0.2, -2.6, 0.2, -0.6, 0, -1.8, 0.6, -0.5], def1s: [0.1, -0.3, 1.7, 3.2, 0, 0.3, 0.1, -1, 1.7, 0.3, 0.9, 0.4, 0, -0.3, -1.4, 0.5, -0.5, 0, 0, 0.2, -0.7], def2n: [2.4, -1.5, 2.4, 10.4, -6.1, 0.3, 2.1, -3.1, 0, 0.9, -0.5, 1.9, 0, 3.6, 0, 1, -0.1, 0, -1.9, 2.6, 2], def2s: [0.9, -0.3, 2.8, 7.7, -5.2, -0.1, 1.8, -1.9, 0, 1, 0, 0.4, 0, 1.1, 0, 0.2, -0.2, 0, -0.8, 1.8, -0.2] };
-// (round 38) FL_REFIT38: BOT_FOLLOW_W refit on follow decisions dumped with eqBeat and eqBeatDecl on (tests/r18-hfdump.js
-// KINDS=follow, 40,000 boards; tests/r18-fit.js Y=w0.5, ridge toward the old weights, lam 500). Only decl1s and def2n
-// gained held out; the other groups keep BOT_FOLLOW_W. tests/r32-stim.js, 80,000 boards a side on 4 seeds: declarer
-// +0.010 +- 0.003 IMPs/board (+0.003 +- 0.001 tricks), defenders +0.010 +- 0.003 (+0.004 +- 0.001). r19-vsdd K 12,
-// 200 boards a side: decl +0.065 +- 0.053, def +0.051 +- 0.029. false keeps the old weights.
-const FL_REFIT38 = true;
-const BOT_FOLLOW_W38 = { decl1s: [0.2, -1.1, 1.6, 2.7, 0, 0.4, 0.8, -1, 1.8, 2.7, 0, 0.6, 0.5, 0.8, -1.2, 0.2, -1.2, 0, -0.2, 0.6, 0], def2n: [1.4, -1.2, 2.5, 10.5, -4.4, 0.1, 2.4, -2.5, 0, 1.2, -0.2, 1.5, 0, 2.4, 0, 0.7, -0.9, 0, -2.1, 1.9, 1.3] };
+const BOT_FOLLOW_W = { decl1n: [-0.8, -0.8, 1.8, 2.8, 0, 0.9, -1.1, -0.5, 2.2, 2.8, 0, 0.4, 1.4, 0.8, -1, 0.5, -2.4, 0, -0.6, 0.8, 0.3], decl1s: [0.2, -1.1, 1.6, 2.7, 0, 0.4, 0.8, -1, 1.8, 2.7, 0, 0.6, 0.5, 0.8, -1.2, 0.2, -1.2, 0, -0.2, 0.6, 0], def1n: [0.4, -0.3, 3, 5.6, 0, 0.2, 0.4, -2.1, 0.6, 0.3, 1, 0.2, 0, -0.2, -2.6, 0.2, -0.6, 0, -1.8, 0.6, -0.5], def1s: [0.1, -0.3, 1.7, 3.2, 0, 0.3, 0.1, -1, 1.7, 0.3, 0.9, 0.4, 0, -0.3, -1.4, 0.5, -0.5, 0, 0, 0.2, -0.7], def2n: [1.4, -1.2, 2.5, 10.5, -4.4, 0.1, 2.4, -2.5, 0, 1.2, -0.2, 1.5, 0, 2.4, 0, 0.7, -0.9, 0, -2.1, 1.9, 1.3], def2s: [0.9, -0.3, 2.8, 7.7, -5.2, -0.1, 1.8, -1.9, 0, 1, 0, 0.4, 0, 1.1, 0, 0.2, -0.2, 0, -0.8, 1.8, -0.2] };
 const BOT_DISCARD_W = { declNT: [-0.2, 0.6, -0.3, 0.1, -0.3, 0.1, 0.3, -1, 0, -1.1, 0, 0, 0, 0.1, 0.1, 0.1, 0], declSuit: [-0.1, 0.1, 0, 0.1, -0.3, 0.1, -0.2, -0.6, 1, -0.3, 0, 0, 0, 0.1, 0.1, 0.3, 0], defNT: [0.1, 0.3, -0.4, 0, 0, 0, 0.5, -1.2, 0, -0.3, 0.2, 0, -0.1, 0.4, 0.1, 0.8, 0], defSuit: [-0.1, 0.3, -0.1, 0, 0, 0, 0.2, -0.7, 0.9, -0.4, 0, 0.2, 0, 0.1, 0, 0.3, 0] };
 // What each seat's calls showed (the meanings auctionMetas in js/bidding.js gives every call, as shown() reads
 // them): HCP range and suit lengths, worked out once per auction (a small cache keyed by the calls).
@@ -97,169 +71,53 @@ function botPlay(t, seat, want) {
   botWhy = why; // (the rollouts' simulated cards set it too)
   return r && r !== card && legalPlays(t.hands, t.play, t.contract, seat).includes(r) ? R('roll', r) : card;
 }
-// (round 19) Rollouts: a lead after the first trick (declarer's suit choice, a defender's switch) with more cards left
-// than the endgame search takes, at a server table (not in the page, whose robots solve double dummy, and not for
-// Beginner). Deal the unseen cards ROLL_K times (as the endgame does: suits shown out of, the layouts that fit the
-// auction best first), play the heuristic's card and the card of the next best suit by the fitted weights (ROLL_NC
-// candidates) in each layout, the rest of the hand by the heuristic for all four seats, and lead the other suit if it
-// beats the heuristic's card by more than ROLL_M IMPs a layout on average (ROLL_MD for the defenders). Within ROLL_CARDS
-// heuristic cards (about 8 microseconds each in Node), fewer layouts with more cards left; under 2 layouts, none.
-// Measured with tests/r19-stim.js (server budget, endgame search on) and against double-dummy-sampling opponents
-// (tests/r19-vsdd.js). BOT_OFF roll: off; rolldecl / rolldef: one side. The budget is set
-// for the free plan's ~10 ms of CPU a request: in a cold Node process, botPlay at these leads p95 ~4 ms. With 300
-// cards the gain was three times larger (declarer +0.24 IMPs a board, defenders +0.15) but p95 ~11 ms, max 25 ms.
-// ROLL_FIXED: the features and auction limits, ROLL_LAY: dealing and scoring one layout of the pool (in heuristic cards).
-// ROLL_WARM: tries in a new isolate that only warm the code.
-// (round 22) ROLL_CARDS 150 -> 200 (2 layouts at every lead with 8-12 cards; 150: only at 8 cards): declarer +0.13 to +0.17 IMPs
-// a board against 150 (tests/r19-stim.js); 250 or 225 (any K) no better than 200, 300 +0.04 more but p95 over 5 ms.
-// Cold Node process, rollout leads (tests/r22-rollcpu.mjs): p95 ~3.7 ms (150: ~2.5). ROLL_RAMP: after the warm-up
-// tries, the budget rises from ROLL_COLD to ROLL_CARDS over this many tries (the first full-budget tries in an isolate
-// cost about twice the later ones).
-// (round 23) src/warm.js now plays 4 boards' rollout leads at full budget when the isolate starts (ROLL_WARMUP: not
-// counted), so ROLL_WARM and ROLL_RAMP are 0: full rollouts from an isolate's first try. tests/r23-warmcmp.mjs, 12 seeds
-// x 30 boards, fresh processes, min of 3: rollout leads p95 ~3.0 ms, max ~6 ms, 0 over 10 (6 / 24 with the old warm-up: p95 ~3.4).
-// (round 29) ROLL_DD: a play-out stops at the first trick with ROLL_DD cards left in each hand and the rest is solved double
-// dummy (claimSolver, all four hands of the layout; up to ROLL_DDN nodes a solve and ROLL_DDT a decision, past them the
-// heuristic plays it out). With 5 cards a solve costs ~300 nodes (~50 microseconds, ROLL_DDC = 6 heuristic cards in the
-// budget) instead of ~19 heuristic cards, and the last tricks are played as the robots' endgame search plays them.
-// The CPU saved buys a third candidate suit (ROLL_NC 2 -> 3) and ROLL_CARDS 200 -> 300 (2-3 layouts; 12-card leads too).
-// tests/r19-stim.js against main's settings, 5,000 boards a seed, IMPs a board: declarer +0.27 / +0.16 / +0.33 (+-0.05),
-// defenders +0.03 / +0.08 (+-0.04); tests/heurstim.js END=1 vs main: declarer +0.27 +- 0.05, defenders +0.07 +- 0.04;
-// against DD-sampling opponents (tests/r19-vsdd.js): see HANDOFF-r29-roll29.md. Without the solve (ROLL_DD 0) the same
-// NC 3 / 300 cards gain only +0.07 (declarer, first seed: the solve is most of the gain); ROLL_DD 4 (cheaper) +0.12, 6 costs ~1200 nodes a solve. Main-thread CPU at
-// rollout leads (tests/r23-warmcmp.mjs CPU=thread): p95 1.6 -> 2.5 ms, max 2.3 -> 4.0 ms; all robot steps (perfsim
-// WARM=1 CPU=thread) p95 ~2.6 ms, 0 over 10 ms.
-// (round 31 roll31) With the CPU round 30 freed (no __name wrappers, faster heuristic and engine), declarer's leads use
-// 6 layouts (ROLL_K) within 600 cards (ROLL_CARDS) from a pool of 64 (ROLL_POOL). tests/r19-stim.js vs K 3 / 300 / 32,
-// declarer IMPs a board: K 4/400/64 +0.049 +- 0.026; K 5/500/64 +0.088 +- 0.030, +0.087 +- 0.027 (s31a 8k, s31b 10k);
-// K 5/500/32 +0.064 +- 0.029; K 6/600/64 +0.154 +- 0.031, +0.109 +- 0.029; K 7/700/64 +0.125 +- 0.032 (s31a), but
-// per-step CPU p99 ~5 ms and max 8-11 ms (tests/perfsim.mjs WARM=1 CPU=thread): too close to the 10 ms limit.
-// Not better: another card of the heuristic's suit as a candidate (-0.008 +- 0.025), ROLL_DD 6 (+0.031 +- 0.034 at
-// ~+80% rollout CPU), follow rollouts at 500 cards (ROLL_CARDSF: +0.007 +- 0.010). See HANDOFF-r31-roll31.md.
-// (round 32 dec32) ROLL_K 6 -> 10 with ROLL_CARDS kept at 600: K only caps the layouts where the card budget allows more
-// (8-10 cards left: 12-card leads still get 5 layouts), so the dearest decision costs the same. tests/r19-stim.js SIDE=decl
-// vs K 6, IMPs a board: +0.032 +- 0.018 (d32c 8k), +0.027 +- 0.016 (d32d 10k), +0.036 +- 0.017 (d32e 10k); tricks +0.009
-// +- 0.004. K 8: +0.033 +- 0.016 (d32c). Flat or worse: margin ROLL_M 0.25, ROLL_NC 4, third-hand follow rollouts
-// (ROLL_FPOS 12), trick-1 follow rollouts at the follows' 300 cards (ROLL_CARDS1 below). See HANDOFF-r32-dec32.md.
-// (round 39 roll39) ROLL_CARDS 600 -> 800 (12-card leads 5 -> 7 layouts, 10-11 cards up to K). tests/r32-stim.js NEWEXP=end
-// OLDEXP=end SIDE=decl vs 600, IMPs a board (tricks): +0.033 +- 0.024 (s39a 6k), +0.039 +- 0.019 (s39b 10k), +0.016 +- 0.019
-// (s39c 10k), pooled ~+0.029 +- 0.011 (+0.006 +- 0.003). 1000: +0.022 +- 0.028 and r32-alarmcpu max up to 8.3 ms (busy machine): no.
-// Fewer candidates for more layouts (ROLL_NC 2, K 14): -0.030 +- 0.038. See HANDOFF-r39-roll39.md.
+// (round 19) Rollouts at a server table (not the page, not Beginner): at a lead after trick 1 (declarer's suit, a defender's
+// switch), a follow or a discard with more cards left than the endgame search takes, deal the unseen cards (the layouts
+// that fit the auction best first), play each candidate card and the rest of the hand by the heuristic for all four seats,
+// and play a candidate that beats the heuristic's card by more than the margin (IMPs a layout). Budgets are in heuristic
+// cards (~8 microseconds each), sized for the server's ~10 ms of CPU a request. Results per round: HANDOFF.md and HANDOFF-r<N>-*.md.
+// BOT_OFF roll: off; rolldecl / rolldef: one side (their follows too); rollfol: the follows; rollcx: ROLL_CX.
+// ROLL_FIXED: the features and auction limits, ROLL_LAY: one layout of the pool (in heuristic cards). ROLL_WARM / ROLL_RAMP
+// (0 since round 23, src/warm.js warms the isolate; ROLL_WARMUP: its tries, not counted): cold tries, budget ramp from ROLL_COLD.
+// ROLL_DD (round 29): a play-out's last ROLL_DD cards a hand are solved double dummy (ROLL_DDN nodes a solve, ROLL_DDT a
+// decision, ROLL_DDC heuristic cards in the budget).
+// Declarer's leads: ROLL_K layouts within ROLL_CARDS (round 39: 800), pool ROLL_POOL, ROLL_NC candidates, margin ROLL_M.
 const ROLL_K = 10, ROLL_CARDS = 800, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 0;
-// (round 29 defroll29) The defenders' switches (two hidden hands, declarer's among them) gain from more layouts: ROLL_KD 5
-// layouts within ROLL_CARDSD 500 cards from a pool of ROLL_POOLD 64 (declarer's leads keep K 3 / 300 / 32). tests/r19-stim.js
-// SIDE=def against 3 / 300 / 32: +0.058 / +0.083 / +0.055 / +0.065 IMPs a board (+- 0.023, 4 seeds of 8-10k boards; pool 32:
-// +0.06 / +0.06 / +0.03). No better: 7 layouts / 700 cards, 10 / 1000, margin ROLL_MD 0.5 or 1, all four suits as candidates
-// (NC 4: -0.06), adding partner's opening-lead suit or dummy's shortest suit (rarely not already a candidate), DD finish
-// from 4 or 6 cards (ROLL_DDD 4: -0.04, 6: -0.02). Rollout CPU (r23-warmcmp CPU=thread): p95 1.7 -> 2.3 ms, max 2.9 -> 4.0.
-// Test knobs (defenders only): ROLL_KD, ROLL_CARDSD, ROLL_POOLD, ROLL_NCD, ROLL_DDD.
-// (round 39 roll39) ROLL_KD 5 -> 7, ROLL_CARDSD 500 -> 700. tests/r32-stim.js NEWEXP=end OLDEXP=end SIDE=def vs 5 / 500, IMPs a
-// board: +0.032 +- 0.025 (s39a 6k), +0.022 +- 0.019 (s39b 10k), +0.041 +- 0.018 (s39c 10k), pooled ~+0.032 +- 0.012 (tricks
-// +0.009 +- 0.002); r32-alarmcpu p95 / max unchanged. KD 8 with 2 candidates (ROLL_NCD 2): -0.010 +- 0.030.
-// (round 42 budget42) ROLL_KD 7 -> 9, ROLL_CARDSD 700 -> 900, paid for by round 41's CPU cuts. tests/r32-stim.js NEWEXP=end
-// OLDEXP=end SIDE=def vs 7 / 700, IMPs a board: +0.034 +- 0.017 (b42d 10k), +0.035 +- 0.016 (b42e 10k), +0.024 +- 0.015
-// (b42f 10k), pooled +0.031 +- 0.009 (tricks +0.006 +- 0.002); tests/r19-vsdd.js def K 12 (DD declarers): -0.005 +- 0.031
-// (2k, flat). r32-alarmcpu p95 below round 40's (0a8a511); max the same on ac1, +0.8 ms on ac2 (first board; over8 the same).
-// Not chosen: END_NODES 40000 (p95 +5% over round 40, declarer +0.012, defenders 0), ROLL_CARDS 900 (+0.008 +- 0.012).
+// Defenders' switches (round 29; round 42: 9 / 900): test knobs ROLL_KD, ROLL_CARDSD, ROLL_POOLD, ROLL_NCD, ROLL_DDD, margin ROLL_MD.
 const ROLL_KD = 9, ROLL_CARDSD = 900, ROLL_POOLD = 64;
-// (round 32 sw32) The defenders' rollouts carry almost no double-dummy signal (tests/r32-swdiag.js: their changes are neutral in
-// DD tricks; even heuristic play-outs on the real layout recover only ~1/4 of what the best of the three candidates would),
-// so a candidate's rollout value now adds the fitted switch weights' score against the heuristic's card as a prior:
-// ROLL_PRIOR IMPs a layout per unit of score (bpDot with BOT_SWITCH_W; NT / suit contracts), and the margin ROLL_MD 2 -> 0
-// IMPs a layout. tests/r19-stim.js SIDE=def against main, 10,000 boards a seed, IMPs a board (tricks a board):
-// sw32h +0.048 +- 0.020 (+0.021 +- 0.005), sw32i +0.057 +- 0.021 (+0.024 +- 0.005), sw32j +0.091 +- 0.020 (+0.024 +- 0.005),
-// pooled +0.065 +- 0.012 (+0.023 +- 0.003); sw32g (before round 32 perf34) +0.074 +- 0.021. Margin 0 without the prior: -0.026 /
-// -0.046 (+- 0.025); the prior with margin 2: -0.031 / +0.026 (+- 0.017).
-// Prior 1 / 2 (NT / suit): +0.077 (sw32f), +0.071 (sw32g); 2 / 4: +0.061 (sw32f, +- 0.025-0.030).
-// Not better: double dummy straight after each candidate at 8-card leads (3 layouts, ~18k nodes a call: -0.011 +- 0.014),
-// DD finish from 6 cards. No CPU cost (a few dot products). Test knobs: ROLL_PRN, ROLL_PRS (0: off), ROLL_MD.
+// (round 32 sw32) Defenders: the fitted switch weights' score against the heuristic's card as a prior, ROLL_PRIOR IMPs a
+// layout a unit (NT / suit; test knobs ROLL_PRN, ROLL_PRS, 0: off).
 const ROLL_PRIOR = { N: 1, S: 1 };
-// (round 39 leak39) ROLL_PRD: the same prior for declarer's leads (the fitted lead weights' score, IMPs a layout a unit; 0: off).
-// tests/r39-leakmap.js: declarer's rollout changes lose double-dummy tricks against the heuristic's card. See HANDOFF-r39-leak39.md.
-const ROLL_PRD = 0;
-// (round 42 cand42) ROLL_CX: extra candidates for declarer's leads, added while the card budget still pays for ROLL_CXK
-// layouts with them (8-9 cards left): h = the other end of the heuristic's suit (its top card for a low one, its lowest
-// for a high one; not when the two are equals), s = the fourth suit's card. '': off. tests/r39-leakmap.js CDBG=1: the
-// auction-aware SD-best card is among the 3 candidates in 75% of declarer's fixable lead leaks (low vs honour in a tried
-// suit 0.039, fourth suit 0.007 of 0.19 tricks/board). tests/r32-stim.js SIDE=decl NEWEXP=end OLDEXP=end vs main, IMPs a
-// board (tricks): CXK 8 +0.031 +- 0.017 (+0.010, c42a 5k), +0.033 +- 0.015 (+0.008, c42b 6k), +0.015 +- 0.014 (+0.003,
-// c42c 6k), pooled ~+0.025 +- 0.009 (+0.006 +- 0.002); r19-vsdd decl +0.009 +- 0.028, -0.017 +- 0.036 (c42v, c42w 1200). CXK 6: +0.039 +- 0.029, +0.013 +- 0.027. CXK 10 (no layout
-// lost, 8 cards only): +0.019 +- 0.013, +0.002 +- 0.007. r32-alarmcpu unchanged (the card budget bounds it). BOT_OFF rollcx: off.
+// (round 42 cand42) ROLL_CX: extra declarer lead candidates while the budget still pays for ROLL_CXK layouts: h = the other
+// end of the heuristic's suit (not when the two are equals), s = the fourth suit's card.
 const ROLL_CX = 'hs', ROLL_CXK = 8;
 const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
-// (round 30 play30) Following at 8-12 cards left, where tests/r30-defprobe.js found the heuristic's next biggest double-dummy
-// losses after the leads: in second hand (ROLL_FPOS '1') the heuristic's card against the lowest, the cheapest card that
-// beats the trick so far and the highest (one card of each run of equals, ROLL_NF 3 in all), the same layouts and
-// play-outs as the leads (ROLL_KF 5 layouts within ROLL_CARDSF 300 cards, margin ROLL_MF 0.5 IMPs a layout). tests/r19-stim.js
-// against main, 6,000 boards a seed: declarer +0.089 / +0.104 / +0.106 (+- 0.025), defenders +0.042 / +0.080 / +0.049
-// (+- 0.026). Third hand lost (declarer -0.034, defenders -0.026 +- 0.02): not used; margins 0.25 / 1 no different.
-// Discards (the lowest card of each other suit as candidates): flat, removed in round 39 (see HANDOFF-r30-play30.md).
-// BOT_OFF rollfol: off. ROLL_FSIDE: 'd' declarer, 'f' defenders (test knob).
+// (round 30 play30) Second-hand follows at 8-12 cards: the heuristic's card, the lowest, the cheapest winner, the highest
+// (one card of each run of equals; ROLL_NF 3 in all), ROLL_KF layouts within ROLL_CARDSF, margin ROLL_MF. ROLL_FPOS /
+// ROLL_FSIDE ('d' declarer, 'f' defenders): test knobs.
 const ROLL_CARDSF = 300, ROLL_KF = 5, ROLL_MF = 0.5;
-// (round 32 dec32) Dummy's card at trick 1 (second hand, 13 cards: the only follow with 13 cards left, since the leads
-// come after the opening lead) the same way, within ROLL_CARDS1 = 600 cards (as a lead's budget, so no dearer than the
-// dearest lead; 4-5 layouts). tests/r19-stim.js SIDE=decl against none, IMPs a board: +0.036 +- 0.020 (d32k 8k),
-// +0.020 +- 0.020 (d32l 10k), +0.062 +- 0.019 (d32m 10k); tricks +0.013 / +0.005 / +0.020 (+- 0.005). At the follows'
-// 300 cards (2 layouts): +0.003 +- 0.030 (d32a); at 400: +0.004 +- 0.019 (d32l). ROLL_MAXLEFT 12: off.
+// (round 32 dec32) Dummy's card at trick 1 the same way, within ROLL_CARDS1 cards (ROLL_MAXLEFT 12: off).
 const ROLL_CARDS1 = 600;
-// (round 30 play30) The layouts of the rollouts and of the endgame search (botEndgame, endPool) are dealt at random and
-// the best fits to the auction kept; now a layout in which the hidden opening leader would not have led that card by
-// the robots' lead convention (js/leads.js leadCards; the page's DD sampler checks a similar table, ddplay.js ddLeadCards) costs ROLL_LPEN /
-// ROLL_ELPEN misfit points (an HCP outside the shown range costs 1, a card of length 2). tests/r19-stim.js against
-// none, 6,000 boards a seed (pf11, pf12, pf13, pf14, pf18, pf19): declarer +0.053 / +0.025 / +0.098 / -0.003 / +0.102 /
-// +0.034 (+- 0.037; pooled +0.052 +- 0.015), defenders +0.039 / +0.015 / +0.003 / +0.027 / -0.002 / +0.023 (+- 0.022;
-// pooled +0.018 +- 0.009). Endgame part alone: declarer ~+0.012 +- 0.007; 6 points instead of 3: no better (pf15).
+// (round 30 play30) A layout whose hidden opening leader would not have led that card (js/leads.js leadCards) costs ROLL_LPEN
+// (rollouts) / ROLL_ELPEN (endgame) misfit points (an HCP outside the shown range costs 1, a card of length 2).
 const ROLL_LPEN = 3, ROLL_ELPEN = 3;
-// (round 32 roll3rd38) Declarer's third hand (partner led, second hand played; 8-12 cards left) by the same follow
-// rollouts (the heuristic's card, the lowest, the cheapest winner), declaring side only (ROLL_THIRD; 0: off), within
-// ROLL_CARDS3 = 600 cards (a lead's budget), up to ROLL_K3 8 layouts, margin ROLL_M3 1.5 IMPs a layout (only clear
-// changes: the changes are double-dummy-worse on average, tests/r32-stim.js leak). tests/r32-stim.js SIDE=decl against
-// main, 10,000 boards a seed, IMPs a board: r3c +0.036 +- 0.015, r3d +0.009 +- 0.014, r3e +0.045 +- 0.016, r3f -0.003 +- 0.017,
-// r3g +0.020 +- 0.015, r3h +0.024 +- 0.016 (pooled +0.022 +- 0.006; without r3c, where the margin was picked, +0.019 +- 0.007); tricks +0.004 +- 0.001. Margin 0.5 (the follows'): flat (K 5: -0.006 / -0.012, K 8:
-// +0.008 / +0.013 / -0.020, +- 0.020). CPU (tests/r32-alarmcpu.mjs): no invocation over 8 ms.
+// (round 32) Declarer's third hand by the same follow rollouts (ROLL_THIRD, 0: off): ROLL_CARDS3 cards, ROLL_K3 layouts, margin ROLL_M3.
 const ROLL_THIRD = 1, ROLL_CARDS3 = 600, ROLL_K3 = 8, ROLL_M3 = 1.5;
-// (round 40 dsr40) Declarer's discards and ruffs at 8-12 cards left (no rollout covered them; tests/r39-leakmap.js: ~0.07
-// tricks/board lost against DD, ~0.03 SD-visible) by the same follow rollouts: candidates the heuristic's card, the
-// cheapest winning ruff, the lowest trump and the lowest card of each other suit (ROLL_NV 4 in all), within ROLL_CARDSV
-// cards, up to ROLL_KV layouts, margin ROLL_MV IMPs a layout. ROLL_VSEL: n NT discards, s suit discards, r suit contracts holding a trump.
-// tests/r32-stim.js SIDE=decl NEWEXP=end,rollvoid OLDEXP=end, IMPs a board (tricks): NT discards only, 8 layouts in 600
-// cards: +0.038 +- 0.016 (+0.010 +- 0.004, v40b 4k), +0.030 +- 0.013 (+0.009 +- 0.003, v40c 6k); all three kinds, 5 layouts
-// in 400 cards: +0.011 +- 0.027 (+0.003 +- 0.006, v40a 3k); suit discards added to NT: +0.006 +- 0.005 (18 of 4k boards changed, v40f).
-// tests/r19-vsdd.js decl (DD-sampling defenders), NT discards: +0.051 +- 0.017 (+0.011 +- 0.004, v40e 2k). tests/r32-alarmcpu.mjs: p95 4.26 -> 4.19 ms, max 6.98 -> 7.60, none
-// over 8. ROLL_VOID 0: off (BOT_EXP 'rollvoid': on, tests).
+// (round 40 dsr40) Declarer's discards and ruffs at ROLL_VMAX or fewer cards (ROLL_VOID, 0: off; ROLL_VSEL n NT discards, s suit
+// discards, r ruffs): the heuristic's card, the cheapest winning ruff, the lowest trump, the lowest of each other suit (ROLL_NV).
 const ROLL_VOID = 1, ROLL_VSEL = 'n', ROLL_NV = 4, ROLL_CARDSV = 600, ROLL_KV = 8, ROLL_MV = 0.5, ROLL_VMAX = 12;
-// (round 41 ntd41) NT discards: keep guards and long cards. A suit is kept (not discarded from, unless every suit is) when
-// DISC_KEEP holds g: the declaring side's guard (K x, Q x x: as many cards under the top as unseen cards above it, 1-2 of
-// them, partner no guard of its own, the opponents 2+ more cards); G: a defender's guard, dummy holding 3+; l: the
-// declaring side's running suit (3+ cards, longer than partner's and than the longer opponent's share (half, rounded up), and the
-// side's masters as many as that share); b: the short hand's spot under partner's long suit (partner 4+, the side's top within one).
-// r: the NT discard rollout (ROLL_VOID) drops the candidates of kept suits too. '' off (BOT_EXP 'ntkeep': 'glr', 'ntk<mode>': that mode, tests).
-// Measured (declarer side): tests/r41-keepeval.js, the changed decisions solved DD and over 16 SD layouts, per board: lr
-// DD +0.0040 +- 0.0016, SD +0.0046 +- 0.0016 (keep41), DD +0.0027 +- 0.0019, SD +0.0007 +- 0.0017 (keep41b); g alone
-// about 0 (rare). tests/r32-stim.js SIDE=decl NEWEXP=end,ntklr OLDEXP=end: +0.007 +- 0.012 IMPs (+0.001 +- 0.003 tricks,
-// n41b 6k), +0.003 +- 0.013 (+0.004 +- 0.004, n41c 4k); tests/r19-vsdd.js decl (v41b 2k): +0.010 +- 0.019 IMPs (+0.005 +- 0.007 tricks). G
-// (defenders): flat (+0.006 +- 0.017, 2k). An earlier long-suit test (count only, no masters) was DD-worse. lr on: positive on
-// every measure (pooled DD about +0.0034 +- 0.0012 per board, 6 better / 0 worse), CPU unchanged.
+// (round 41 ntd41) NT discards by declarer's side keep long running suits (DISC_KEEP l: 3+ cards, longer than partner's and the
+// longer opponent's share, with as many of the side's masters as that share); r: the NT discard rollout drops their candidates too.
+// Test knob: global DISC_KEEP ('' off).
 const DISC_KEEP = 'lr';
-const discKeepM = () => { if (globalThis.DISC_KEEP != null) return String(globalThis.DISC_KEEP);
-  const e = globalThis.BOT_EXP; if (e) for (const k of e) if (k.startsWith('ntk')) return k === 'ntkeep' ? 'glr' : k.slice(3); // ('ntkgl': mode gl)
-  return DISC_KEEP; };
-// mine, mate (the declaring side's partner; [] for a defender), un (the cards the chooser can't see): ranks, highest first
-function bpKeepSuit(m, decl, mine, mate, un, dmN) {
-  const n = mine.length; if (!n) return false;
-  const above = r => { let k = 0; for (let i = 0; i < un.length; i++) if (un[i] > r) k++; return k; };
-  if (n >= 2 && (decl ? m.includes('g') : m.includes('G') && dmN >= 3)) {
-    const unA = above(mine[0]);
-    if (unA >= 1 && unA <= 2 && unA === n - 1 && un.length - unA >= 2 && !(mate.length && above(mate[0]) < mate.length)) return true;
-  }
-  if (!decl) return false;
-  const sideA = above(Math.max(mine[0], mate.length ? mate[0] : -1));
-  if (m.includes('l') && n >= 3 && n > mate.length && n > Math.ceil(un.length / 2) && !sideA) { // running: the side's masters
-    let k = 0; const t = un.length ? un[0] : -1; for (let i = 0; i < n; i++) if (mine[i] > t) k++; for (let i = 0; i < mate.length; i++) if (mate[i] > t) k++;
-    if (k >= Math.ceil(un.length / 2)) return true;
-  }
-  if (m.includes('b') && n >= 2 && mate.length >= 4 && mate.length > n && sideA <= 1 && mine[n - 2] > mate[mate.length - 1]) return true;
-  return false;
+const discKeepM = () => globalThis.DISC_KEEP != null ? String(globalThis.DISC_KEEP) : DISC_KEEP;
+// mine, mate (partner's cards), un (the cards the chooser can't see): ranks, highest first; declaring side only
+function bpKeepSuit(m, mine, mate, un) {
+  const n = mine.length;
+  if (!m.includes('l') || n < 3 || n <= mate.length || n <= Math.ceil(un.length / 2)) return false;
+  const top = Math.max(mine[0], mate.length ? mate[0] : -1); for (let i = 0; i < un.length; i++) if (un[i] > top) return false;
+  let k = 0; const t = un.length ? un[0] : -1; for (let i = 0; i < n; i++) if (mine[i] > t) k++; for (let i = 0; i < mate.length; i++) if (mate[i] > t) k++;
+  return k >= Math.ceil(un.length / 2); // running: the side's masters
 }
 const rollThird = (onDecl, pos) => pos === 2 && onDecl && !OFF('rollfol') && !!(globalThis.ROLL_THIRD != null ? +globalThis.ROLL_THIRD : ROLL_THIRD);
 const rollFolOn = (onDecl, pos) => rollThird(onDecl, pos) || !OFF('rollfol') && String(globalThis.ROLL_FPOS || '1').includes(String(pos)) && String(globalThis.ROLL_FSIDE || 'df').includes(onDecl ? 'd' : 'f');
@@ -293,7 +151,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
   let cands, prior = null; const xc = [];
-  const vd = !!pos && onDecl && left <= ROLL_VMAX && !my.some(x => x[0] === tr0.cards[0].card[0]) && !OFF('rollfol') && (EXP('rollvoid') || !!(globalThis.ROLL_VOID != null ? +globalThis.ROLL_VOID : ROLL_VOID))
+  const vd = !!pos && onDecl && left <= ROLL_VMAX && !my.some(x => x[0] === tr0.cards[0].card[0]) && !OFF('rollfol') && !!(globalThis.ROLL_VOID != null ? +globalThis.ROLL_VOID : ROLL_VOID)
     && String(globalThis.ROLL_VSEL || ROLL_VSEL).includes(c.strain === 'N' ? 'n' : my.some(x => x[0] === c.strain) ? 'r' : 's');
   if (pos && vd) { // (round 40) declarer's discard or ruff: the heuristic's card against the cheapest ruff that wins, the
     // lowest trump and the lowest card of each other suit (ROLL_NV in all)
@@ -308,7 +166,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     if (dk && dk.includes('r')) { // (round 41) drop the kept suits' candidates (DISC_KEEP)
       const mate = remainingHand(hands, play, partnerOf(seat)), opp = remainingHand(hands, play, nextSeat(seat)).concat(remainingHand(hands, play, partnerOf(nextSeat(seat))));
       const rk = (arr, s) => arr.filter(x => x[0] === s).map(rankOf).sort((a, b) => b - a);
-      for (let i = oc.length - 1; i >= 0; i--) { const s = oc[i][0]; if (bpKeepSuit(dk, true, rk(my, s), rk(mate, s), rk(opp, s), 0)) oc.splice(i, 1); }
+      for (let i = oc.length - 1; i >= 0; i--) { const s = oc[i][0]; if (bpKeepSuit(dk, rk(my, s), rk(mate, s), rk(opp, s))) oc.splice(i, 1); }
     }
     for (const x of oc) if (!cands.includes(x) && !(x[0] === rc[0] && x[0] !== tp) && cands.length < nv) cands.push(x);
   } else if (pos) { // (round 30) following: the heuristic's card against the lowest, the cheapest winner and the highest
@@ -350,7 +208,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     if (cx.includes('s')) for (const o of others.slice(nc - 1)) xc.push(o.card);
   }
   if (globalThis.ROLL_CDBG) globalThis.ROLL_CLAST = { cands: cands.slice(), opts: [rc, ...others.map(o => o.card)] }; // (test: tests/r39-leakmap.js CDBG=1)
-  { const kp = c.strain === 'N' ? globalThis.ROLL_PRN : globalThis.ROLL_PRS, lam = onDecl ? +(globalThis.ROLL_PRD || ROLL_PRD) : kp != null ? +kp : ROLL_PRIOR[c.strain === 'N' ? 'N' : 'S']; // (round 32) the fitted weights' score as a prior, lam IMPs a layout a unit
+  if (!onDecl) { const kp = c.strain === 'N' ? globalThis.ROLL_PRN : globalThis.ROLL_PRS, lam = kp != null ? +kp : ROLL_PRIOR[c.strain === 'N' ? 'N' : 'S']; // (round 32) the defenders' prior
     if (lam && W) { const o0 = F.opts.find(o => suitOf(o.card) === suitOf(rc)), v0 = o0 ? bpDot(o0.f, W) : 0; prior = cands.map((x, i) => i ? lam * (others[i - 1].v - v0) : 0); } }
   }
   if (cands.length < 2) return null;
@@ -363,7 +221,6 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   for (const x of play.tricks) for (const pc of x.cards.slice(1)) if (pc.card[0] !== x.cards[0].card[0] && out[pc.seat]) out[pc.seat].add(x.cards[0].card[0]);
   const n0 = rem[hidden[0]].length, n1 = rem[hidden[1]].length;
   const rand = seededRand('roll:' + seat + ':' + SEATS.map(s => visible.has(s) ? rem[s].join('') : '').join('|') + ':' + pool.join('') + ':' + play.tricks.map(x => x.cards.map(pc => pc.card).join('')).join(''));
-  const deal1 = bpDealer(pool, out, hidden, n0, n1, rand);
   // The budget, in heuristic cards, covers all the work: the auction limits and the pool of layouts as well as the
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
@@ -379,29 +236,13 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     if (globalThis.ROLL_CDBG && globalThis.ROLL_CLAST) globalThis.ROLL_CLAST.cands = cands.slice();
   }
   if (K < (warm ? 1 : 2)) return null;
-  // the layouts that fit what each hidden hand's calls showed best first (as botEndgame's eauc), as many as the budget
-  // leaves room for (up to ROLL_POOL)
-  // (round 36 infer36) ROLL_PMIN: at least this many layouts in the pool, whatever the budget (dealing one costs far less
-  // than a play-out; with a tight auction, e.g. a defender's 1NT or long suit, only ~15% of random layouts fit, and the
-  // best 10 of 64 held a misfit 64% of the time, of 256 13%: tests/r36-poolfit.js). 0: off. With END_POOL 96 -> 256,
-  // tests/r32-stim.js NEWEXP=end, IMPs a board (tricks): defenders +0.132 +- 0.044 (+0.035, i36c 2k), -0.073 +- 0.044
-  // (-0.021, i36e 2k), +0.108 +- 0.048 (+0.032, i36f 2.5k), pooled ~+0.06 +- 0.03 (+0.017 +- 0.007); declarer +0.072 +- 0.040
-  // (+0.026 +- 0.009, i36c 2.5k), +0.046 +- 0.046 (+0.004, i36d 2k), pooled ~+0.06 +- 0.03. tests/r32-alarmcpu.mjs: p95 3.05 -> 3.07 ms, max 4.57 -> 4.80.
+  // the layouts that fit the auction best first, from a pool of up to ROLL_POOL as the budget allows but at least ROLL_PMIN (round 36)
   const pmin = globalThis.ROLL_PMIN != null ? +globalThis.ROLL_PMIN : ROLL_PMIN;
   const P = warm ? 1 : Math.max(K, pmin, Math.min((!onDecl && (+globalThis.ROLL_POOLD || ROLL_POOLD)) || +globalThis.ROLL_POOL || ROLL_POOL, Math.floor((budget - K * per) / lay))), lims = warm ? null : hidden.map(w => endLimits(t.auction || [], w, t.vul));
   const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT, base = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
   for (const tr of play.tricks) for (const pc of tr.cards) { const j = hidden.indexOf(pc.seat); if (j >= 0) { base[j][4] += HV[pc.card[1]] || 0; base[j][SI[pc.card[0]]]++; } }
   for (const x of pool) { base[1][4] += HV[x[1]] || 0; base[1][SI[x[0]]]++; }
-  const pen1 = (lim, pts, l) => {
-    let p = 0;
-    if (pts < lim.hcpMin) p += lim.hcpMin - pts;
-    if (pts > lim.hcpMax) p += pts - lim.hcpMax;
-    let short = false;
-    for (let i = 0; i < 4; i++) { const su = SUITS[i], n = l[i]; if (n < lim.lenMin[su]) p += 2 * (lim.lenMin[su] - n); if (n > lim.lenMax[su]) p += 2 * (n - lim.lenMax[su]); if (n < 2) short = true; }
-    return lim.bal && short ? p + 2 : p;
-  };
-  let lays = [], pens = [];
-  const a0 = [0, 0, 0, 0, 0], a1 = [0, 0, 0, 0, 0];
+  const lays = [];
   const playedBy = { [hidden[0]]: [], [hidden[1]]: [] };
   for (const tr of play.tricks) for (const pc of tr.cards) if (playedBy[pc.seat]) playedBy[pc.seat].push(pc.card);
   // (round 30) a hidden opening leader whose layout would not lead that card by the robots' convention (js/leads.js
@@ -409,24 +250,15 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const lpen = lims ? (globalThis.ROLL_LPEN != null ? +globalThis.ROLL_LPEN : ROLL_LPEN) : 0, ol = play.tricks[0].cards[0], olj = hidden.indexOf(ol.seat);
   const lc = lpen && olj >= 0 ? leadCards : null;
   let lpm = 0; if (lc) for (const x of playedBy[ol.seat]) if (x[0] === ol.card[0]) lpm |= 1 << rankOf(x); // (the opening leader's played cards of the led suit, a rank mask)
-  // (round 41 cpu41) the pool as endPool's suit masks (the same rand() calls, layouts and penalties as the loop below; only
-  // the best K layouts are dealt as card arrays: speed). ROLL_POOLOLD: the old loop (test knob)
-  if (lims && !globalThis.ROLL_POOLOLD) {
+  // (round 41 cpu41) the pool as endPool's suit masks; only the best K layouts are dealt as card arrays (speed)
+  if (lims) {
     const ld = lc ? { j: olj, s: SI[ol.card[0]], su: ol.card[0], pm: lpm, poolS: 0, card: ol.card, strain: c.strain, pen: lpen } : null;
     if (ld) for (const x of pool) if (x[0] === ld.su) ld.poolS |= 1 << rankOf(x);
     const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, true);
     if (!r) return null;
     const ks = r.lays.length > K ? r.lays.slice(0, K) : r.lays;
     for (let i = 0; i < ks.length; i++) lays.push(r.hands(ks[i]));
-  } else for (let k = 0; k < P; k++) {
-    const h = deal1(); if (!h) return null;
-    for (let i = 0; i < 5; i++) { a0[i] = base[0][i]; a1[i] = base[1][i]; }
-    { const hh = h[hidden[0]]; for (let q = 0; q < hh.length; q++) { const x = hh[q], v = HV[x[1]] || 0, i = SI[x[0]]; a0[4] += v; a0[i]++; a1[4] -= v; a1[i]--; } }
-    let pn = lims ? pen1(lims[0], a0[4], a0) + pen1(lims[1], a1[4], a1) : 0;
-    if (lc) { const su = ol.card[0], f = h[ol.seat]; let m = lpm; for (let q = 0; q < f.length; q++) if (f[q][0] === su) m |= 1 << rankOf(f[q]); if (!bpLeadOk(m, c.strain, ol.card)) pn += lpen; } // (= !lc(playedBy[ol.seat].concat(h[ol.seat]), c.strain).includes(ol.card))
-    lays.push(h); pens.push(pn);
-  }
-  if (pens.length) lays = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]).slice(0, K).map(i => lays[i]);
+  } else { const h = bpDealer(pool, out, hidden, n0, n1, rand)(); if (!h) return null; lays.push(h); } // (warm-up: one random layout)
   const M = vd ? (globalThis.ROLL_MV != null ? +globalThis.ROLL_MV : ROLL_MV) : rollThird(onDecl, pos) ? (globalThis.ROLL_M3 != null ? +globalThis.ROLL_M3 : ROLL_M3) : pos ? (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
   if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
   return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior);
@@ -477,43 +309,15 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
   { const dt = bpNow() - tm0; botRollStats.ms += dt; if (dt > botRollStats.max) botRollStats.max = dt; }
   return cands[best];
 }
-// (round 19) The opening lead the same way (three hidden hands dealt at random, the layouts that fit the auction best
-// first, botLead's card against the next best suit by its prior) lost: r19x6 2,000 boards, def -0.097 +- 0.057 IMPs
-// (margin 1) and -0.167 +- 0.068 (margin 0.5). Not used.
-// The endgame (round 10): with END_TRICKS or fewer cards left, deal the cards this seat can't see at random (keeping
-// to the suits each hand has shown out of), solve each layout double dummy (claimSolver) after each candidate card,
-// and play the card with the best total score over the layouts; the heuristic's card unless another scores higher.
-// Up to END_LAYOUTS layouts within END_NODES search nodes (about 0.1 microseconds each in Node since round 21; the server has 10 ms of
-// CPU for a request), more in the page; with fewer than 4 layouts solved, the heuristic's card. (round 12: in the page
-// 9 cards / 16 layouts / 150000 nodes gained +0.3 IMPs a board with botPlay's own card, but nothing in the page's real
-// pipeline, where the DD sampler plays and botPlay only breaks ties; not worth 25-40 ms of main thread a card.)
-// (round 24) Server END_NODES 5000 -> 15000, END_LAYOUTS 24 -> 48 (the nodes bind: 48 or 64 layouts cost the same), with
-// the CPU freed in rounds 20-23. tests/heurstim.js END=1, 5,000 boards against 5000/24 (declarer / defenders, IMPs a board):
-// 10000 nodes +0.16 / +0.06, 15000 +0.16 / +0.12 and +0.18 / +0.14 (two seeds; against DD-sampling opponents,
-// tests/r19-vsdd.js 800 boards: +0.14 +- 0.05 / +0.08 +- 0.04), 20000 +0.25 / +0.12 (+0.26 / +0.14 on a second seed),
-// 25000 a further +0.03 / +0.04. CPU per robot card, fresh processes with src/warm.js (tests/r23-warmcmp.mjs ORD=all,
-// 6 x 30 boards, min of 3, all threads): 15000 p95 2.6 ms, max 9.7, 0 over 10 ms; 20000 p95 3.4 but 8-12 over 10 ms
-// (mostly the first endgame decisions in a new isolate). END_TRICKS 8 (20000 nodes) lost to 7 (declarer -0.03 +- 0.02).
-// (round 31 roll31) END_NODES 15000 -> 25000 (CPU freed in round 30). tests/r19-stim.js vs 15000 (declarer / defenders):
-// 20000 +0.044 +- 0.010 / +0.016 +- 0.009 (s31a 8k), +0.011 +- 0.009 / +0.017 +- 0.008 (s31b 10k); 25000 +0.064 +- 0.012 /
-// +0.044 +- 0.011 (s31a); 30000 +0.084 +- 0.014 / +0.057 +- 0.013 (s31a) but per-step CPU p99 ~5 ms. src/warm.js warms at the same budget.
-// (round 39 roll39) END_NODES 25000 -> 35000. tests/r32-stim.js NEWEXP=end OLDEXP=end vs 25000, IMPs a board (tricks): declarer
-// +0.022 +- 0.011 / +0.012 +- 0.008 / +0.013 +- 0.010 (s39a 6k, s39b, s39c 10k; pooled ~+0.015 +- 0.005, tricks +0.006 +- 0.001),
-// defenders +0.008 +- 0.011 / +0.016 +- 0.008 / +0.017 +- 0.008 (pooled ~+0.015 +- 0.005, tricks +0.004 +- 0.001). 30000:
-// declarer +0.014 +- 0.006, defenders +0.005 +- 0.005 (2 seeds). 45000: +0.026 / +0.040 (+- 0.012, s39a) but r32-alarmcpu p95 +50%
-// and 6-14 alarms over 5 ms. tests/r32-alarmcpu.mjs (ac1, ac2): p95 1.7 -> 2.1 ms, max ~unchanged (the first moves of a board).
-const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 35000, END_NODES_PAGE = 30000, END_POOL = 256; // (round 36 infer36: END_POOL 96 -> 256 with ROLL_PMIN, see HANDOFF-r36-infer36.md)
-const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24; // (round 12) the page's limits (globals END_PT, END_PN, END_PL: harness knobs)
+// (round 19) Opening-lead rollouts lost (def -0.10 to -0.17 IMPs): not used.
+// The endgame (round 10): with END_TRICKS or fewer cards left, deal the unseen cards (the layouts that fit the auction
+// best first, from a pool of END_POOL), solve each layout double dummy after each candidate card, and play the best
+// total score (the heuristic's card unless another scores higher); up to END_LAYOUTS layouts within END_NODES search
+// nodes (round 39: 35000), fewer than END_MINL (round 36: 2) solved: the heuristic's card. The page has its own limits
+// (globals END_PT, END_PN, END_PL: harness knobs). END_ROLLFB 1: the rollouts choose when the search gives up (off: CPU).
+const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 35000, END_NODES_PAGE = 30000, END_POOL = 256;
+const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24;
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
-// (round 36 end36) At 7 cards the search solves fewer than END_MINL layouts within END_NODES in about a quarter of the
-// decisions (8 cards: two thirds), and those were played by the heuristic alone (the rollouts stop above END_TRICKS).
-// END_MINL: the fewest layouts the search must solve (4 -> 2: at 7 cards the give-ups fall from ~24% to a few %).
-// tests/r32-stim.js NEWEXP=end against 4, IMPs a board (tricks): defenders +0.033 +- 0.012 (+0.012 +- 0.003; e36d 3k
-// boards), declarer +0.008 +- 0.015 (e36c 1.5k), +0.022 +- 0.016 (+0.007 +- 0.004; e36e 2k); tests/r19-vsdd.js def K 12
-// (DD-sampling declarer) +0.038 +- 0.021 (+0.016 +- 0.007; 500 boards). No extra CPU (the same node budget).
-// END_ROLLFB 1: when the search gives up on the budget, the rollouts (botRollout, double-dummy finish from ROLL_DD cards)
-// choose the card instead: declarer +0.012 +- 0.019, defenders +0.036 +- 0.021 (1.5k boards), but r32-alarmcpu max 7.1 -> 9.1
-// ms (3 over 8 ms): off. Test knobs: globals END_MINL, END_ROLLFB. See HANDOFF-r36-end36.md.
 const END_MINL = 2, END_ROLLFB = 0;
 let endGave = false; // the last botEndgame call gave up on the node budget
 // What a hidden hand's calls showed, as limits for the endgame's layouts: js/ddplay.js ddAuctionLimits (shown() from
@@ -565,8 +369,7 @@ function endPen(L, pts, l) {
 function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, keep = false) { // ld: the opening lead check (botEndgame, ROLL_ELPEN); keep (botRollout): also each layout's shuffle, to deal its hands
   const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT;
   // (a hand's penalty: js/ddplay.js ddSeatPen's terms in the same order; the limits copied into arrays first, for speed)
-  // (round 44 cold44) one top-level function (endPen) over a Float64Array of the limits, not two closures made on each
-  // call: V8 kept deoptimising the closures (wrong map, ~30 times in 5 boards of tests/r32-alarmcpu.mjs). Same values.
+  // (round 44 cold44) one top-level endPen over Float64Arrays, not per-call closures (V8 deoptimised those)
   const L0 = endPenLims(lims[0]), L1 = endPenLims(lims[1]);
   // bpDealer's split: F0 (to the first hand), F1 (to the second), FR (shuffled, the first hand's share first)
   const o0 = out[hidden[0]], o1 = out[hidden[1]], FR = [], f0 = [0, 0, 0, 0, 0], fm = [0, 0, 0, 0], F0 = keep ? [] : null, F1 = keep ? [] : null;
@@ -598,7 +401,7 @@ function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, keep = fals
     pens[k] = endPen(L0, a0[4], a0) + endPen(L1, a1[4], a1);
     if (ld) {
       const m = ld.pm | (ld.j === 0 ? LM[4 * k + ld.s] : ld.poolS ^ LM[4 * k + ld.s]);
-      if (!bpLeadOk(m, ld.strain, ld.card)) pens[k] += ld.pen; // (= !ld.f(the cards of mask m, ld.strain).includes(ld.card))
+      if (!bpLeadOk(m, ld.strain, ld.card)) pens[k] += ld.pen; // (= !leadCards(the cards of mask m, ld.strain).includes(ld.card))
     }
   }
   // the layouts by penalty, equal ones in the dealt order (as a stable sort): one number each, penalty * 1024 + index,
@@ -688,7 +491,7 @@ function botEndgame(t, seat, rc) {
       let pm = 0, poolS = 0;
       for (const tr of play.tricks) for (const pc of tr.cards) if (pc.seat === ol.seat && pc.card[0] === su) pm |= 1 << rankOf(pc.card);
       for (const x of pool) if (x[0] === su) poolS |= 1 << rankOf(x);
-      ld = { j: olj, s: si, su, pm, poolS, card: ol.card, strain: c.strain, pen: lpen, f: leadCards };
+      ld = { j: olj, s: si, su, pm, poolS, card: ol.card, strain: c.strain, pen: lpen };
     }
     const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld);
     if (!r) return null;
@@ -1295,10 +1098,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const followRule = () => {
       // (round 26) ovt: the declaring side, partner's card wins the trick and partner has no more of the suit; this hand
       // holds two or more masters of it and no master in another suit (no entry): overtake with the lowest master, to run
-      // the suit. Notrump, and suit contracts once the opponents have no trumps.
-      // tests/r19-stim.js SIDE=decl, server budget: seed def26g 6,447 boards +0.030 +- 0.009 IMPs/board (+0.009 tricks),
-      // fresh def26k 9,944 boards +0.016 +- 0.009 (+0.005). Notrump only: +0.018 +- 0.008 (def26g). With opponents' trumps
-      // left as well: def26g +0.034, def26k +0.010 (more boards changed, no better).
+      // the suit. Notrump, and suit contracts once the opponents have no trumps (declarer +0.016 to +0.030 IMPs/board).
       if (onDeclSide && (!trump || !oppTrumpsLeft()) && pos >= 2 && partnerWinning && !ofN(pCards, led)) {
         const mm = follow.filter(x => isMaster(x) && beats(x));
         if (mm.length && follow.filter(isMaster).length >= 2) {
@@ -1411,10 +1211,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // (round 36) eqBeat: a defender in second or third seat: two cards with the trick's winning card between them (one
     // beats it, one doesn't) are not equal, though no unseen card lies between (QJ8 after the ten led and the nine gone:
     // the jack wins, the eight doesn't). Before, the cheapest winner merged into the low card and was never weighed.
-    // BOT_OFF 'eqBeat': off.
-    // (round 37) eqBeatDecl: the same for declarer and dummy in every seat. r32-stim SIDE=decl, 72k boards on 4 seeds:
-    // +0.010 +- 0.002 IMPs/board (+0.003 tricks); every seed positive. With the endgame search (EXP end) +0.002 +- 0.006
-    // (12k); r19-vsdd decl K 12 -0.000 +- 0.013 (+0.004 +- 0.003 tricks, 3k). BOT_OFF 'eqBeatDecl': off.
+    // BOT_OFF 'eqBeat': off. (round 37) eqBeatDecl: the same for declarer and dummy in every seat (+0.010 +- 0.002 IMPs/board).
     const eqB = (!onDeclSide && (pos === 1 || pos === 2) && !OFF('eqBeat')) || (onDeclSide && !OFF('eqBeatDecl'));
     const equal = (x, y) => { if (eqB && beats(x) !== beats(y)) return false; const lo = Math.min(rankOf(x), rankOf(y)), hi = Math.max(rankOf(x), rankOf(y)); for (let r = lo + 1, b = BP_SUIT_IX[led] * 13; r < hi; r++) { const m = mk[b + r]; if (!(m & 4) || (!onDeclSide && m & 8) || (onDeclSide && m & 32)) return false; } return true; };
     const sureW = winners.filter(x => sureWin(x));
@@ -1427,7 +1224,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     }
     const group = pos >= 1 && pos <= 3 ? BP_FG[(onDeclSide ? 6 : 0) + 2 * (pos - 1) + (trump ? 1 : 0)] : (onDeclSide ? 'decl' : 'def') + pos + (trump ? 's' : 'n');
     if (want === 'follow') return opts.length > 1 ? { group, opts: opts.map(x => ({ f: flF(x, rc, sureW), card: x })) } : null;
-    const W = (FL_REFIT38 && BOT_FOLLOW_W38[group]) || BOT_FOLLOW_W[group];
+    const W = BOT_FOLLOW_W[group];
     if (!W || opts.length < 2) return R(rwhy, rc);
     let best = rc, bs = -1e9;
     for (const x of opts) { const v = bpDot(flF(x, rc, sureW), W); if (v > bs + 1e-9) { bs = v; best = x; } }
@@ -1498,10 +1295,10 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const p2 = pool.filter(s => !isMaster(low(of(legal, s))));
     if (p2.length) pool = p2;
   }
-  if (!trump && pool.length > 1) { const dk = discKeepM(); if (dk) { // (round 41) keep guards and long cards (DISC_KEEP)
+  if (!trump && onDeclSide && pool.length > 1) { const dk = discKeepM(); if (dk) { // (round 41) keep running suits (DISC_KEEP)
     const rk = (arr, s) => { const o = []; for (let i = 0; i < arr.length; i++) if (arr[i][0] === s) o.push(rankOf(arr[i])); return o.sort((a, b) => b - a); };
     const p2 = pool.filter(s => { const un = []; for (let r = 12, b = BP_SUIT_IX[s] * 13; r >= 0; r--) if (!(mk[b + r] & 4)) un.push(r);
-      return !bpKeepSuit(dk, onDeclSide, rk(my, s), onDeclSide ? rk(pCards, s) : [], un, ofN(dummyCards, s)); });
+      return !bpKeepSuit(dk, rk(my, s), rk(pCards, s), un); });
     if (p2.length) pool = p2;
   } }
   // features of discarding from each suit (weights fitted to double-dummy results by tests/heurfit.js)

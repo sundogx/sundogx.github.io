@@ -496,7 +496,7 @@ function svClick(e) {
   else if (d.svlast) { const h = T && T.history && T.history[T.history.length - 1]; if (svFull(h)) svFrom(h); }
   else if (d.svpaste) {
     const v = (svEl('svPasteIn') || {}).value || '';
-    try { const h = parseAnyDeal(v); if (!svFull(h)) throw new Error('The deal needs four hands of 13 different cards'); svFrom(h); }
+    try { if (typeof parseAnyDeal !== 'function') throw new Error('Still loading. Try again in a moment.'); /* js/share.js loads after the page */ const h = parseAnyDeal(v); if (!svFull(h)) throw new Error('The deal needs four hands of 13 different cards'); svFrom(h); }
     catch (err) { SV.msg = `<span class="sv-bad" style="color:var(--vul)">${String(err && err.message || err).replace(/</g, '&lt;')}</span>`; svStatus(); }
   }
   else if (d.svplay) { if (SV.hands) svStartPlay({ declarer: d.svplay[0], strain: d.svplay[1] }); }

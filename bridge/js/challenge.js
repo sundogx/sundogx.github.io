@@ -12,7 +12,8 @@
 // Kept in this browser: 'bt:chal' (the last 20 challenges, players and boards in link form) and 'bt:chal-table:<id>'
 // (each unfinished challenge's table, so a reload, Leave or another challenge started mid-board loses nothing; one
 // key each, so a move rewrites only its own table; dropped when the challenge is finished or leaves the list).
-// Hooks (one line each, marked feature: challenge): index.html (a button in Play with friends and in More), js/render.js
+// Hooks (one line each, marked feature: challenge): index.html (a button in Play with friends and in More; its perf15 loader
+// loads this file after the page, at once for a #ch= link), js/render.js
 // (resultBanner: resultButtons; render: onRender; the Undo button), js/app.js (hintOK), js/learn.js (Learn.ok),
 // js/skip.js (Skip.ok). tests/challengetest.js checks the pure parts.
 
@@ -308,7 +309,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     go();
   };
   window.addEventListener('hashchange', fromHash);
-  window.addEventListener('load', () => setTimeout(fromHash, 0));
+  if (document.readyState === 'complete') setTimeout(fromHash, 0); else window.addEventListener('load', () => setTimeout(fromHash, 0)); // round 45: index.html may load this file after the load event
   // the styles live here, so the feature is one file
   const st = document.createElement('style');
   st.textContent = `.chl{margin:6px 0 2px;font-size:13px}.banner.result .chl + .row{margin-top:4px}
@@ -322,5 +323,8 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
 .chtot td{border-top:1px solid var(--line)}.chlist td.num{color:var(--ink-soft)}`;
   document.head.appendChild(st);
 }
+
+// round 45: index.html loads this file after the page (feature: perf15); its loader calls this after an early tap on Challenge a friend
+function chalOpen() { Chal.show(); }
 
 if (typeof module !== 'undefined') module.exports = { Chal };
