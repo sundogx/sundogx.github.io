@@ -343,7 +343,14 @@ const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','
 const pad = n => String(n).padStart(2, '0');
 const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const parseIso = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+const parseIso = s => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], day = +m[3];
+  if (mo < 1 || mo > 12 || day < 1 || day > 31) return null;
+  const d = new Date(y, mo - 1, day);
+  return isoLocal(d) === `${y}-${pad(mo)}-${pad(day)}` ? d : null;
+};
 const frDate = d => `${MON[d.getMonth()]} ${pad(d.getDate())}, ${d.getFullYear()}`;
 const nice = iso => { const d = parseIso(iso); return d ? d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : iso; };
 let mode = 'tt';
@@ -366,9 +373,16 @@ $('seg').addEventListener('click', e => { const b = e.target.closest('button'); 
 (() => { const t = new Date(); $('r1').value = isoLocal(addDays(t, 2)); $('r2').value = isoLocal(addDays(t, 3)); })();
 $('swap').addEventListener('click', () => { FROM.flush(); TO.flush(); const f = FROM.codes.slice(); FROM.set(TO.codes); TO.set(f); });
 
-const frUrl = (o, d, iso) => `https://booking.flyfrontier.com/Flight/InternalSelect?o1=${o}&d1=${d}&dd1=${encodeURIComponent(frDate(parseIso(iso)))}&ADT=1&mon=true&promo=`;
+const frUrl = (o, d, iso) => {
+  const dt = parseIso(iso);
+  if (!dt || !/^[A-Z]{3}$/.test(o) || !/^[A-Z]{3}$/.test(d)) return '#';
+  return `https://booking.flyfrontier.com/Flight/InternalSelect?o1=${o}&d1=${d}&dd1=${encodeURIComponent(frDate(dt))}&ADT=1&mon=true&promo=`;
+};
 let links = [];
-const opened = new Set(store.get('gowild-opened', []));
+const openedRaw = store.get('gowild-opened', []);
+const opened = new Set(Array.isArray(openedRaw) ? openedRaw.filter(x => typeof x === 'string') : []);
+const helperTabs = new Set();
+const trackHelper = w => { if (w && !w.closed) helperTabs.add(w); return w; };
 const markOpened = L => { L.opened = true; opened.add(L.href); store.set('gowild-opened', [...opened].slice(-300)); };
 
 function parseSeatsText(v) {
@@ -384,18 +398,26 @@ function parseFlightDataHtml(html, o, d, iso) {
   try { raw = raw.replace(/\\'/g, "'"); } catch (e) {}
   let data;
   try { data = JSON.parse(raw); } catch (e) {
-    const ta = document.createElement('textarea'); ta.innerHTML = m[1];
-    try { data = JSON.parse(ta.value); } catch (e2) { return null; }
+    try {
+      const decoded = m[1]
+        .replace(/\\'/g, "'")
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\');
+      data = JSON.parse(decoded);
+    } catch (e2) { return null; }
   }
   const journeys = data.journeys || [];
   const flights = [];
   for (const j of journeys) for (const f of (j.flights || [])) {
     const legs = f.legs || [];
     const first = legs[0] || {}, last = legs[legs.length - 1] || first;
-    const gowild = f.isGoWildFareEnabled === true && f.goWildFare != null && !(f.goWildFareSeatsRemaining === 0);
     const seats = parseSeatsText(f.goWildFareSeatsRemaining);
-    const soldOut = f.isGoWildFareEnabled === false || seats === 0 || /sold\s*out/i.test(String(f.goWildFareSeatsRemaining || ''));
-    const nos = legs.map(l => `${l.carrierCode || 'F9'}${l.flightNumber}`.replace(/\s+/g, '')).filter(Boolean).join(' / ');
+    const enabled = f.isGoWildFareEnabled === true && f.goWildFare != null;
+    const soldOut = seats === 0 || /sold\s*out/i.test(String(f.goWildFareSeatsRemaining || ''));
+    const nos = legs.map(l => {
+      const num = l.flightNumber == null || l.flightNumber === '' ? '' : String(l.flightNumber);
+      return num ? String(l.carrierCode || 'F9') + num : '';
+    }).filter(Boolean).join(' / ');
     const via = (f.stops || []).map(s => s.station).filter(Boolean).join(',');
     flights.push({
       dep: first.departureDateFormatted || null,
@@ -404,11 +426,11 @@ function parseFlightDataHtml(html, o, d, iso) {
       duration: f.duration || null,
       flightNos: nos || null,
       via: via || null,
-      gowild: !!gowild && !soldOut,
+      gowild: !!(enabled && !soldOut),
       fare: typeof f.goWildFare === 'number' ? f.goWildFare : null,
       stdFare: typeof f.standardFare === 'number' ? f.standardFare : null,
       seats: seats,
-      soldOut: !!soldOut && !!f.isGoWildFareEnabled
+      soldOut: !!(soldOut && enabled)
     });
   }
   return {
@@ -441,9 +463,9 @@ function run(save = true) {
   const F = FROM.codes, T = TO.codes;
   if (!F.length || !T.length) { $('msg').textContent = 'Add at least one airport in From and in To.'; return false; }
   const r = dateList(); if (r.err) { $('msg').textContent = r.err; return false; }
-  const both = $('both').checked, pairs = [], seen = new Set();
-  for (const o of F) for (const d of T) if (o !== d) { pairs.push([o, d]); if (both) pairs.push([d, o]); }
-  if (!pairs.length) { $('msg').textContent = 'From and To are the same airport.'; return false; }
+  const both = $('both').checked, outPairs = [], seen = new Set();
+  for (const o of F) for (const d of T) if (o !== d) outPairs.push([o, d]);
+  if (!outPairs.length) { $('msg').textContent = 'From and To are the same airport.'; return false; }
   let rdays = null;
   if ($('rt').checked) {
     const a = parseIso($('r1').value), b = parseIso($('r2').value) || a;
@@ -454,16 +476,27 @@ function run(save = true) {
   links = [];
   const push = (o, d, day, ret) => {
     const k = o + d + day; if (seen.has(k)) return; seen.add(k);
-    const href = frUrl(o, d, day); links.push({ o, d, day, href, ret, opened: opened.has(href) });
+    const href = frUrl(o, d, day); if (href === '#') return;
+    links.push({ o, d, day, href, ret, opened: opened.has(href) });
   };
-  for (const [o, d] of pairs) for (const day of r.days) push(o, d, day, false);
-  if (rdays) for (const [o, d] of pairs) for (const day of rdays) push(d, o, day, true);
-  rtPairs = rdays ? pairs.map(p => p.join('-')) : null;
+  for (const [o, d] of outPairs) for (const day of r.days) push(o, d, day, false);
+  if (both) for (const [o, d] of outPairs) for (const day of r.days) push(d, o, day, false);
+  if (rdays) for (const [o, d] of outPairs) for (const day of rdays) push(d, o, day, true);
+  if (rdays && both) for (const [o, d] of outPairs) for (const day of rdays) push(o, d, day, true);
+  rtPairs = rdays ? outPairs.map(([o, d]) => o + '-' + d) : null;
+  if (links.length > 40 && !confirm(`This builds ${links.length} Frontier searches. Continue?`)) {
+    links = []; rtPairs = null; renderLinks(); renderResults();
+    $('msg').textContent = 'Cancelled — narrow airports or dates.';
+    return false;
+  }
   if (save) saveRecent({ from: F.slice(), to: T.slice(), both, mode, d1: $('d1').value, d2: $('d2').value });
   renderLinks(); renderResults();
   return true;
 }
-$('make').addEventListener('click', () => { if (run()) $('linksCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('make').addEventListener('click', () => {
+  if (searching) return;
+  if (run()) $('linksCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('search').click(); });
 
 let searching = false;
@@ -471,54 +504,94 @@ $('search').addEventListener('click', async () => {
   if (searching) return;
   if (!run()) return;
   searching = true;
-  const btn = $('search'); btn.disabled = true; btn.textContent = 'Searching…';
+  const btn = $('search'), makeBtn = $('make');
+  btn.disabled = true; makeBtn.disabled = true; btn.textContent = 'Searching…';
   $('msg').textContent = '';
-  let ok = 0, blocked = 0, failed = 0;
+  const snapshot = links.slice();
+  // Reserve blank tabs under the click gesture so CORS fallback can still open helper pages.
+  const reserveN = Math.min(8, snapshot.length);
+  const reserved = [];
+  for (let r = 0; r < reserveN; r++) {
+    try { reserved.push(trackHelper(window.open('about:blank', '_blank'))); } catch (e) { reserved.push(null); }
+  }
+  let ok = 0, failed = 0;
   const fallback = [];
   const conc = 2;
   let i = 0;
   async function worker() {
-    while (i < links.length) {
-      const idx = i++; const L = links[idx];
-      $('status').textContent = `Fetching ${idx + 1} / ${links.length} · ${L.o}→${L.d} ${nice(L.day)}`;
+    while (i < snapshot.length) {
+      const idx = i++; const L = snapshot[idx];
+      if (!L) continue;
+      $('status').textContent = `Fetching ${idx + 1} / ${snapshot.length} · ${L.o}→${L.d} ${nice(L.day)}`;
       const res = await fetchFrontier(L.o, L.d, L.day);
       if (!res.blocked && res.result) {
         addResult(res.result); ok++; refresh();
       } else {
-        blocked++; fallback.push(L);
+        fallback.push(L);
       }
       await sleep(250);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(conc, links.length) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(conc, snapshot.length) || 1 }, () => worker()));
+
+  let reservedIdx = 0;
+  const takeReserved = () => {
+    while (reservedIdx < reserved.length) {
+      const w = reserved[reservedIdx++];
+      if (w && !w.closed) return w;
+    }
+    return null;
+  };
+  const closeUnused = () => {
+    for (; reservedIdx < reserved.length; reservedIdx++) {
+      const w = reserved[reservedIdx];
+      if (w && !w.closed) try { w.close(); } catch (e) { }
+    }
+  };
 
   if (ok && !fallback.length) {
     $('status').textContent = `Fetched ${ok} route${ok === 1 ? '' : 's'} directly from Frontier.`;
+    closeUnused();
   } else if (fallback.length) {
     $('status').textContent = ok
       ? `Got ${ok} via fetch. Frontier blocked ${fallback.length}; opening tabs for the helper…`
       : `Direct fetch blocked by Frontier (CORS/bot protection). Opening tabs for the helper…`;
-    // Sequential open so the userscript can send results back through window.opener
     let openedN = 0, popBlocked = 0;
     for (const L of fallback) {
-      const w = window.open(L.href, '_blank');
-      if (w) { markOpened(L); openedN++; }
-      else { popBlocked++; failed++; }
-      await sleep(700);
-      if (openedN >= 8) {
-        $('status').textContent += ` Opened ${openedN}. Use Open next for the rest, with the helper installed.`;
-        break;
+      if (openedN >= 8) break;
+      let w = takeReserved();
+      if (w) {
+        try { w.location.href = L.href; markOpened(L); openedN++; }
+        catch (e) { try { w.close(); } catch (e2) { } w = null; }
       }
+      if (!w) {
+        w = trackHelper(window.open(L.href, '_blank'));
+        if (w) { markOpened(L); openedN++; }
+        else { popBlocked++; failed++; }
+      }
+      await sleep(400);
+    }
+    closeUnused();
+    if (fallback.length > openedN) {
+      $('status').textContent += ` Opened ${openedN}. Use Open next for the rest, with the helper installed.`;
     }
     if (popBlocked) $('msg').textContent = `Browser blocked ${popBlocked} tab${popBlocked === 1 ? '' : 's'}. Allow pop-ups, install the helper, then use Open next.`;
     renderLinks();
   } else {
     $('status').textContent = 'No searches to run.';
+    closeUnused();
   }
-  searching = false; btn.disabled = false; btn.textContent = 'Search seats';
+  searching = false; btn.disabled = false; makeBtn.disabled = false; btn.textContent = 'Search seats';
 });
 
-const FILT = Object.assign({ non: false, times: [], min: 0, sort: 'seats', view: 'list' }, store.get('gowild-filt', {}) || {});
+const filtRaw = store.get('gowild-filt', {}) || {};
+const FILT = {
+  non: !!filtRaw.non,
+  times: Array.isArray(filtRaw.times) ? filtRaw.times.filter(t => ['am', 'pm', 'eve', 'red'].includes(t)) : [],
+  min: Math.max(0, parseInt(filtRaw.min, 10) || 0),
+  sort: ['seats', 'dep', 'dur'].includes(filtRaw.sort) ? filtRaw.sort : 'seats',
+  view: filtRaw.view === 'cal' ? 'cal' : 'list'
+};
 const toMin = s => { const m = /(\d{1,2}):(\d{2})\s*([AaPp])?/.exec(s || ''); if (!m) return null; let h = +m[1] % 24; if (m[3]) { h %= 12; if (/p/i.test(m[3])) h += 12; } return h * 60 + +m[2]; };
 const durMin = s => { if (!s) return null; const h = /(\d+)\s*h/i.exec(s), m = /(\d+)\s*m/i.exec(s); return h || m ? (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) : null; };
 const slot = t => t == null ? null : t >= 300 && t < 720 ? 'am' : t >= 720 && t < 1020 ? 'pm' : t >= 1020 && t < 1260 ? 'eve' : 'red';
@@ -546,9 +619,16 @@ function seatBadge(o, d, day) {
   const R = results[`${o}-${d}-${day}`]; if (!R) return null;
   const gw = gwFlights(R);
   if (!gw.length) return el('span', 'badge b-none', 'none');
-  const seats = gw.reduce((s, f) => s + (f.seats || 0), 0), known = gw.some(f => f.seats != null);
-  const b = el('span', 'badge ' + (known && seats <= 3 ? 'b-warn' : 'b-ok'), known ? seats + ' seats' : gw.length + ' GW');
-  b.title = `${gw.length} GoWild flight${gw.length === 1 ? '' : 's'}`; return b;
+  const knownFlights = gw.filter(f => f.seats != null);
+  const unknown = gw.length - knownFlights.length;
+  const seats = knownFlights.reduce((s, f) => s + f.seats, 0);
+  let label, cls = 'b-ok';
+  if (!knownFlights.length) label = gw.length + ' GW';
+  else if (!unknown) { label = seats + ' seats'; if (seats <= 3) cls = 'b-warn'; }
+  else { label = seats + '+ seats'; if (seats <= 3) cls = 'b-warn'; }
+  const b = el('span', 'badge ' + cls, label);
+  b.title = `${gw.length} GoWild flight${gw.length === 1 ? '' : 's'}` + (unknown ? ` (${unknown} seat count unknown)` : '');
+  return b;
 }
 function renderLinks() {
   const box = $('routes'); box.replaceChildren();
@@ -571,17 +651,28 @@ function renderLinks() {
 }
 function updCount() { $('count').textContent = `${links.length} · ${links.filter(l => l.opened).length} opened`; }
 
-$('openAll').addEventListener('click', () => {
-  const todo = links.filter(l => !l.opened).length ? links.filter(l => !l.opened) : links;
+$('openAll').addEventListener('click', async () => {
+  if (searching) return;
+  const todo = links.filter(l => !l.opened).length ? links.filter(l => !l.opened) : links.slice();
+  if (!todo.length) return;
   if (todo.length > 12 && !confirm(`Open ${todo.length} tabs?`)) return;
-  let blocked = 0;
-  for (const L of todo) { const w = window.open(L.href, '_blank'); if (w) markOpened(L); else blocked++; }
+  let blocked = 0, openedN = 0;
+  $('msg').textContent = '';
+  for (const L of todo) {
+    const w = trackHelper(window.open(L.href, '_blank'));
+    if (w) { markOpened(L); openedN++; }
+    else blocked++;
+    renderLinks();
+    if (blocked && !openedN) break;
+    await sleep(500);
+  }
   $('msg').textContent = blocked ? `Browser blocked ${blocked} tab${blocked === 1 ? '' : 's'}. Allow pop-ups, or use Open next.` : '';
   renderLinks();
 });
 $('openNext').addEventListener('click', () => {
+  if (searching) return;
   const L = links.find(l => !l.opened); if (!L) return;
-  if (window.open(L.href, '_blank')) markOpened(L); renderLinks();
+  if (trackHelper(window.open(L.href, '_blank'))) markOpened(L); renderLinks();
 });
 
 function saveRecent(s) {
@@ -601,6 +692,7 @@ function renderRecent() {
     const b = el('button', 'rchip', `${s.from.join(',')} ${s.both ? '⇄' : '→'} ${s.to.join(',')} · ${MODE_TXT[s.mode] || ''}`);
     b.type = 'button';
     b.addEventListener('click', () => {
+      if (searching) return;
       FROM.set(s.from); TO.set(s.to); $('both').checked = !!s.both; setMode(MODE_TXT[s.mode] ? s.mode : 'tt');
       if (s.mode === 'custom') { if (s.d1) $('d1').value = s.d1; if (s.d2) $('d2').value = s.d2; }
       run();
@@ -621,14 +713,24 @@ function clean(m) {
   const flights = m.flights.slice(0, 200).filter(f => f && typeof f === 'object').map(f => ({
     dep: txt(f.dep, 20), arr: txt(f.arr, 20), stops: num(f.stops), duration: txt(f.duration, 20), flightNos: txt(f.flightNos, 60),
     via: txt(f.via, 40), gowild: f.gowild === true, fare: num(f.fare), stdFare: num(f.stdFare), seats: num(f.seats), soldOut: f.soldOut === true }));
-  const at = num(m.at) && m.at > 0 && m.at < Date.now() + 864e5 ? m.at : Date.now();
-  return { o: m.o, d: m.d, date: m.date, at, rcv: Date.now(), flights, source: m.source || null };
+  const now = Date.now();
+  let at = num(m.at);
+  if (at == null || at <= 0 || at > now) at = now;
+  return { o: m.o, d: m.d, date: m.date, at, rcv: now, flights, source: m.source || null };
 }
 function loadResults() {
   const raw = store.get('gowild-results', {}); results = {};
+  const now = Date.now();
   if (raw && typeof raw === 'object') for (const [k, r] of Object.entries(raw)) {
     const c = r && clean({ ...r, type: 'gowild-result', v: 1 });
-    if (c && Date.now() - (num(r.rcv) || 0) < TTL) { c.rcv = r.rcv; c.at = r.at; results[k] = c; }
+    if (!c) continue;
+    const rcv = num(r.rcv);
+    if (rcv == null || rcv > now || now - rcv >= TTL) continue;
+    c.rcv = rcv;
+    let at = num(r.at);
+    if (at == null || at <= 0 || at > now) at = rcv;
+    c.at = at;
+    results[k] = c;
   }
 }
 function addResult(m) {
@@ -707,7 +809,23 @@ function resCard(r) {
 }
 let rTimer = 0;
 const refresh = () => { clearTimeout(rTimer); rTimer = setTimeout(() => { renderResults(); if (links.length) renderLinks(); }, 50); };
-window.addEventListener('message', e => { if (addResult(e.data)) refresh(); });
+const MSG_ORIGINS = new Set(['https://booking.flyfrontier.com']);
+function fromHelperTab(source) {
+  if (!source || source === window) return false;
+  if (helperTabs.has(source)) return true;
+  try { return source.opener === window; } catch (e) { return false; }
+}
+window.addEventListener('message', e => {
+  if (!MSG_ORIGINS.has(e.origin)) return;
+  if (!fromHelperTab(e.source)) return;
+  const data = e.data;
+  if (data && typeof data === 'object' && data.type === 'gowild-hello' && data.v === 1 && e.source) {
+    helperTabs.add(e.source);
+    try { e.source.postMessage({ type: 'gowild-hello-ack', v: 1 }, e.origin); } catch (err) { }
+    return;
+  }
+  if (addResult(data)) refresh();
+});
 window.addEventListener('storage', e => { if (e.key === 'gowild-results') { loadResults(); refresh(); } });
 $('clearRes').addEventListener('click', () => { results = {}; store.set('gowild-results', {}); refresh(); });
 $('pasteGo').addEventListener('click', () => {
