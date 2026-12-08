@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GoWild Seat Reader
 // @namespace    https://sundogx.github.io/gowild/
-// @version      0.2.0
+// @version      0.3.0
 // @description  Reads GoWild fares and seats left from a Frontier flight-select page you already have open, and hands them to the GoWild Finder.
 // @match        https://booking.flyfrontier.com/Flight/*
 // @grant        none
@@ -207,6 +207,50 @@
     return flights;
   }
 
+  // ---------- (a2) FlightData = '...' embedded by Frontier's Select page ----------
+  function seatsText(v) {
+    if (v == null) return null;
+    if (typeof v === 'number' && isFinite(v)) return v;
+    var m = /(\d+)/.exec(String(v));
+    return m ? +m[1] : null;
+  }
+  function fromFlightData() {
+    var html = document.documentElement ? document.documentElement.innerHTML : '';
+    var m = /FlightData\s*=\s*'((?:\\'|[^'])*)'/.exec(html) || /FlightData\s*=\s*"((?:\\"|[^"])*)"/.exec(html);
+    if (!m) return [];
+    var raw = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    var data;
+    try { data = JSON.parse(raw.replace(/\\'/g, "'")); } catch (e) {
+      try { var ta = document.createElement('textarea'); ta.innerHTML = m[1]; data = JSON.parse(ta.value); } catch (e2) { return []; }
+    }
+    if (!data || !Array.isArray(data.journeys)) return [];
+    var flights = [];
+    data.journeys.forEach(function (j) {
+      (j.flights || []).forEach(function (F) {
+        var legs = F.legs || [], first = legs[0] || {}, last = legs[legs.length - 1] || first;
+        var seats = seatsText(F.goWildFareSeatsRemaining);
+        var enabled = F.isGoWildFareEnabled === true && F.goWildFare != null;
+        var soldOut = seats === 0 || /sold\s*out/i.test(String(F.goWildFareSeatsRemaining || ''));
+        var nos = legs.map(function (l) { return String(l.carrierCode || 'F9') + String(l.flightNumber || ''); }).filter(Boolean).join(' / ');
+        var via = (F.stops || []).map(function (s) { return s.station; }).filter(Boolean).join(', ');
+        flights.push({
+          dep: first.departureDateFormatted || fmtTime(first.departureDate) || null,
+          arr: last.arrivalDateFormatted || fmtTime(last.arrivalDate) || null,
+          stops: F.stopCount != null ? F.stopCount : (Array.isArray(F.stops) ? F.stops.length : null),
+          duration: F.duration || null,
+          flightNos: nos || null,
+          via: via || null,
+          gowild: !!(enabled && !soldOut),
+          fare: typeof F.goWildFare === 'number' ? F.goWildFare : null,
+          stdFare: typeof F.standardFare === 'number' ? F.standardFare : null,
+          seats: seats,
+          soldOut: !!(soldOut && enabled)
+        });
+      });
+    });
+    return flights;
+  }
+
   // ---------- (b) DOM text fallback ----------
   function times(t) { return (t.match(TIME) || []); }
   function inOverlay(el) { return el.closest && el.closest('#' + OID); }
@@ -277,17 +321,19 @@
   // ---------- combine ----------
   function extract() {
     var a = [], b = [];
+    var fd = [];
+    try { fd = fromFlightData(); } catch (e) { }
     try { a = fromJSON(); } catch (e) { }
     try { b = fromDOM(); } catch (e) { }
-    var src = a.length ? 'page data' : b.length ? 'page text' : 'none';
-    var base = a.length ? a : b;
-    if (a.length && b.length) base.forEach(function (f) {
+    var src = fd.length ? 'FlightData' : a.length ? 'page data' : b.length ? 'page text' : 'none';
+    var base = fd.length ? fd : a.length ? a : b;
+    if (base.length && b.length && src !== 'page text') base.forEach(function (f) {
       var d = b.filter(function (x) { return x.dep === f.dep && x.arr === f.arr; })[0];
       if (!d) return;
       ['stops', 'duration', 'flightNos', 'fare', 'seats', 'via', 'stdFare'].forEach(function (k) { if (f[k] == null && d[k] != null) f[k] = d[k]; });
       if (!f.gowild && d.gowild) f.gowild = true;
       if (d.soldOut) f.soldOut = true;
-      src = 'page data + text';
+      src = src + ' + text';
     });
     var seen = {}, flights = base.filter(function (f) { var k = f.dep + '|' + f.arr + '|' + f.flightNos; if (seen[k]) return false; return (seen[k] = true); });
     var p = params();
@@ -337,7 +383,7 @@
   }
 
   // ---------- overlay ----------
-  var VERSION = '0.2.0';
+  var VERSION = '0.3.0';
   function copy(text, btn) {
     var done = function (ok) { if (btn) { var o = btn.textContent; btn.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(function () { btn.textContent = o; }, 1500); } };
     function fallback() {

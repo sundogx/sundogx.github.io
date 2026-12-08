@@ -6,197 +6,251 @@
 <title>GoWild Finder</title>
 <style>
   :root {
-    --bg:#f4f6fb; --card:#fff; --fg:#141a2a; --mut:#5d6679; --line:#e2e6ef; --soft:#eef1f8;
-    --acc:#3a56d4; --acc-fg:#fff; --acc-soft:#e7ecfd;
-    --ok:#127a4a; --ok-bg:#dcf5e8; --warn:#8a5a00; --warn-bg:#fdefcf; --none:#6b7280; --none-bg:#eceef2;
-    --err:#c0392b; --shadow:0 1px 2px rgba(20,26,42,.06), 0 4px 16px rgba(20,26,42,.06);
+    --bg: #fafafa; --fg: #111; --mut: #6b6b6b; --line: #e6e6e6; --soft: #f3f3f3;
+    --acc: #0b6e4f; --acc-soft: #e7f3ee; --warn: #8a5a00; --warn-bg: #f7efd9;
+    --none: #777; --err: #b42318;
     color-scheme: light;
   }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-    --bg:#0e111a; --card:#171b27; --fg:#e8ebf3; --mut:#98a0b3; --line:#2a3040; --soft:#1f2433;
-    --acc:#7d95ff; --acc-fg:#0e111a; --acc-soft:#232c4d;
-    --ok:#5fd39a; --ok-bg:#14352a; --warn:#f2c46b; --warn-bg:#3a2d12; --none:#9aa1b0; --none-bg:#262b38;
-    --err:#ff7b6b; --shadow:0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.25);
-    color-scheme: dark;
-  } }
-  :root[data-theme="dark"] {
-    --bg:#0e111a; --card:#171b27; --fg:#e8ebf3; --mut:#98a0b3; --line:#2a3040; --soft:#1f2433;
-    --acc:#7d95ff; --acc-fg:#0e111a; --acc-soft:#232c4d;
-    --ok:#5fd39a; --ok-bg:#14352a; --warn:#f2c46b; --warn-bg:#3a2d12; --none:#9aa1b0; --none-bg:#262b38;
-    --err:#ff7b6b; --shadow:0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.25);
-    color-scheme: dark;
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212; --fg: #f2f2f2; --mut: #9a9a9a; --line: #2a2a2a; --soft: #1c1c1c;
+      --acc: #5fbf95; --acc-soft: #163328; --warn: #e0b35a; --warn-bg: #3a2f14;
+      --none: #9a9a9a; --err: #ff7b6b;
+      color-scheme: dark;
+    }
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x:hidden; }
-  main { max-width: 880px; margin: 0 auto; padding: 28px 16px 64px; }
-  header.hero { margin-bottom: 18px; }
-  header.hero h1 { font-size: 28px; letter-spacing: -.02em; margin: 0 0 4px; display:flex; align-items:center; gap:10px; }
-  header.hero h1 svg { width: 30px; height: 30px; color: var(--acc); flex: none; }
-  header.hero p { color: var(--mut); margin: 0; max-width: 62ch; }
-  header.hero a { color: var(--acc); font-weight: 600; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 18px; margin-bottom: 16px; min-width: 0; }
-  .card h2 { font-size: 15px; margin: 0 0 12px; display:flex; align-items:center; gap:8px; flex-wrap: wrap; }
-  .card h2 .sp { flex: 1; }
-  .lbl { display:block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); margin: 0 0 6px; }
-  .route-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: end; }
-  @media (max-width: 600px) { .route-row { grid-template-columns: 1fr; } .swap { justify-self: center; transform: rotate(90deg); } }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.45 "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 36px 18px 80px; }
+  h1 { font-size: 28px; letter-spacing: -.03em; font-weight: 650; margin: 0 0 6px; }
+  .lead { color: var(--mut); margin: 0 0 28px; max-width: 46ch; }
+  .lead a { color: var(--acc); }
+  label.field { display: block; margin-bottom: 14px; }
+  .lbl { display: block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); margin-bottom: 6px; }
+  .row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: end; }
+  @media (max-width: 600px) { .row { grid-template-columns: 1fr; } .swap { justify-self: start; transform: rotate(90deg); } }
+  .chipbox {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 44px;
+    padding: 6px 2px; border-bottom: 1px solid var(--line); background: transparent; cursor: text;
+  }
+  .chipbox:focus-within { border-bottom-color: var(--acc); }
+  .chipbox input {
+    flex: 1 1 80px; min-width: 80px; border: 0; outline: 0; background: transparent;
+    color: var(--fg); font: inherit; font-size: 16px; padding: 4px 2px;
+  }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 8px; background: var(--soft); border-radius: 6px; font-size: 14px; }
+  .chip b { font-weight: 700; }
+  .chip span { color: var(--mut); max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip button { border: 0; background: transparent; color: var(--mut); padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; }
   .field { position: relative; min-width: 0; }
-  .chipbox { display:flex; flex-wrap: wrap; gap: 6px; align-items:center; min-height: 46px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: text; }
-  .chipbox:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
-  .chipbox input { flex: 1 1 80px; min-width: 80px; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 4px 2px; }
-  .chip { display:inline-flex; align-items:center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--acc-soft); color: var(--fg); font-size: 14px; max-width: 100%; }
-  .chip b { font-weight: 700; color: var(--acc); }
-  .chip span { color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip button { border: 0; background: transparent; color: var(--mut); padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; border-radius: 999px; }
-  .chip button:hover { color: var(--fg); }
-  .sugg { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); max-height: 260px; overflow-y: auto; }
-  .sugg li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display:flex; gap: 10px; }
+  .sugg {
+    position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px;
+    list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-height: 240px; overflow-y: auto;
+  }
+  .sugg li { padding: 8px 10px; border-radius: 6px; cursor: pointer; display: flex; gap: 10px; }
   .sugg li b { width: 3.2em; color: var(--acc); }
   .sugg li.on, .sugg li:hover { background: var(--soft); }
   button { font: inherit; color: var(--fg); cursor: pointer; }
-  .btn { padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-weight: 600; }
-  .btn:hover { border-color: var(--acc); }
-  .btn.primary { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
-  .btn.small { padding: 5px 10px; font-size: 13px; }
-  .swap { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); display:grid; place-items:center; margin-bottom: 2px; }
-  .swap:hover { border-color: var(--acc); color: var(--acc); }
+  .swap {
+    width: 40px; height: 40px; border: 0; background: transparent; color: var(--mut);
+    display: grid; place-items: center; margin-bottom: 2px;
+  }
+  .swap:hover { color: var(--fg); }
   .swap svg { width: 18px; height: 18px; }
-  .seg { display:flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: var(--soft); }
-  .seg button { flex: 1 1 auto; border: 0; background: transparent; padding: 8px 12px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--mut); white-space: nowrap; }
-  .seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); box-shadow: var(--shadow); }
-  .dates { margin-top: 16px; }
-  .custom { display:flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-  .custom label { flex: 1 1 140px; font-size: 13px; color: var(--mut); display:flex; flex-direction: column; gap: 4px; }
-  .custom input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); min-width: 0; }
-  .go { display:flex; align-items:center; gap: 14px; flex-wrap: wrap; margin-top: 16px; }
-  .go .btn.primary { padding: 11px 22px; font-size: 16px; }
-  .toggle { display:inline-flex; align-items:center; gap: 8px; font-size: 14px; cursor: pointer; user-select: none; }
-  .toggle input { width: 18px; height: 18px; accent-color: var(--acc); }
-  .recent { display:flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; align-items: center; }
-  .recent .lbl { margin: 0 4px 0 0; }
-  .rchip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rchip:hover { border-color: var(--acc); color: var(--acc); }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button {
+    border: 0; background: transparent; padding: 6px 2px; color: var(--mut); font-weight: 600; border-bottom: 2px solid transparent;
+  }
+  .seg button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--fg); }
+  .dates { margin: 18px 0 8px; }
+  .custom { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .custom label { flex: 1 1 140px; font-size: 13px; color: var(--mut); display: flex; flex-direction: column; gap: 4px; }
+  .custom input {
+    font: inherit; font-size: 16px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; color: var(--fg); min-width: 0;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 22px; }
+  .btn {
+    padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-weight: 650;
+  }
+  .btn:hover { border-color: var(--fg); }
+  .btn.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+  .btn.primary:disabled { opacity: .45; cursor: wait; }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--mut); user-select: none; }
+  .toggle input { width: 16px; height: 16px; accent-color: var(--acc); }
   .msg { color: var(--err); font-size: 14px; margin-top: 10px; min-height: 0; }
   .msg:empty { display: none; }
+  .status { color: var(--mut); font-size: 13px; margin-top: 8px; }
+  .status:empty { display: none; }
   .mut { color: var(--mut); font-size: 13px; }
-  .routes { display: grid; gap: 10px; }
-  .route { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
-  .route h3 { margin: 0 0 8px; font-size: 15px; display:flex; align-items:center; gap: 6px; }
-  .route h3 small { color: var(--mut); font-weight: 400; font-size: 12px; }
-  .pills { display:flex; flex-wrap: wrap; gap: 6px; }
-  .pill { display:inline-flex; align-items:center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--acc); color: var(--acc); background: var(--card); text-decoration: none; font-size: 14px; font-weight: 600; }
-  .pill:hover { background: var(--acc-soft); }
-  .pill.seen { border-color: var(--line); color: var(--mut); font-weight: 500; }
-  .pill.seen::before { content: "✓"; }
-  .badge { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
-  .b-ok { background: var(--ok-bg); color: var(--ok); }
+  details.more { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+  details.more summary { cursor: pointer; color: var(--mut); font-weight: 600; font-size: 13px; }
+  .recent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; align-items: center; }
+  .recent .lbl { margin: 0 4px 0 0; }
+  .rchip {
+    border: 0; border-bottom: 1px solid var(--line); background: transparent; border-radius: 0;
+    padding: 4px 2px; font-size: 13px; font-weight: 600; color: var(--mut);
+  }
+  .rchip:hover { color: var(--fg); border-bottom-color: var(--fg); }
+  section.block { margin-top: 36px; }
+  section.block h2 {
+    font-size: 13px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--mut); margin: 0 0 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  section.block h2 .sp { flex: 1; }
+  .routes { display: grid; gap: 14px; }
+  .route h3 { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
+  .route h3 small { color: var(--mut); font-weight: 400; margin-left: 6px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line);
+    color: var(--fg); text-decoration: none; font-size: 14px; font-weight: 600;
+  }
+  .pill:hover { border-bottom-color: var(--fg); }
+  .pill.seen { color: var(--mut); font-weight: 500; }
+  .badge {
+    display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  }
+  .b-ok { background: var(--acc-soft); color: var(--acc); }
   .b-warn { background: var(--warn-bg); color: var(--warn); }
-  .b-none { background: var(--none-bg); color: var(--none); }
-  .res { display: grid; gap: 10px; }
-  .rescard { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-  .rescard .top { display:flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .b-none { background: var(--soft); color: var(--none); }
+  .fbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; font-size: 14px; }
+  .fbar input[type=number], .fbar select {
+    font: inherit; font-size: 14px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; color: var(--fg);
+  }
+  .fbar input[type=number] { width: 3.5em; }
+  .fbar label.n { display: inline-flex; align-items: center; gap: 6px; color: var(--mut); }
+  .res { display: grid; gap: 14px; }
+  .rescard { padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+  .rescard .top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
   .rescard .top strong { font-size: 15px; }
   .rescard .top .when { margin-left: auto; }
-  .fl { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 14px; }
-  .fl .t { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fl {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center;
+    padding: 6px 0; font-size: 14px;
+  }
+  .fl .t { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .fl .d { color: var(--mut); min-width: 0; overflow-wrap: anywhere; }
-  @media (max-width: 600px) { .fl { grid-template-columns: 1fr auto; } .fl .d { grid-column: 1 / -1; grid-row: 2; } .fl .t { white-space: normal; overflow-wrap: anywhere; } }
-  textarea { width: 100%; min-height: 90px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); resize: vertical; }
-  details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--acc); margin-top: 10px; }
-  .foot { color: var(--mut); font-size: 13px; margin-top: 8px; }
+  @media (max-width: 600px) {
+    .fl { grid-template-columns: 1fr auto; }
+    .fl .d { grid-column: 1 / -1; grid-row: 2; }
+  }
+  textarea {
+    width: 100%; min-height: 80px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); resize: vertical;
+  }
+  details summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--mut); margin-top: 8px; }
+  .foot { color: var(--mut); font-size: 12px; margin-top: 28px; max-width: 62ch; }
   a { color: var(--acc); }
-  .fbar { display:flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; font-size: 14px; }
-  .fbar .seg button { padding: 5px 10px; font-size: 13px; flex: 0 1 auto; }
-  .fbar input[type=number], .fbar select { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); }
-  .fbar input[type=number] { width: 4.5em; }
-  .fbar label.n { display:inline-flex; align-items:center; gap: 6px; }
-  .tabs { display:inline-flex; }
-  .tabs button { flex: 0 0 auto; padding: 5px 12px; font-size: 13px; }
-  .pairg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
-  .pairg > h3 { margin: 0; font-size: 15px; }
-  .pairg .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  @media (max-width: 600px) { .pairg .cols { grid-template-columns: 1fr; } }
-  .pairg .cols > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
   .calwrap { overflow-x: auto; }
   table.cal { border-collapse: collapse; font-size: 13px; }
-  table.cal th, table.cal td { border: 1px solid var(--line); padding: 6px 8px; text-align: center; white-space: nowrap; }
-  table.cal th { color: var(--mut); font-weight: 600; background: var(--soft); }
-  table.cal th.rt { text-align: left; position: sticky; left: 0; z-index: 1; }
+  table.cal th, table.cal td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: center; white-space: nowrap; }
+  table.cal th { color: var(--mut); font-weight: 600; }
+  table.cal th.rt { text-align: left; position: sticky; left: 0; background: var(--bg); }
   table.cal td a { text-decoration: none; }
-  #rtBox { margin-top: 10px; }
+  .pairg { display: grid; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .pairg > h3 { margin: 0; font-size: 15px; }
+  .pairg .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 600px) { .pairg .cols { grid-template-columns: 1fr; } }
   :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 </style>
 </head>
 <body>
 <main>
-  <header class="hero">
-    <h1><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>GoWild Finder</h1>
-    <p>Build Frontier searches for many routes and dates in one tap. Log in to flyfrontier.com with your GoWild Pass first so GoWild fares show. <a href="./install.html">Get seat counts automatically</a></p>
-  </header>
+  <h1>GoWild</h1>
+  <p class="lead">Search Frontier for GoWild seats. Tries a direct request first; if Frontier blocks it, opens result tabs so the <a href="./install.html">seat helper</a> can read them.</p>
 
-  <section class="card" aria-label="Search">
-    <div class="route-row">
-      <div class="field"><span class="lbl" id="fromL">From</span><div class="chipbox" id="fromBox"><input id="from" autocomplete="off" placeholder="City or code" aria-labelledby="fromL"></div></div>
-      <button class="swap" id="swap" type="button" title="Swap from and to" aria-label="Swap from and to"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></button>
-      <div class="field"><span class="lbl" id="toL">To</span><div class="chipbox" id="toBox"><input id="to" autocomplete="off" placeholder="City or code" aria-labelledby="toL"></div></div>
+  <div class="row">
+    <div class="field"><span class="lbl" id="fromL">From</span><div class="chipbox" id="fromBox"><input id="from" autocomplete="off" placeholder="City or code" aria-labelledby="fromL"></div></div>
+    <button class="swap" id="swap" type="button" title="Swap" aria-label="Swap from and to"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></button>
+    <div class="field"><span class="lbl" id="toL">To</span><div class="chipbox" id="toBox"><input id="to" autocomplete="off" placeholder="City or code" aria-labelledby="toL"></div></div>
+  </div>
+
+  <div class="dates">
+    <span class="lbl">Dates</span>
+    <div class="seg" id="seg" role="group" aria-label="Dates">
+      <button type="button" data-m="today">Today</button>
+      <button type="button" data-m="tomorrow">Tomorrow</button>
+      <button type="button" data-m="tt">Today + Tomorrow</button>
+      <button type="button" data-m="week">Next 7 days</button>
+      <button type="button" data-m="custom">Custom</button>
     </div>
-
-    <div class="dates">
-      <span class="lbl">Dates</span>
-      <div class="seg" id="seg" role="group" aria-label="Dates">
-        <button type="button" data-m="today">Today</button>
-        <button type="button" data-m="tomorrow">Tomorrow</button>
-        <button type="button" data-m="tt">Today + Tomorrow</button>
-        <button type="button" data-m="week">Next 7 days</button>
-        <button type="button" data-m="custom">Custom</button>
-      </div>
-      <div class="custom" id="custom" hidden>
-        <label>First date<input id="d1" type="date"></label>
-        <label>Last date<input id="d2" type="date"></label>
-      </div>
-      <div class="go" style="margin-top:12px"><label class="toggle"><input id="rt" type="checkbox"> Round trip</label></div>
-      <div class="custom" id="rtBox" hidden>
-        <label>First return date<input id="r1" type="date"></label>
-        <label>Last return date<input id="r2" type="date"></label>
-      </div>
+    <div class="custom" id="custom" hidden>
+      <label>First date<input id="d1" type="date"></label>
+      <label>Last date<input id="d2" type="date"></label>
     </div>
+  </div>
 
-    <div class="go">
-      <button class="btn primary" id="make" type="button">Make searches</button>
-      <label class="toggle"><input id="both" type="checkbox"> Both directions</label>
+  <div class="actions">
+    <button class="btn primary" id="search" type="button">Search seats</button>
+    <button class="btn" id="make" type="button">Make links only</button>
+    <label class="toggle"><input id="both" type="checkbox"> Both ways</label>
+  </div>
+  <div class="msg" id="msg"></div>
+  <div class="status" id="status"></div>
+  <div class="recent" id="recent" hidden></div>
+
+  <details class="more">
+    <summary>More options</summary>
+    <div class="actions" style="margin-top:12px">
       <label class="toggle"><input id="anywhere" type="checkbox"> To: Anywhere <span class="mut" id="anyCount"></span></label>
+      <label class="toggle"><input id="rt" type="checkbox"> Round trip</label>
     </div>
-    <div class="msg" id="msg"></div>
-    <div class="recent" id="recent" hidden></div>
-  </section>
+    <div class="custom" id="rtBox" hidden>
+      <label>First return date<input id="r1" type="date"></label>
+      <label>Last return date<input id="r2" type="date"></label>
+    </div>
+  </details>
 
-  <section class="card" id="linksCard" hidden aria-label="Searches">
+  <section class="block" id="linksCard" hidden>
     <h2>Searches <span class="mut" id="count"></span><span class="sp"></span>
       <button class="btn small" id="openNext" type="button">Open next</button>
-      <button class="btn small primary" id="openAll" type="button">Open all</button></h2>
+      <button class="btn small" id="openAll" type="button">Open all</button></h2>
     <div class="routes" id="routes"></div>
   </section>
 
-  <section class="card" aria-label="Seat results">
-    <h2>GoWild seats <span class="sp"></span><span class="seg tabs" id="viewTabs" role="group" aria-label="View"><button type="button" data-v="list" aria-pressed="true">List</button><button type="button" data-v="cal" aria-pressed="false">Calendar</button></span><button class="btn small" id="clearRes" type="button" hidden>Clear</button></h2>
-    <div class="fbar" id="fbar">
-      <label class="toggle"><input id="fNon" type="checkbox"> Nonstop only</label>
-      <div class="seg" id="fTime" role="group" aria-label="Departure time"><button type="button" data-t="am" aria-pressed="false">Morning</button><button type="button" data-t="pm" aria-pressed="false">Afternoon</button><button type="button" data-t="eve" aria-pressed="false">Evening</button><button type="button" data-t="red" aria-pressed="false">Red-eye</button></div>
+  <section class="block" aria-label="Seat results">
+    <h2>Seats <span class="sp"></span>
+      <span class="seg" id="viewTabs" role="group" aria-label="View">
+        <button type="button" data-v="list" aria-pressed="true">List</button>
+        <button type="button" data-v="cal" aria-pressed="false">Calendar</button>
+      </span>
+      <button class="btn small" id="clearRes" type="button" hidden>Clear</button>
+    </h2>
+    <div class="fbar" id="fbar" hidden>
+      <label class="toggle"><input id="fNon" type="checkbox"> Nonstop</label>
+      <div class="seg" id="fTime" role="group" aria-label="Departure time">
+        <button type="button" data-t="am" aria-pressed="false">AM</button>
+        <button type="button" data-t="pm" aria-pressed="false">PM</button>
+        <button type="button" data-t="eve" aria-pressed="false">Eve</button>
+        <button type="button" data-t="red" aria-pressed="false">Red-eye</button>
+      </div>
       <label class="n">Min seats <input id="fMin" type="number" min="0" max="99" value="0" inputmode="numeric"></label>
-      <label class="n">Sort <select id="fSort"><option value="seats">Seats</option><option value="dep">Departure time</option><option value="dur">Duration</option></select></label>
+      <label class="n">Sort
+        <select id="fSort">
+          <option value="seats">Seats</option>
+          <option value="dep">Departure</option>
+          <option value="dur">Duration</option>
+        </select>
+      </label>
     </div>
     <div class="res" id="res"></div>
-    <p class="mut" id="resEmpty">No seat results yet. With the <a href="./install.html">helper installed</a>, results appear here as each Frontier tab loads. Results are kept for 6 hours.</p>
+    <p class="mut" id="resEmpty">No results yet. Run Search seats, or use the <a href="./install.html">helper</a> while Frontier tabs load.</p>
     <details>
       <summary>Paste results</summary>
-      <p class="mut">Paste the JSON that the bookmarklet copied.</p>
+      <p class="mut">Paste JSON from the helper.</p>
       <textarea id="paste" placeholder='{"type":"gowild-result","v":1,...}'></textarea>
-      <div class="go" style="margin-top:8px"><button class="btn small" id="pasteGo" type="button">Add results</button><span class="mut" id="pasteMsg"></span></div>
+      <div class="actions" style="margin-top:8px"><button class="btn small" id="pasteGo" type="button">Add</button><span class="mut" id="pasteMsg"></span></div>
     </details>
   </section>
 
-  <p class="foot">Each link opens Frontier's own flight search in your browser; this page never contacts Frontier. If "Open all" opens only one tab, allow pop-ups for this site. GoWild seats for domestic flights are released the day before departure (international 10 days before), so today and tomorrow are the most useful dates. The airport list may be out of date; you can type any 3-letter code.</p>
+  <p class="foot">Domestic GoWild inventory usually releases the day before departure (international ~10 days). Seat counts are best when you are logged into Frontier with a GoWild Pass. Airport list may be incomplete; any 3-letter code works.</p>
 </main>
 <script>
 'use strict';
@@ -207,11 +261,10 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
 
-// Frontier destinations (from memory; may be out of date). Any 3-letter code can still be typed.
 const AIRPORTS = `ABQ Albuquerque|ALB Albany|ATL Atlanta|AUS Austin|BDL Hartford|BHM Birmingham|BNA Nashville|BOI Boise|BOS Boston|BTV Burlington|BUF Buffalo|BUR Burbank|BWI Baltimore|BZN Bozeman|CAK Akron/Canton|CHA Chattanooga|CHS Charleston|CLE Cleveland|CLT Charlotte|CMH Columbus|COS Colorado Springs|CVG Cincinnati|DAY Dayton|DCA Washington Reagan|DEN Denver|DFW Dallas/Fort Worth|DSM Des Moines|DTW Detroit|ECP Panama City Beach|ELP El Paso|EWR Newark|EYW Key West|FLL Fort Lauderdale|GEG Spokane|GRR Grand Rapids|GSO Greensboro|GSP Greenville/Spartanburg|HOU Houston Hobby|HSV Huntsville|IAD Washington Dulles|IAH Houston Intercontinental|ICT Wichita|IND Indianapolis|ISP Long Island/Islip|JAN Jackson|JAX Jacksonville|JFK New York JFK|LAS Las Vegas|LAX Los Angeles|LGA New York LaGuardia|LIT Little Rock|MCI Kansas City|MCO Orlando|MDT Harrisburg|MDW Chicago Midway|MEM Memphis|MHT Manchester|MIA Miami|MKE Milwaukee|MSN Madison|MSP Minneapolis/St. Paul|MSY New Orleans|MYR Myrtle Beach|OAK Oakland|OKC Oklahoma City|OMA Omaha|ONT Ontario|ORD Chicago O'Hare|ORF Norfolk|PBI West Palm Beach|PDX Portland OR|PHL Philadelphia|PHX Phoenix|PIT Pittsburgh|PNS Pensacola|PSP Palm Springs|PVD Providence|PWM Portland ME|RDU Raleigh/Durham|RIC Richmond|RNO Reno/Tahoe|ROC Rochester|RSW Fort Myers|SAN San Diego|SAT San Antonio|SAV Savannah|SDF Louisville|SEA Seattle|SFO San Francisco|SGF Springfield MO|SJC San Jose CA|SJU San Juan|SLC Salt Lake City|SMF Sacramento|SNA Orange County/Santa Ana|SRQ Sarasota|STL St. Louis|STT St. Thomas|STX St. Croix|SYR Syracuse|TPA Tampa|TTN Trenton|TUL Tulsa|TUS Tucson|TYS Knoxville|VPS Destin/Fort Walton Beach|XNA Northwest Arkansas|CUN Cancún|SJD Los Cabos|PVR Puerto Vallarta|GDL Guadalajara|MTY Monterrey|SJO San José, Costa Rica|LIR Liberia, Costa Rica|PUJ Punta Cana|SDQ Santo Domingo|STI Santiago, DR|MBJ Montego Bay|NAS Nassau|GUA Guatemala City|SAL San Salvador`
   .split('|').map(s => ({ code: s.slice(0, 3), city: s.slice(4) }));
 const CITY = Object.fromEntries(AIRPORTS.map(a => [a.code, a.city]));
-const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function match(q, exclude) {
   q = norm(q.trim()); if (!q) return [];
   const score = a => { const c = a.code.toLowerCase(), n = norm(a.city);
@@ -219,12 +272,11 @@ function match(q, exclude) {
   return AIRPORTS.filter(a => !exclude.includes(a.code)).map(a => [score(a), a]).filter(x => x[0] < 9).sort((x, y) => x[0] - y[0] || x[1].code.localeCompare(y[1].code)).slice(0, 8).map(x => x[1]);
 }
 
-// ---- chip inputs ----
 function chipInput(boxId, inputId) {
   const box = $(boxId), inp = $(inputId), field = box.parentElement;
   const self = { codes: [] };
   let list = null, hits = [], sel = 0;
-  const close = () => { if (list) { list.remove(); list = null; } inp.removeAttribute('aria-activedescendant'); };
+  const close = () => { if (list) { list.remove(); list = null; } };
   const draw = () => {
     box.querySelectorAll('.chip').forEach(c => c.remove());
     self.codes.forEach((code, i) => {
@@ -249,7 +301,7 @@ function chipInput(boxId, inputId) {
     });
     field.append(list);
   };
-  const hilite = () => { if (list) [...list.children].forEach((li, i) => { li.className = i === sel ? 'on' : ''; if (i === sel) li.scrollIntoView({ block: 'nearest' }); }); };
+  const hilite = () => { if (list) [...list.children].forEach((li, i) => { li.className = i === sel ? 'on' : ''; }); };
   const commit = () => {
     const raw = inp.value.trim(); if (!raw) return false;
     if (hits.length && list) { add(hits[sel].code); return true; }
@@ -258,7 +310,6 @@ function chipInput(boxId, inputId) {
     return false;
   };
   inp.addEventListener('input', () => {
-    // pasted or typed lists like "DEN, LAS"
     if (/[,;\s]/.test(inp.value) && /^[A-Za-z,;\s]+$/.test(inp.value) && inp.value.split(/[,;\s]+/).filter(Boolean).every(t => /^[A-Za-z]{3}$/.test(t)) && /[,;]|\s$/.test(inp.value)) {
       inp.value.split(/[,;\s]+/).filter(Boolean).forEach(add); return;
     }
@@ -283,12 +334,11 @@ const FROM = chipInput('fromBox', 'from'), TO = chipInput('toBox', 'to');
 let rtPairs = null;
 function fillAnywhere() {
   FROM.flush(); const all = AIRPORTS.map(a => a.code).filter(c => !FROM.codes.includes(c));
-  TO.set(all); $('anyCount').textContent = `(${all.length} airports)`;
+  TO.set(all); $('anyCount').textContent = `(${all.length})`;
 }
 $('anywhere').addEventListener('change', () => { if ($('anywhere').checked) fillAnywhere(); else { TO.set([]); $('anyCount').textContent = ''; } });
 $('rt').addEventListener('change', () => { $('rtBox').hidden = !$('rt').checked; });
 
-// ---- dates ----
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const pad = n => String(n).padStart(2, '0');
 const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -314,29 +364,91 @@ function dateList() {
 $('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 (() => { const t = new Date(); $('d1').value = isoLocal(t); $('d2').value = isoLocal(addDays(t, 1)); })();
 (() => { const t = new Date(); $('r1').value = isoLocal(addDays(t, 2)); $('r2').value = isoLocal(addDays(t, 3)); })();
-
 $('swap').addEventListener('click', () => { FROM.flush(); TO.flush(); const f = FROM.codes.slice(); FROM.set(TO.codes); TO.set(f); });
 
-// ---- links ----
 const frUrl = (o, d, iso) => `https://booking.flyfrontier.com/Flight/InternalSelect?o1=${o}&d1=${d}&dd1=${encodeURIComponent(frDate(parseIso(iso)))}&ADT=1&mon=true&promo=`;
 let links = [];
 const opened = new Set(store.get('gowild-opened', []));
 const markOpened = L => { L.opened = true; opened.add(L.href); store.set('gowild-opened', [...opened].slice(-300)); };
 
+function parseSeatsText(v) {
+  if (v == null) return null;
+  if (typeof v === 'number' && isFinite(v)) return v;
+  const m = /(\d+)/.exec(String(v));
+  return m ? +m[1] : null;
+}
+function parseFlightDataHtml(html, o, d, iso) {
+  const m = /FlightData\s*=\s*'((?:\\'|[^'])*)'/.exec(html) || /FlightData\s*=\s*"((?:\\"|[^"])*)"/.exec(html);
+  if (!m) return null;
+  let raw = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  try { raw = raw.replace(/\\'/g, "'"); } catch (e) {}
+  let data;
+  try { data = JSON.parse(raw); } catch (e) {
+    const ta = document.createElement('textarea'); ta.innerHTML = m[1];
+    try { data = JSON.parse(ta.value); } catch (e2) { return null; }
+  }
+  const journeys = data.journeys || [];
+  const flights = [];
+  for (const j of journeys) for (const f of (j.flights || [])) {
+    const legs = f.legs || [];
+    const first = legs[0] || {}, last = legs[legs.length - 1] || first;
+    const gowild = f.isGoWildFareEnabled === true && f.goWildFare != null && !(f.goWildFareSeatsRemaining === 0);
+    const seats = parseSeatsText(f.goWildFareSeatsRemaining);
+    const soldOut = f.isGoWildFareEnabled === false || seats === 0 || /sold\s*out/i.test(String(f.goWildFareSeatsRemaining || ''));
+    const nos = legs.map(l => `${l.carrierCode || 'F9'}${l.flightNumber}`.replace(/\s+/g, '')).filter(Boolean).join(' / ');
+    const via = (f.stops || []).map(s => s.station).filter(Boolean).join(',');
+    flights.push({
+      dep: first.departureDateFormatted || null,
+      arr: last.arrivalDateFormatted || null,
+      stops: f.stopCount != null ? f.stopCount : (Array.isArray(f.stops) ? f.stops.length : null),
+      duration: f.duration || null,
+      flightNos: nos || null,
+      via: via || null,
+      gowild: !!gowild && !soldOut,
+      fare: typeof f.goWildFare === 'number' ? f.goWildFare : null,
+      stdFare: typeof f.standardFare === 'number' ? f.standardFare : null,
+      seats: seats,
+      soldOut: !!soldOut && !!f.isGoWildFareEnabled
+    });
+  }
+  return {
+    type: 'gowild-result', v: 1,
+    o: (data.originOne || o || '').toUpperCase(),
+    d: (data.destinationOne || d || '').toUpperCase(),
+    date: iso,
+    at: Date.now(),
+    flights,
+    source: 'fetch'
+  };
+}
+async function fetchFrontier(o, d, iso) {
+  const url = frUrl(o, d, iso);
+  try {
+    const r = await fetch(url, { redirect: 'follow', credentials: 'omit', mode: 'cors', cache: 'no-store' });
+    const html = await r.text();
+    const parsed = parseFlightDataHtml(html, o, d, iso);
+    if (!parsed) return { blocked: true, reason: 'no-data' };
+    return { blocked: false, result: parsed };
+  } catch (e) {
+    return { blocked: true, reason: 'cors', error: String(e && e.message || e) };
+  }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 function run(save = true) {
   FROM.flush(); TO.flush(); $('msg').textContent = '';
   if ($('anywhere').checked) fillAnywhere();
   const F = FROM.codes, T = TO.codes;
-  if (!F.length || !T.length) { $('msg').textContent = 'Add at least one airport in From and in To.'; return; }
-  const r = dateList(); if (r.err) { $('msg').textContent = r.err; return; }
+  if (!F.length || !T.length) { $('msg').textContent = 'Add at least one airport in From and in To.'; return false; }
+  const r = dateList(); if (r.err) { $('msg').textContent = r.err; return false; }
   const both = $('both').checked, pairs = [], seen = new Set();
   for (const o of F) for (const d of T) if (o !== d) { pairs.push([o, d]); if (both) pairs.push([d, o]); }
-  if (!pairs.length) { $('msg').textContent = 'From and To are the same airport.'; return; }
+  if (!pairs.length) { $('msg').textContent = 'From and To are the same airport.'; return false; }
   let rdays = null;
   if ($('rt').checked) {
     const a = parseIso($('r1').value), b = parseIso($('r2').value) || a;
-    if (!a) { $('msg').textContent = 'Pick a first return date.'; return; }
-    if (b < a) { $('msg').textContent = 'Last return date is before the first return date.'; return; }
+    if (!a) { $('msg').textContent = 'Pick a first return date.'; return false; }
+    if (b < a) { $('msg').textContent = 'Last return date is before the first return date.'; return false; }
     rdays = []; for (let d = a; d <= b && rdays.length < 62; d = addDays(d, 1)) rdays.push(isoLocal(d));
   }
   links = [];
@@ -349,12 +461,63 @@ function run(save = true) {
   rtPairs = rdays ? pairs.map(p => p.join('-')) : null;
   if (save) saveRecent({ from: F.slice(), to: T.slice(), both, mode, d1: $('d1').value, d2: $('d2').value });
   renderLinks(); renderResults();
-  $('linksCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
 }
-$('make').addEventListener('click', () => run());
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run(); });
+$('make').addEventListener('click', () => { if (run()) $('linksCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('search').click(); });
 
-// ---- filters ----
+let searching = false;
+$('search').addEventListener('click', async () => {
+  if (searching) return;
+  if (!run()) return;
+  searching = true;
+  const btn = $('search'); btn.disabled = true; btn.textContent = 'Searching…';
+  $('msg').textContent = '';
+  let ok = 0, blocked = 0, failed = 0;
+  const fallback = [];
+  const conc = 2;
+  let i = 0;
+  async function worker() {
+    while (i < links.length) {
+      const idx = i++; const L = links[idx];
+      $('status').textContent = `Fetching ${idx + 1} / ${links.length} · ${L.o}→${L.d} ${nice(L.day)}`;
+      const res = await fetchFrontier(L.o, L.d, L.day);
+      if (!res.blocked && res.result) {
+        addResult(res.result); ok++; refresh();
+      } else {
+        blocked++; fallback.push(L);
+      }
+      await sleep(250);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(conc, links.length) }, () => worker()));
+
+  if (ok && !fallback.length) {
+    $('status').textContent = `Fetched ${ok} route${ok === 1 ? '' : 's'} directly from Frontier.`;
+  } else if (fallback.length) {
+    $('status').textContent = ok
+      ? `Got ${ok} via fetch. Frontier blocked ${fallback.length}; opening tabs for the helper…`
+      : `Direct fetch blocked by Frontier (CORS/bot protection). Opening tabs for the helper…`;
+    // Sequential open so the userscript can send results back through window.opener
+    let openedN = 0, popBlocked = 0;
+    for (const L of fallback) {
+      const w = window.open(L.href, '_blank');
+      if (w) { markOpened(L); openedN++; }
+      else { popBlocked++; failed++; }
+      await sleep(700);
+      if (openedN >= 8) {
+        $('status').textContent += ` Opened ${openedN}. Use Open next for the rest, with the helper installed.`;
+        break;
+      }
+    }
+    if (popBlocked) $('msg').textContent = `Browser blocked ${popBlocked} tab${popBlocked === 1 ? '' : 's'}. Allow pop-ups, install the helper, then use Open next.`;
+    renderLinks();
+  } else {
+    $('status').textContent = 'No searches to run.';
+  }
+  searching = false; btn.disabled = false; btn.textContent = 'Search seats';
+});
+
 const FILT = Object.assign({ non: false, times: [], min: 0, sort: 'seats', view: 'list' }, store.get('gowild-filt', {}) || {});
 const toMin = s => { const m = /(\d{1,2}):(\d{2})\s*([AaPp])?/.exec(s || ''); if (!m) return null; let h = +m[1] % 24; if (m[3]) { h %= 12; if (/p/i.test(m[3])) h += 12; } return h * 60 + +m[2]; };
 const durMin = s => { if (!s) return null; const h = /(\d+)\s*h/i.exec(s), m = /(\d+)\s*m/i.exec(s); return h || m ? (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) : null; };
@@ -406,15 +569,14 @@ function renderLinks() {
   }
   $('linksCard').hidden = !links.length; updCount();
 }
-function updCount() { $('count').textContent = `${links.length} search${links.length === 1 ? '' : 'es'} · ${links.filter(l => l.opened).length} opened`; }
+function updCount() { $('count').textContent = `${links.length} · ${links.filter(l => l.opened).length} opened`; }
 
 $('openAll').addEventListener('click', () => {
   const todo = links.filter(l => !l.opened).length ? links.filter(l => !l.opened) : links;
   if (todo.length > 12 && !confirm(`Open ${todo.length} tabs?`)) return;
   let blocked = 0;
   for (const L of todo) { const w = window.open(L.href, '_blank'); if (w) markOpened(L); else blocked++; }
-  $('msg').textContent = '';
-  if (blocked) { $('msg').textContent = `Your browser blocked ${blocked} tab${blocked === 1 ? '' : 's'}. Allow pop-ups for this site, or use "Open next".`; $('msg').scrollIntoView({ block: 'nearest' }); }
+  $('msg').textContent = blocked ? `Browser blocked ${blocked} tab${blocked === 1 ? '' : 's'}. Allow pop-ups, or use Open next.` : '';
   renderLinks();
 });
 $('openNext').addEventListener('click', () => {
@@ -422,7 +584,6 @@ $('openNext').addEventListener('click', () => {
   if (window.open(L.href, '_blank')) markOpened(L); renderLinks();
 });
 
-// ---- recent searches ----
 function saveRecent(s) {
   const key = JSON.stringify([s.from, s.to, s.both, s.mode, s.mode === 'custom' ? [s.d1, s.d2] : 0]);
   let list = store.get('gowild-recent', []); if (!Array.isArray(list)) list = [];
@@ -449,7 +610,6 @@ function renderRecent() {
   box.hidden = false;
 }
 
-// ---- results (message contract with gowild.user.js / bookmarklet) ----
 const TTL = 6 * 3600 * 1000;
 let results = {};
 const txt = (x, max = 60) => (typeof x === 'string' || typeof x === 'number') ? String(x).slice(0, max) : null;
@@ -460,9 +620,9 @@ function clean(m) {
   if (typeof m.date !== 'string' || !parseIso(m.date) || !Array.isArray(m.flights)) return null;
   const flights = m.flights.slice(0, 200).filter(f => f && typeof f === 'object').map(f => ({
     dep: txt(f.dep, 20), arr: txt(f.arr, 20), stops: num(f.stops), duration: txt(f.duration, 20), flightNos: txt(f.flightNos, 60),
-    gowild: f.gowild === true, fare: num(f.fare), seats: num(f.seats), soldOut: f.soldOut === true }));
+    via: txt(f.via, 40), gowild: f.gowild === true, fare: num(f.fare), stdFare: num(f.stdFare), seats: num(f.seats), soldOut: f.soldOut === true }));
   const at = num(m.at) && m.at > 0 && m.at < Date.now() + 864e5 ? m.at : Date.now();
-  return { o: m.o, d: m.d, date: m.date, at, rcv: Date.now(), flights };
+  return { o: m.o, d: m.d, date: m.date, at, rcv: Date.now(), flights, source: m.source || null };
 }
 function loadResults() {
   const raw = store.get('gowild-results', {}); results = {};
@@ -474,10 +634,10 @@ function loadResults() {
 function addResult(m) {
   const c = clean(m); if (!c) return false;
   const k = `${c.o}-${c.d}-${c.date}`;
-  if (results[k] && results[k].at > c.at) return true; // keep newer
+  if (results[k] && results[k].at > c.at) return true;
   results[k] = c; store.set('gowild-results', results); return true;
 }
-const ago = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min ago`; };
+const ago = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`; };
 function renderResults() {
   const now = Date.now(); for (const k in results) if (now - results[k].rcv >= TTL) delete results[k];
   const box = $('res'); box.replaceChildren();
@@ -494,7 +654,7 @@ function renderResults() {
       out.concat(back).forEach(r => used.add(r));
       const g = el('div', 'pairg'), cols = el('div', 'cols'), c1 = el('div'), c2 = el('div');
       g.append(el('h3', null, `${o} ⇄ ${d}`));
-      c1.append(el('span', 'lbl', `Outbound ${o} → ${d}`)); out.forEach(r => c1.append(resCard(r)));
+      c1.append(el('span', 'lbl', `Out ${o} → ${d}`)); out.forEach(r => c1.append(resCard(r)));
       if (!out.length) c1.append(el('span', 'mut', 'No results yet'));
       c2.append(el('span', 'lbl', `Return ${d} → ${o}`)); back.forEach(r => c2.append(resCard(r)));
       if (!back.length) c2.append(el('span', 'mut', 'No results yet'));
@@ -518,7 +678,7 @@ function calendar(list) {
     tr.append(el('th', 'rt', `${o} → ${d}`));
     for (const day of cols) {
       const td = el('td'), a = el('a'); a.href = frUrl(o, d, day); a.target = '_blank'; a.rel = 'opener';
-      const b = seatBadge(o, d, day); if (b) a.append(b); else { a.textContent = 'open'; a.className = 'mut'; a.title = 'Open this search'; }
+      const b = seatBadge(o, d, day); if (b) a.append(b); else { a.textContent = '·'; a.className = 'mut'; a.title = 'Open search'; }
       td.append(a); tr.append(td);
     }
     t.append(tr);
@@ -526,26 +686,24 @@ function calendar(list) {
   wrap.append(t); return wrap;
 }
 function resCard(r) {
-  {
-    const c = el('div', 'rescard'), top = el('div', 'top');
-    top.append(el('strong', null, `${r.o} → ${r.d}`), el('span', 'mut', nice(r.date)));
-    const gw = gwFlights(r);
-    if (!gw.length) top.append(el('span', 'badge b-none', 'No GoWild seats'));
-    else top.append(el('span', 'badge b-ok', `${gw.length} GoWild flight${gw.length === 1 ? '' : 's'}`));
-    const when = el('span', 'mut when', ago(r.at)); when.title = new Date(r.at).toLocaleString(); top.append(when);
-    c.append(top);
-    for (const f of gw) {
-      const row = el('div', 'fl');
-      row.append(el('span', 't', `${f.dep || '?'} – ${f.arr || '?'}`));
-      const bits = [f.stops == null ? null : f.stops === 0 ? 'Nonstop' : `${f.stops} stop${f.stops === 1 ? '' : 's'}`, f.duration, f.flightNos, f.fare == null ? null : `$${f.fare}`].filter(Boolean);
-      row.append(el('span', 'd', bits.join(' · ')));
-      row.append(f.seats == null ? el('span', 'badge b-ok', 'seats ?') : el('span', 'badge ' + (f.seats <= 3 ? 'b-warn' : 'b-ok'), `${f.seats} left`));
-      c.append(row);
-    }
-    const a = el('a', 'mut', 'Open search'); a.href = frUrl(r.o, r.d, r.date); a.target = '_blank'; a.rel = 'opener';
-    const p = el('div'); p.style.marginTop = '6px'; p.append(a); c.append(p);
-    return c;
+  const c = el('div', 'rescard'), top = el('div', 'top');
+  top.append(el('strong', null, `${r.o} → ${r.d}`), el('span', 'mut', nice(r.date)));
+  const gw = gwFlights(r);
+  if (!gw.length) top.append(el('span', 'badge b-none', 'No GoWild'));
+  else top.append(el('span', 'badge b-ok', `${gw.length} flight${gw.length === 1 ? '' : 's'}`));
+  const when = el('span', 'mut when', ago(r.at)); when.title = new Date(r.at).toLocaleString(); top.append(when);
+  c.append(top);
+  for (const f of gw) {
+    const row = el('div', 'fl');
+    row.append(el('span', 't', `${f.dep || '?'} – ${f.arr || '?'}`));
+    const bits = [f.stops == null ? null : f.stops === 0 ? 'Nonstop' : `${f.stops} stop${f.stops === 1 ? '' : 's'}`, f.duration, f.flightNos, f.fare == null ? null : `$${f.fare}`].filter(Boolean);
+    row.append(el('span', 'd', bits.join(' · ')));
+    row.append(f.seats == null ? el('span', 'badge b-ok', 'available') : el('span', 'badge ' + (f.seats <= 3 ? 'b-warn' : 'b-ok'), `${f.seats} left`));
+    c.append(row);
   }
+  const a = el('a', 'mut', 'Open on Frontier'); a.href = frUrl(r.o, r.d, r.date); a.target = '_blank'; a.rel = 'opener';
+  const p = el('div'); p.style.marginTop = '6px'; p.append(a); c.append(p);
+  return c;
 }
 let rTimer = 0;
 const refresh = () => { clearTimeout(rTimer); rTimer = setTimeout(() => { renderResults(); if (links.length) renderLinks(); }, 50); };
@@ -557,12 +715,11 @@ $('pasteGo').addEventListener('click', () => {
   try { const j = JSON.parse(s); items = Array.isArray(j) ? j : [j]; }
   catch (e) { for (const line of s.split(/\n+/)) { try { items.push(JSON.parse(line)); } catch (e2) {} } }
   const n = items.filter(addResult).length;
-  $('pasteMsg').textContent = n ? `Added ${n} result${n === 1 ? '' : 's'}.` : 'No valid results found in that text.';
+  $('pasteMsg').textContent = n ? `Added ${n}.` : 'No valid results.';
   if (n) { $('paste').value = ''; renderResults(); if (links.length) renderLinks(); }
 });
 setInterval(renderResults, 60000);
 
-// ---- init ----
 (() => {
   const s = store.get('gowild', {}) || {};
   const legacy = v => Array.isArray(v) ? v : typeof v === 'string' ? v.toUpperCase().split(/[\s,;/]+/) : [];
