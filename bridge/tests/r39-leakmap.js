@@ -9,11 +9,12 @@
 // card's mean tricks below the best mean. sdLoss >= SDFIX (0.5) counts as fixable, else as DD hindsight.
 // Usage: node tests/r39-leakmap.js [boards=1000] [seed=leak39] [workers=3]
 // Env: NEWEXP=a,b (BOT_EXP, 'end' always added), NEWOFF=a,b (BOT_OFF), ROLL_*/END_* knobs, SD=layouts (12; 0: off),
-// G=a,b (only these boards), DUMP=regex (print matching lost decisions; DUMPSD=x: sdLoss at least x), OUT=file.jsonl (every record), REPORT=file.jsonl (report from saved records, no play), BY=a,b (extra slice fields).
+// AUC=1 (also sdA: SD layouts that fit the auction, as the robots' endPool; AUCPOOL, AUCLPEN; SDSIDE=def: SD for that side only; SDF=sdA: report it), G=a,b (only these boards), DUMP=regex (print matching lost decisions; DUMPSD=x: sdLoss at least x), OUT=file.jsonl (every record), REPORT=file.jsonl (report from saved records, no play), BY=a,b (extra slice fields).
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const os = require('os'), path = require('path'), fs = require('fs');
 
 function report(recs, boards, extra) {
+  if (process.env.SDF) for (const r of recs) { r.sd = r[process.env.SDF]; r.sdRc = r[process.env.SDF.replace('sd', 'sdRc')]; } // SDF=sdA: report the auction-aware SD measure
   const tot = { decl: 0, def: 0 };
   for (const r of recs) tot[r.side] += r.loss;
   console.log(`boards ${boards}, decisions ${recs.length}; tricks lost per board: declarer side ${(tot.decl / boards).toFixed(3)}, defenders ${(tot.def / boards).toFixed(3)}`);
@@ -95,6 +96,23 @@ if (isMainThread) {
     }
     return lays;
   };
+  // AUC=1 (round 41 auc41): the SD layouts fit the auction as the robots' own endgame search and rollouts read it (js/bots.js
+  // endPool): a pool of AUCPOOL (256 = END_POOL) layouts, each hidden hand's whole 13 cards scored against endLimits (DD
+  // auction limits, defenders' penalty double read as in ddEndXpen; ddSeatPen), plus AUCLPEN (3 = ROLL_ELPEN) when the
+  // opening leader is hidden and would not have led that card from the layout's suit (leadCards); the best-fitting first.
+  const AUC = +process.env.AUC || 0, SDSIDE = process.env.SDSIDE || '', AUCPOOL = +process.env.AUCPOOL || 256, AUCLPEN = process.env.AUCLPEN != null ? +process.env.AUCLPEN : 3;
+  const aucLayouts = (t, rem, hidden, voids, rand, n) => {
+    const lims = {}, played = {}; for (const s of hidden) { lims[s] = D.ddEndXpen(t.auction, s, t.vul, D.ddAuctionLimits(t.auction, s, t.vul, true, true, {})); played[s] = []; }
+    for (const x of t.play.tricks) for (const pc of x.cards) if (played[pc.seat]) played[pc.seat].push(pc.card);
+    const ol = t.play.tricks.length ? t.play.tricks[0].cards[0] : null, olh = ol && hidden.includes(ol.seat) ? ol : null;
+    const pool = sdLayouts(rem, hidden, voids, rand, AUCPOOL).map(h => {
+      let p = 0; for (const s of hidden) p += D.ddSeatPen(lims[s], h[s].concat(played[s]));
+      if (olh && AUCLPEN) { const full = h[olh.seat].concat(played[olh.seat]); if (!leadCards(full.filter(c => c[0] === olh.card[0]), t.contract.strain).includes(olh.card)) p += AUCLPEN; }
+      return { h, p };
+    });
+    pool.sort((a, b) => a.p - b.p); // (stable: random order within a penalty)
+    return pool.slice(0, n).map(x => x.h);
+  };
   parentPort.on('message', async g => {
     if (g < 0) return process.exit(0);
     const rand = seededRand(seed + ':' + g), srand = seededRand('sd:' + seed + ':' + g);
@@ -118,25 +136,29 @@ if (isMainThread) {
         const rec = { g, side, st: ct.strain === 'N' ? 'NT' : 'suit', ct: contractText(ct), left, zone: left <= 7 ? 'end' : 'roll', kind, pos, why, eng, loss, card, best: Object.keys(r).filter(k => r[k] === best).join(',') };
         let rc = null; // a rollout changed the card: the heuristic's own (BOT_OFF roll) and its loss
         if (eng === 'roll*') { globalThis.BOT_OFF = [...(OFFS || []), 'roll']; globalThis.BOT_EXP = EXPS; rc = B.botPlay(t, s); globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = undefined; if (r[rc] != null) { rec.rc = rc; rec.rcLoss = best - r[rc]; } else rc = null; }
-        if ((loss > 0 || rc) && SD > 0) {
+        if ((loss > 0 || rc) && SD > 0 && !(SDSIDE && AUC && side !== SDSIDE)) {
           const vis = new Set([chooser]); if (side === 'decl') { vis.add(ct.declarer); vis.add(partnerOf(ct.declarer)); } else if (i > 0) vis.add(partnerOf(ct.declarer));
           const hidden = SEATS.filter(x => !vis.has(x)), voids = {}; for (const x of hidden) voids[x] = new Set();
           for (const x of t.play.tricks) for (const pc of x.cards.slice(1)) if (voids[pc.seat] && pc.card[0] !== x.cards[0].card[0]) voids[pc.seat].add(x.cards[0].card[0]);
-          const sum = {}; let n = 0;
-          for (const lay of sdLayouts(rem, hidden, voids, srand, SD)) {
-            const hh = { ...rem, ...lay }, rr = await solve(D.ddJob(view, hh)); n++;
-            for (const k of Object.keys(rr)) sum[k] = (sum[k] || 0) + rr[k];
+          for (const a of AUC ? [0, 1] : [0]) { // AUC: the plain SD measure (sd ...) and the auction-aware one (sdA ...), same decisions
+            if (!a && SDSIDE && side !== SDSIDE) continue;
+            const sum = {}; let n = 0;
+            for (const lay of a ? aucLayouts(t, rem, hidden, voids, srand, SD) : sdLayouts(rem, hidden, voids, srand, SD)) {
+              const hh = { ...rem, ...lay }, rr = await solve(D.ddJob(view, hh)); n++;
+              for (const k of Object.keys(rr)) sum[k] = (sum[k] || 0) + rr[k];
+            }
+            const A = a ? 'A' : '';
+            if (n) { const mb = Math.max(...Object.values(sum)) / n; rec['sd' + A] = +(mb - (sum[card] != null ? sum[card] / n : mb)).toFixed(3); rec['sdn' + A] = n; rec['sdBest' + A] = Object.keys(sum).filter(k => sum[k] / n === mb).join(','); if (rc && sum[rc] != null) rec['sdRc' + A] = +(mb - sum[rc] / n).toFixed(3); }
           }
-          if (n) { const mb = Math.max(...Object.values(sum)) / n; rec.sd = +(mb - (sum[card] != null ? sum[card] / n : mb)).toFixed(3); rec.sdn = n; rec.sdBest = Object.keys(sum).filter(k => sum[k] / n === mb).join(','); if (rc && sum[rc] != null) rec.sdRc = +(mb - sum[rc] / n).toFixed(3); }
         }
         recs.push(rec);
-        if (process.env.DUMP && loss > 0 && (rec.sd || 0) >= +(process.env.DUMPSD || 0) && new RegExp(process.env.DUMP).test(`${side} ${rec.st} ${rec.zone} ${kind} ${pos} ${eng} ${why}`)) { // DUMP=regex: print the position
+        if (process.env.DUMP && loss > 0 && ((AUC ? rec.sdA : rec.sd) || 0) >= +(process.env.DUMPSD || 0) && new RegExp(process.env.DUMP).test(`${side} ${rec.st} ${rec.zone} ${kind} ${pos} ${eng} ${why}`)) { // DUMP=regex: print the position
           const sh = h => SUITS.map(su => su + (h.filter(x => suitOf(x) === su).map(x => x[1]).join('') || '-')).join(' ');
           const tw = tricksWon(t.play, ct);
           console.log(`\n#${g} ${rec.ct} by ${ct.declarer}, trick ${t.play.tricks.length + (pos ? 0 : 1)} (decl ${tw.decl}, def ${tw.def}), ${s} to play: ${side} ${kind} ${eng} why=${why}; auction ${auction.map(a => a.call).join(' ')}`);
           console.log('  played: ' + t.play.tricks.map(x => x.leader + ':' + x.cards.map(pc => pc.card).join(' ')).join(' | '));
           for (const x of SEATS) console.log(`  ${x}${x === ct.declarer ? '*' : x === partnerOf(ct.declarer) ? 'd' : ' '} ${sh(rem[x])}`);
-          console.log(`  played ${card} (${r[card]}), best ${rec.best} (${best}); sdLoss ${rec.sd}`);
+          console.log(`  played ${card} (${r[card]}), best ${rec.best} (${best}); sdLoss ${rec.sd}${AUC ? `, auction-aware ${rec.sdA} (best ${rec.sdBestA})` : ''}`);
         }
       }
       applyPlay(t.play, ct, s, card);

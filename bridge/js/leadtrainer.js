@@ -62,7 +62,7 @@ function leaveLeadTrainer(toHome = true) {
   if (!toHome) return;
   ltEl('home').classList.remove('hidden');
   { const b = ltEl('leadTrainerBtn'); if (b) b.focus({ preventScroll: true }); }
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
+  if (typeof startLobby === 'function') startLobby();
 }
 
 // ---- The deal: robots bid all four hands until East declares (South on lead) a contract of the chosen kind ----
@@ -153,7 +153,7 @@ function ltFocusSoon() {
 // the worker goes when the screen closes (or fails: what it still owed is dealt here)
 function ltDealDrop(failed) {
   const fs = [...LT.dwait.values()]; LT.dwait.clear(); LT.pre = LT.want = null;
-  if (LT.dw) { const w = LT.dw; LT.dw = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } }
+  if (LT.dw) { drKill(LT.dw); LT.dw = null; }
   if (failed) for (const f of fs) f(null);
 }
 function ltNext() {

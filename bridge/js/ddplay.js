@@ -373,13 +373,14 @@ function ddJob(view, hands) {
 // reused: DDS keeps its transposition table only for the same or a similar deal, as in its own batch calls, and
 // tests/ddtest.js checks reused instances against brute force and against fresh instances.
 // Returns { card: tricks the mover's side takes from here on, including the current trick } for every card the mover may play.
-function ddBuffers(inst) { // input (PBN) and output buffers, allocated once per instance
-  return inst.ddIO || (inst.ddIO = { dp: inst._malloc(128), op: inst._malloc(13 * 12 + 64) });
+function ddBuffers(inst, pbn) { // input and output buffers, allocated once per instance, with the deal (PBN) written in
+  const io = inst.ddIO || (inst.ddIO = { dp: inst._malloc(128), op: inst._malloc(13 * 12 + 64) });
+  for (let i = 0; i < pbn.length; i++) inst.setValue(io.dp + i, pbn.charCodeAt(i), 'i8');
+  inst.setValue(io.dp + pbn.length, 0, 'i8');
+  return io;
 }
 function ddSolveRaw(inst, trump, first, trick, pbn) { // -> [{ suit, rank, tricks }] as DDS lists them
-  const { dp, op } = ddBuffers(inst);
-  for (let i = 0; i < pbn.length; i++) inst.setValue(dp + i, pbn.charCodeAt(i), 'i8');
-  inst.setValue(dp + pbn.length, 0, 'i8');
+  const { dp, op } = ddBuffers(inst, pbn);
   for (let i = 0; i < 13 * 3; i++) inst.setValue(op + i * 4, -1, 'i32'); // stale results must never be read
   const tc = [0, 1, 2].map(i => trick[i] ? [DD_SUIT[trick[i][0]], rankOf(trick[i]) + 2] : [0, 0]);
   inst._dds_solve_board(trump, first, tc[0][0], tc[0][1], tc[1][0], tc[1][1], tc[2][0], tc[2][1], dp, op);
@@ -395,9 +396,7 @@ function ddSolveRaw(inst, trump, first, trick, pbn) { // -> [{ suit, rank, trick
 // strain: 'S' 'H' 'D' 'C' 'N' for one strain, or omitted for all five. -> { N: { S: tricks, ... }, E, S, W },
 // declarer's tricks, with only the asked strain filled in.
 function ddTableRaw(inst, pbn, strain) {
-  const { dp } = ddBuffers(inst), op = inst.ddTab || (inst.ddTab = inst._malloc(20 * 4));
-  for (let i = 0; i < pbn.length; i++) inst.setValue(dp + i, pbn.charCodeAt(i), 'i8');
-  inst.setValue(dp + pbn.length, 0, 'i8');
+  const { dp } = ddBuffers(inst, pbn), op = inst.ddTab || (inst.ddTab = inst._malloc(20 * 4));
   for (let i = 0; i < 20; i++) inst.setValue(op + i * 4, -1, 'i32');
   const st = strain === undefined ? -1 : DD_TRUMP[strain];
   const ret = inst._dds_calc_table(dp, st, op);

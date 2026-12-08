@@ -99,12 +99,12 @@ const Net = {
   retrySocket(ws) {
     this.ready = false;
     ws.onopen = ws.onmessage = null;
-    clearTimeout(this.helloTimer);
-    clearInterval(this.pingTimer);
+    this.stopTimers();
     setConn('Reconnecting…');
     const wait = Math.min(10000, 500 * 2 ** this.retry++);
     setTimeout(() => { if (this.ws === ws) this.connect(); }, wait);
   },
+  stopTimers() { clearTimeout(this.helloTimer); clearInterval(this.pingTimer); },
   chatSeen(c) { const v = String(c.msg.args[0] ?? '').trim().slice(0, 200); return this.chat.some(l => l.from === me.id && l.text === v && l.ts >= c.at + clockSkew - 10e3); }, // a sent chat line is in the chat
   // Ping; if nothing has come back for a while the connection may be dead even though it says it is open: start a new
   // one unless this ping is answered. (A hidden tab's timers run about once a minute, so on a quiet table the last pong
@@ -126,7 +126,7 @@ const Net = {
   },
   reconnect() {
     const old = this.ws; if (!old || !this.code) return;
-    this.ws = null; clearTimeout(this.helloTimer); clearInterval(this.pingTimer); try { old.close(); } catch (e) { }
+    this.ws = null; this.stopTimers(); try { old.close(); } catch (e) { }
     setConn('Reconnecting…'); this.retry = 0; this.connect();
   },
   send(msg) {
@@ -164,7 +164,7 @@ const Net = {
   close() {
     if (this.out) this.setOut(null);
     const ws = this.ws; this.ws = null; this.code = null; this.ready = false; this.pending = null; this.sent = null; this.chatQueue = []; this.chatSent = [];
-    clearTimeout(this.helloTimer); clearInterval(this.pingTimer); setConn('');
+    this.stopTimers(); setConn('');
     if (ws) try { ws.close(1000); } catch (e) { }
   },
 };
@@ -186,7 +186,7 @@ const OUT = new Set(['card', 'call', 'undo', 'claim', 'next']), OUT_MS = 15000;
 // Has the table answered move o (made at table o.t)? A card, call or Next: the game has moved on. An undo: a call or card
 // fewer, or a request open (robots' cards arriving meanwhile are no answer). A claim: any later table (robots
 // answer one at once, so the open claim may never be seen).
-const nMoves = t => t.auction.length + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
+const nMoves = t => t.auction.length + nPlayed(t);
 function outDone(o, t) {
   const a = o.t;
   if (t.id !== a.id || t.board !== a.board || t.phase !== a.phase) return true;
@@ -194,7 +194,7 @@ function outDone(o, t) {
   if (o.name === 'claim') return t.version !== a.version;
   return progMark(t) !== progMark(a) || !!t.claim !== !!a.claim || !!t.undoReq !== !!a.undoReq;
 }
-const progMark = t => t.board + ':' + t.auction.length + ':' + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
+const progMark = t => t.board + ':' + t.auction.length + ':' + nPlayed(t);
 let watchers = 0;
 // Tables found closed in the last minute: the lobby leaves them out (the server's list can lag a few seconds behind
 // a close, and the page goes home and asks for it at once, so the closed table stayed listed until the next ask, 30 s)

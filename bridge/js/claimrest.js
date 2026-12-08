@@ -81,7 +81,7 @@ const ClaimRest = {
   // render's own words (srAnnounce runs after renderFelt), so the card just played is said first. Focus stays where it is.
   said: '',
   announce(t) {
-    const key = t.id + ':' + t.board + ':' + t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0);
+    const key = t.id + ':' + t.board + ':' + nPlayed(t);
     if (key === this.said || typeof srQueue !== 'function') return;
     this.said = key;
     queueMicrotask(() => srQueue([this.keys() ? 'Claim the rest available, press C.' : 'Claim the rest available.']));

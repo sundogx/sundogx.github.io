@@ -15,7 +15,6 @@
 // Loaded before app.js; uses app.js / bx.js helpers (contractHTML, rowsHTML, bxOpenScreen) at run time.
 const SQ = { on: false, kind: 'mixed', tab: 'practice', p: null, qi: 0, phase: 'idle', fromTable: false }; // phase 'ask' | 'done'
 const SQ_KINDS = [['mixed', 'Mixed'], ['score', 'Contract scores'], ['dbl', 'Doubled contracts'], ['imps', 'IMPs'], ['mp', 'Matchpoints'], ['hand', 'Points and losers']];
-const SQ_WORD = { C: 'clubs', D: 'diamonds', H: 'hearts', S: 'spades', N: 'notrump' };
 const SQ_HCP = { A: 4, K: 3, Q: 2, J: 1 };
 const sqPick = (rand, w) => { // w: [[value, weight], ...]
   let t = 0; for (const x of w) t += x[1];
@@ -431,7 +430,7 @@ function padRender() {
       <p class="sq-dealer"><b>Deal ${n.board}${chicago ? ` (${set.pos + 1} of 4)` : ''}:</b> ${SEAT_NAME[n.dealer]} deals, ${sqVulWord(n.vul).toLowerCase().replace(/^n-s|^e-w/, m => m.toUpperCase())}.</p>
       <div class="sq-padrow"><span class="lbl">Declarer</span>${SEATS.map(x => btn('data-paddecl', x, x, d.decl === x, SEAT_NAME[x])).join('')}</div>
       <div class="sq-padrow"><span class="lbl">Level</span>${[1, 2, 3, 4, 5, 6, 7].map(l => btn('data-padlevel', l, l, d.level === l)).join('')}</div>
-      <div class="sq-padrow"><span class="lbl">Strain</span>${STRAINS.map(x => btn('data-padstrain', x, sqSuit(x), d.strain === x, SQ_WORD[x])).join('')}</div>
+      <div class="sq-padrow"><span class="lbl">Strain</span>${STRAINS.map(x => btn('data-padstrain', x, sqSuit(x), d.strain === x, STRAIN_WORD[x])).join('')}</div>
       <div class="sq-padrow"><span class="lbl">Double</span>${btn('data-paddbl', 1, 'X', d.dbl === 1, 'Doubled')}${btn('data-paddbl', 2, 'XX', d.dbl === 2, 'Redoubled')}</div>
       <div class="sq-padrow"><span class="lbl">Result</span>${res}</div>${hon}
       <div class="row sq-padgo"><button type="submit" class="btn primary"${d.level && d.strain ? '' : ' disabled'}>Add deal</button><button type="button" class="btn" data-padpass="1">Passed out</button></div>

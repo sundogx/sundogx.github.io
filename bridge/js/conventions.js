@@ -12,11 +12,11 @@
 
 const CONVS = [ // id, name, the robots' explanation it starts with, needs opponents who bid, a quick test a deal must pass
   // (hands' cvInfo by seat; only deals that pass are bid, which makes rare conventions about 5x quicker to find), the note
-  ['stayman', 'Stayman', /^Stayman/, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.S >= 4 || i.L.H >= 4),
+  ['stayman', 'Stayman', /^Stayman/, false, h => cvNT(h) && cvAny(h, i => i.L.S >= 4 || i.L.H >= 4),
     'Over partner\'s 1NT (15-17) or 2NT, 2♣ (3♣) asks for a four-card major: 2♦ none, 2♥ hearts (may also hold spades), 2♠ spades without four hearts. Bid it with game or invitational values and a four-card major (or weak with both majors and a club shortage, to pass the answer). With 5-4 in the majors and game values, after 2♦ jump in the four-card major (Smolen); 2♥/2♠ over 2♦ is 5-4 and invitational. After 2♥/2♠ with no fit, 4NT is quantitative (invites 6NT); with a fit and slam values the other major is an artificial slam try (partner bids four of the agreed major, then 4NT asks for key cards).'],
-  ['transfer', 'Jacoby and Texas transfers', /^(Transfer|Texas transfer): \d+\+ (hearts|spades)/, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.S >= 5 || i.L.H >= 5),
+  ['transfer', 'Jacoby and Texas transfers', /^(Transfer|Texas transfer): \d+\+ (hearts|spades)/, false, h => cvNT(h) && cvAny(h, i => i.L.S >= 5 || i.L.H >= 5),
     'Over 1NT, 2♦ shows 5+ hearts and 2♥ 5+ spades, at any strength; opener completes the transfer (with four trumps and a maximum, a super-accept at the three level). Then responder passes when weak, bids 2NT or three of the major to invite, 3NT to offer a choice of games. 4♦/4♥ (Texas) transfer to game with a six-card major.'],
-  ['minor', 'Minor-suit transfer', /^Transfer to /, false, h => cvAny(h, i => i.hcp >= 15 && i.bal) && cvAny(h, i => i.L.C >= 6 || i.L.D >= 6),
+  ['minor', 'Minor-suit transfer', /^Transfer to /, false, h => cvNT(h) && cvAny(h, i => i.L.C >= 6 || i.L.D >= 6),
     'Over 1NT, 2♠ transfers to clubs with a weak hand and a long minor: opener bids 3♣, and responder passes with clubs or bids 3♦ to play there.'],
   ['j2nt', 'Jacoby 2NT', /^Jacoby /, false, h => cvFit(h, (o, r, M) => o.L[M] >= 5 && o.hcp >= 10 && r.L[M] >= 4 && r.hcp >= 12),
     'Over 1♥/1♠, 2NT shows four or more trumps and game values (game forcing). Opener shows a singleton or void by bidding it at the three level; otherwise three of the major shows 17+, 3NT 14-16 and four of the major a minimum.'],
@@ -48,7 +48,7 @@ const CONVS = [ // id, name, the robots' explanation it starts with, needs oppon
     'Two-suited overcalls. A cue bid of their minor shows both majors; of their major, the other major and a minor (advancer bids 2NT to ask which). A jump to 2NT shows the two lowest unbid suits, 5-5 or better.'],
   ['cue', 'Cue-bid raises', /^Cue bid: \d+\+ (spades|hearts|diamonds|clubs), limit raise/, true, null,
     'After they overcall, a cue bid of their suit by partner of the opener or of the overcaller shows a limit raise or better in partner\'s suit (in a major: 3+ trumps and 10+ points counting shortness, 13+ at the three level; in a minor: 4+ trumps, 11+); a jump raise is preemptive.'],
-  ['leb', 'Lebensohl', /^Lebensohl/, true, h => cvAny(h, i => i.hcp >= 15 && i.bal) || h.E.long >= 6 || h.W.long >= 6,
+  ['leb', 'Lebensohl', /^Lebensohl/, true, h => cvNT(h) || h.E.long >= 6 || h.W.long >= 6,
     'After they overcall our 1NT at the two level: a new suit at two is to play, at three forces to game, double is penalty; 2NT asks opener for 3♣, then responder passes or signs off, invites, or shows game values with a stopper; bid directly, the cue bid and 3NT deny a stopper ("fast denies"). After partner doubles their weak two, 2NT is weak (0-5 points) and asks for 3♣; a three-level suit shows 6-11.'],
 ];
 const cvInfo = cards => { // high-card points, suit lengths, balanced, longest and shortest suit, two 5+ suits
@@ -59,6 +59,7 @@ const cvInfo = cards => { // high-card points, suit lengths, balanced, longest a
 };
 const cvAny = (h, f) => f(h.N) || f(h.S);
 const cvFit = (h, f) => ['S', 'H'].some(M => f(h.N, h.S, M) || f(h.S, h.N, M)); // f(one hand, its partner, a major)
+const cvNT = h => cvAny(h, i => i.hcp >= 15 && i.bal); // a 1NT/2NT opener in N-S
 
 const Conv = {
   MS: 200, // a deal search waits this long at most (Bidding practice finds the next deal while you read the result)
@@ -243,7 +244,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   Conv.idle = () => { clearTimeout(Conv.it); Conv.it = setTimeout(() => { if (!Conv.wait.size) Conv.drop(); }, 60e3); }; // the worker goes after a minute unused
   Conv.drop = function () {
     const qs = [...Conv.wait.values()]; Conv.wait.clear(); clearTimeout(Conv.it);
-    if (Conv.w) { const w = Conv.w; Conv.w = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after terminate is not a page error */ try { w.terminate(); } catch (e) { } }
+    if (Conv.w) { drKill(Conv.w); Conv.w = null; }
     for (const q of qs) q.end(undefined);
   };
   // a search asked of the worker: { id, dealer, vul, unc, done, r, cb } (r: find's result; undefined if the worker failed),
@@ -273,10 +274,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     {
       const baseStart = startBidPractice;
       const launchers = '[data-conv], #bidPracticeBtn';
-      const status = document.createElement('div');
-      status.className = 'sr';
-      status.setAttribute('role', 'status');
-      document.body.appendChild(status);
+      const status = Object.assign(document.createElement('div'), { className: 'sr' }); status.setAttribute('role', 'status'); document.body.appendChild(status);
       let cancelOpening = null;
       startBidPractice = function () { // eslint-disable-line no-func-assign
         if (Conv.opening) return;
@@ -287,14 +285,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         Conv.pre = null;
         if (!q) return baseStart.apply(this, arguments);
         let t = 0;
-        cancelOpening = () => {
-          clearTimeout(t);
-          q.cb = null;
-          Conv.opening = null;
-          cancelOpening = null;
-          status.textContent = '';
-          status.className = 'sr';
-        };
+        cancelOpening = () => { clearTimeout(t); q.cb = null; Conv.opening = null; cancelOpening = null; status.textContent = ''; status.className = 'sr'; };
         const go = r => {
           if (Conv.opening !== q) return;
           cancelOpening();
@@ -304,21 +295,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         };
         Conv.opening = q;
         if (q.done) return go(q.r);
-        status.className = 'toast';
-        status.textContent = `Looking for a ${Conv.name(id)} deal…`;
+        status.className = 'toast'; status.textContent = `Looking for a ${Conv.name(id)} deal…`;
         q.cb = go;
-        t = setTimeout(() => {
-          if (Conv.opening !== q) return;
-          Conv.wFail = true; // don't create another worker if this one goes away
-          go(undefined);
-        }, 1500);
+        t = setTimeout(() => { if (Conv.opening === q) { Conv.wFail = true; go(undefined); } }, 1500); // (wFail: no other worker if this one goes away)
       };
-      document.addEventListener('focusin', e => {
-        if (cancelOpening && !e.target.closest?.(launchers)) cancelOpening();
-      }, true);
-      const cancelOnOtherControl = e => {
-        if (cancelOpening && !e.target.closest?.(launchers) && e.target.closest?.('button, a, input, select, textarea, summary, [role="button"]')) cancelOpening();
-      };
+      document.addEventListener('focusin', e => { if (cancelOpening && !e.target.closest?.(launchers)) cancelOpening(); }, true);
+      const cancelOnOtherControl = e => { if (cancelOpening && !e.target.closest?.(launchers) && e.target.closest?.('button, a, input, select, textarea, summary, [role="button"]')) cancelOpening(); };
       for (const ev of ['pointerdown', 'click']) document.addEventListener(ev, cancelOnOtherControl, true);
       document.addEventListener('keydown', e => { if (e.key === 'Escape') cancelOpening?.(); }, true);
       // pointing at or pressing the button starts the search, so the deal is often there by the click

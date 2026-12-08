@@ -46,7 +46,7 @@ function bxParseHand(str) {
   if (cards.length !== 13) return { error: `That is ${cards.length} card${cards.length === 1 ? '' : 's'}; a hand has 13.` };
   return { cards: sortHand(cards) };
 }
-// the bidding box; pre tells the explorer's and the flashcards' buttons apart
+// the bidding box; pre tells the explorer's, the flashcards' and Your mistakes' (dr) buttons apart
 function bxBoxHTML(dealer, auction, level, pre) {
   const legal = legalCalls(dealer, auction);
   const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
@@ -94,6 +94,7 @@ function bxExample(auction, dealer, vul, seat, ms = 1500) {
   return null;
 }
 // what the system says a call means, and whether it is alerted or announced (by the app's ACBL reading)
+const bxMetas = (auction, vul) => { try { return auctionMetas(auction, vul); } catch (e) { return null; } }; // what every call shows (null if it fails)
 function bxMeaning(auction, i, vul, metas) {
   let text = null, alert = null;
   try { text = describeCall(auction, i, vul, metas); alert = (metas && metas[i] && metas[i].alert) || null; } catch (e) { text = null; }
@@ -119,7 +120,7 @@ function bxCloseScreen(id, fromTable, focusId) {
   if (fromTable && typeof T !== 'undefined' && T) { bxEl('tableView').classList.remove('hidden'); if (typeof render === 'function') render(); return; }
   bxEl('home').classList.remove('hidden');
   const b = focusId && bxEl(focusId); if (b) b.focus({ preventScroll: true });
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
+  if (typeof startLobby === 'function') startLobby();
 }
 // another screen takes over (a table opened from a #deal= link, or home): close these without going back anywhere
 function bxHideScreens() {

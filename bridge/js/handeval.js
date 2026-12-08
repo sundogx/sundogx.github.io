@@ -96,7 +96,7 @@ const heEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<
 const heTxt = s => heEsc(s).replace(/[♥♦]/g, x => `<span class="red s-${x === '♥' ? 'H' : 'D'}">${x}</span>`); // (s-X: the four-colour deck option, qa31)
 const heSym = s => `<span class="${s === 'H' || s === 'D' ? 'red ' : ''}s-${s}">${{ S: '♠', H: '♥', D: '♦', C: '♣' }[s]}</span>`;
 const heCall = c => c === 'P' ? 'Pass' : `${c[0]}${c[1] === 'N' ? 'NT' : heSym(c[1])}`;
-const heCallWord = c => c === 'P' ? 'Pass' : `${c[0]} ${c[1] === 'N' ? 'notrump' : { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}`;
+const heCallWord = c => c === 'P' ? 'Pass' : `${c[0]} ${STRAIN_WORD[c[1]]}`;
 const heVul = v => v === 'None' ? 'nobody vulnerable' : v === 'Both' ? 'both sides vulnerable' : v === 'NS' ? 'your side (N-S) vulnerable' : 'only the opponents (E-W) vulnerable';
 
 function heLoad() {

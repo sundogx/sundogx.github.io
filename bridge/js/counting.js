@@ -177,7 +177,7 @@ function ctWorker() {
   } catch (e) { CT.noW = true; }
   return CT.w;
 }
-function ctDrop() { clearTimeout(CT.idle); const w = CT.w; CT.w = null; if (w) { w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } } }
+function ctDrop() { clearTimeout(CT.idle); const w = CT.w; CT.w = null; if (w) drKill(w); }
 function ctShow(d) {
   Object.assign(CT, { d, shown: 1, phase: 'watch', qs: d.qs.map(q => ({ ...q, got: null })) });
   clearTimeout(CT.idle); CT.idle = setTimeout(ctDrop, CT_IDLE_MS);
@@ -230,7 +230,7 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') { //
 
 const CT_POS = { N: 'n', E: 'e', S: 's', W: 'w' };
 function ctTrickHTML(t, n) {
-  const cell = s => { const pc = t.cards.find(x => x.seat === s); return `<div class="ct-c ct-${CT_POS[s]}${t.leader === s ? ' ct-lead' : ''}${t.win === s ? ' ct-win' : ''}" aria-label="${SEAT_NAME[s]}${pc ? ' ' + rankLabel(pc.card[1]) + ' of ' + ({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[pc.card[0]] : ''}"><span class="ct-seat">${s}</span>${pc ? `<b>${trSuit(pc.card[0])}${rankLabel(pc.card[1])}</b>` : ''}</div>`; };
+  const cell = s => { const pc = t.cards.find(x => x.seat === s); return `<div class="ct-c ct-${CT_POS[s]}${t.leader === s ? ' ct-lead' : ''}${t.win === s ? ' ct-win' : ''}" aria-label="${SEAT_NAME[s]}${pc ? ' ' + rankLabel(pc.card[1]) + ' of ' + STRAIN_WORD[pc.card[0]] : ''}"><span class="ct-seat">${s}</span>${pc ? `<b>${trSuit(pc.card[0])}${rankLabel(pc.card[1])}</b>` : ''}</div>`; };
   return `<div class="ct-trick" role="group" aria-label="Trick ${n}">${cell('N')}${cell('W')}<div class="ct-mid">${n}</div>${cell('E')}${cell('S')}</div>`;
 }
 function ctRowHTML(t, n) {

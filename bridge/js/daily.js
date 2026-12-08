@@ -110,14 +110,13 @@ const Daily = {
     if (!d) { modal('<h3>Daily deals</h3><p class="note">The leaderboard needs a connection. Your boards still count on this device; results are sent when you\'re back online.</p>'); return; }
     const you = d.overall.find(p => p.you);
     const res = r => r.contract ? `${contractHTML(r.contract)} ${resultText(r.contract, r.declTricks)}` : 'Passed out';
-    const sc = v => (v > 0 ? '+' : '') + v;
     const b = d.boards[board] || { rows: [], count: 0 };
     const tabs = Array.from({ length: Daily.BOARDS }, (_, i) => `<button class="btn small" data-daily-b="${i + 1}" aria-pressed="${i + 1 === board}">Board ${i + 1}</button>`).join('');
     const m = modal(`<h3>Daily deals, ${esc(t.daily)}</h3>
       <p>${you ? `Your rank: <b>${you.rank}</b> of ${d.players}, ${you.pct}% over ${you.boards} board${you.boards === 1 ? '' : 's'}` : 'Finish a board to get a rank.'}</p>
       <div class="row daily-tabs">${tabs}</div>
       <table class="daily-lb"><thead><tr><th>Name</th><th>Result</th><th>N-S</th><th>MP</th></tr></thead><tbody>
-      ${b.rows.map(r => `<tr class="${r.you ? 'you' : ''}"><td>${esc(r.name)}</td><td>${res(r)}</td><td>${sc(r.score)}</td><td>${r.pct}%</td></tr>`).join('') || '<tr><td colspan="4" class="note">Nobody has played this board yet.</td></tr>'}
+      ${b.rows.map(r => `<tr class="${r.you ? 'you' : ''}"><td>${esc(r.name)}</td><td>${res(r)}</td><td>${sgn(r.score)}</td><td>${r.pct}%</td></tr>`).join('') || '<tr><td colspan="4" class="note">Nobody has played this board yet.</td></tr>'}
       </tbody></table>
       <p class="note">${b.count} played board ${board}. Matchpoints: 2 for each score beaten, 1 for each tie, as a percentage.</p>
       <h3 style="margin-top:12px">Overall</h3>

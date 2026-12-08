@@ -149,6 +149,7 @@ function drWorker() {
   return w;
 }
 // a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25)
+// a worker dropped: a load error after terminate (importScripts cut off) is not an uncaught page error (round 25)
 const drKill = w => { w.onmessage = null; w.onerror = e => e.preventDefault(); try { w.terminate(); } catch (e) { } };
 // the worker and its blob URL go when the screen closes, or after a while with nothing to solve (frees the solver's memory)
 function drDropWorker() {
@@ -552,11 +553,8 @@ function drBidRender(it, quiet) {
 }
 function drBidBox() {
   const it = DR.cur, el = drEl('drTable') && drEl('drTable').querySelector('.dr-bbox'); if (!it || !el) return;
-  const h = drRec(it.rec).h, legal = legalCalls(h.dealer, h.auction.slice(0, it.i)), lv = DR.level;
-  const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
-  el.innerHTML = `<div class="bbox"><div class="lv">${[1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${lv === l ? 'sel' : ''}" data-drlevel="${l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('')}</div>
-    <div class="st">${STRAINS.map(s => `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}" data-drcall="${lv ? lv + s : ''}" aria-label="${strainLabel(lv, s)}" ${lv && legal.includes(lv + s) ? '' : 'disabled'}>${SYM[s]}</button>`).join('')}</div>
-    <div class="sp"><button class="bcard pass" data-drcall="P">Pass</button><button class="bcard dbl" data-drcall="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl" data-drcall="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button></div></div>`;
+  const h = drRec(it.rec).h;
+  el.innerHTML = bxBoxHTML(h.dealer, h.auction.slice(0, it.i), DR.level, 'dr');
 }
 // what the robots' system says a call in your seat means
 function drMeans(h, i, call, alert) {
@@ -583,13 +581,13 @@ function drBidChoose(call) {
 function drBidResultHTML(it, r) {
   const h = r.h, b = DR.bres, sg = drSign(r.seat), pick = DR.pick, dd = b.dd, i = it.i;
   const C = cl => typeof bpCallHTML === 'function' ? bpCallHTML(cl) : callText(cl);
-  const imps = v => `${v} IMP${v === 1 ? '' : 's'}`, sc = v => (v > 0 ? '+' : '') + v;
+  const imps = v => `${v} IMP${v === 1 ? '' : 's'}`;
   const res = (c) => c ? `${contractHTML(c, true)} ${resultText(c, dd[c.declarer][c.strain])}` : 'Passed out';
   const tableC = finalContract(h.auction), tableNS = drDDScore(tableC, dd, h.vul);
   const head = b.right
     ? `<p class="dr-ok"><b>Right.</b> ${pick === it.rcall ? `The robots bid ${C(it.rcall)} too.` : `The robots bid ${C(it.rcall)}; with yours they reach a contract as good.`}</p>`
     : `<p class="dr-bad"><b>The robots bid ${C(it.rcall)}.</b> After your ${C(pick)} they bid on to ${res(b.mine.contract)}, ${imps(b.diff)} worse double dummy.</p>`;
-  const row = (who, cl, means, c, ns, cls) => `<tr class="${cls || ''}"><td>${who}</td><td>${C(cl)}</td><td class="note">${redSym(esc(means || ''))}</td><td>${res(c)}</td><td class="num">${sc(sg * ns)}</td></tr>`;
+  const row = (who, cl, means, c, ns, cls) => `<tr class="${cls || ''}"><td>${who}</td><td>${C(cl)}</td><td class="note">${redSym(esc(means || ''))}</td><td>${res(c)}</td><td class="num">${sgn(sg * ns)}</td></tr>`;
   const rows = [row('Robots', it.rcall, drMeans(h, i, it.rcall, b.ralert), b.rob.contract, b.rob.ns, 'bp-diff')];
   const same = (x, y) => (x && x.level) === (y && y.level) && (x && x.strain) === (y && y.strain) && (x && x.declarer) === (y && y.declarer) && (x && x.doubled) === (y && y.doubled);
   if (pick !== it.rcall && !(pick === it.card && same(b.mine.contract, tableC))) rows.push(row('You now', pick, drMeans(h, i, pick), b.mine.contract, b.mine.ns));
@@ -600,7 +598,7 @@ function drBidResultHTML(it, r) {
   return `<div class="bp-res">${head}
     <p>At the table you bid ${C(it.card)}, and the board cost ${imps(it.loss)} against the robots' call.</p>
     <table class="bp-cmp dr-bcmp"><tr><th></th><th>Call</th><th>Means</th><th>Contract</th><th class="num">You</th></tr>${rows.join('')}</table>
-    <p class="note">Robots${rows.length > 2 ? ' and You now' : ''}: the robots bid on from there for all four hands. Contracts are played double dummy (every hand known); the score is your side's.${par ? ` Par: ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sc(par.scoreNS)}.` : ''}${o ? ` Robot table: ${o.contract ? contractHTML(o.contract, true) + ' ' + resultText(o.contract, o.declTricks) : 'passed out'}.` : ''}</p>
+    <p class="note">Robots${rows.length > 2 ? ' and You now' : ''}: the robots bid on from there for all four hands. Contracts are played double dummy (every hand known); the score is your side's.${par ? ` Par: ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sgn(par.scoreNS)}.` : ''}${o ? ` Robot table: ${o.contract ? contractHTML(o.contract, true) + ' ' + resultText(o.contract, o.declTricks) : 'passed out'}.` : ''}</p>
     ${grid(b.rob.auction, 'The robots\' auction')}${pick !== it.rcall ? grid(b.mine.auction, 'The robots\' auction after your call') : ''}${grid(h.auction, 'The auction at the table')}
     <div class="replay dr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}<div class="tr"><span class="lbl">${contractHTML(tableC, true)}</span></div>${hand('E')}<div></div>${hand('S')}<div></div></div></div>
     <p class="note">${b.right ? `Learned after ${DR.LEARNED} right in a row.` : 'This problem comes back.'}</p>

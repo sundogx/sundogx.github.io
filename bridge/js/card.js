@@ -92,7 +92,7 @@ const SYSCARD = [
 
 const syscardSyms = s => s.replace(/\{([SHDC])\}/g, (_, x) => x === 'H' || x === 'D' ? `<span class="red">${SYM[x]}</span>` : SYM[x]);
 const syscardEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const syscardCall = c => c === 'P' ? '<span class="sc-p">Pass</span>' : c === 'X' ? 'X' : c === 'XX' ? 'XX' : c[0] + (c[1] === 'N' ? 'NT' : syscardSyms(`{${c[1]}}`));
+const syscardCall = c => c === 'P' ? '<span class="sc-p">Pass</span>' : c[0] === 'X' ? c : c[0] + (c[1] === 'N' ? 'NT' : syscardSyms(`{${c[1]}}`));
 
 function syscardHTML() {
   let k = 0;
@@ -100,8 +100,7 @@ function syscardHTML() {
     <label class="sc-search">Search calls and conventions <input type="search" id="scSearch" placeholder="Stayman, 2♣" autocomplete="off"></label>
     <p class="note" id="scMatches" role="status"></p><div class="sc">${SYSCARD.map(([title, items]) => `<section><h3>${title}</h3><ul>${items.map(([t, mark, ex]) => {
     const id = k++;
-    const text = syscardSyms(syscardEsc(t));
-    return `<li${mark ? ` class="sc-${mark}"` : ''}>${text}${ex ? ` <button class="sc-ex" data-scex="${id}" aria-expanded="false">Example</button><div class="sc-out hidden" id="scout${id}"></div>` : ''}</li>`;
+    return `<li${mark ? ` class="sc-${mark}"` : ''}>${syscardSyms(syscardEsc(t))}${ex ? ` <button class="sc-ex" data-scex="${id}" aria-expanded="false">Example</button><div class="sc-out hidden" id="scout${id}"></div>` : ''}</li>`;
   }).join('')}</ul></section>`).join('')}</div>`;
 }
 
@@ -121,8 +120,7 @@ function wireSyscardSearch(box) {
     return { section, rows };
   });
   field.addEventListener('input', () => {
-    const query = syscardSearchText(field.value);
-    const terms = query ? query.split(' ') : [];
+    const query = syscardSearchText(field.value), terms = query ? query.split(' ') : [];
     let matches = 0;
     for (const { section, rows } of sections) {
       let found = false;
@@ -141,8 +139,7 @@ function wireSyscardSearch(box) {
 const SYSCARD_EXAMPLE_MS = 1500;
 function syscardExample(spec, ms = SYSCARD_EXAMPLE_MS) {
   const calls = spec.split(' '), target = calls.length - 1;
-  const seatAt = i => SEATS[i % 4];
-  const seat = seatAt(target);
+  const seatAt = i => SEATS[i % 4], seat = seatAt(target);
   const auction = calls.map((c, i) => ({ by: seatAt(i), call: c }));
   const own = []; for (let i = target; i >= 0; i -= 4) own.unshift(i);
   const t0 = Date.now();
@@ -152,7 +149,7 @@ function syscardExample(spec, ms = SYSCARD_EXAMPLE_MS) {
     for (const i of own) { const r = botCall(hand, seat, 'N', auction.slice(0, i), 'None'); if (!r || r.call !== calls[i]) { ok = false; break; } }
     if (ok) {
       let alert = '';
-      try { alert = typeof describeCall === 'function' ? describeCall(auction, target, 'None') || '' : ''; } catch (e) { alert = ''; }
+      try { if (typeof describeCall === 'function') alert = describeCall(auction, target, 'None') || ''; } catch (e) { }
       return { hand, seat, auction, alert };
     }
   }

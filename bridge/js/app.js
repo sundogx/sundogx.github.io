@@ -16,7 +16,7 @@ function closeModal() {
   // a11y25: a window opened from the More menu (System card, Played cards...): the menu closed, so the focus goes back to More
   if (kbdNav && r && document.activeElement !== r && r.closest && r.closest('#moreBox') && $('moreBtn').offsetParent) $('moreBtn').focus({ preventScroll: true });
 }
-function modal(html, bare) { // bare: a question with its own answer buttons (one of them cancels), so no ✕
+function modal(html, bare, focusLater) { // bare: a question with its own answer buttons (one of them cancels), so no ✕; focusLater: the caller focuses (tap41: one layout, not two)
   hideBidTooltip();
   if (!$('modalRoot').firstChild) modalReturn = document.activeElement;
   // one close button, ✕ at the top right, which stays in view while a long window (the hand record) scrolls
@@ -35,7 +35,7 @@ function modal(html, bare) { // bare: a question with its own answer buttons (on
     else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
   });
   openRecord = null; replayDraw = null;
-  (m.querySelector('button:not(.mclose):not(:disabled):not([tabindex="-1"])') || m.querySelector('button'))?.focus({ preventScroll: true });
+  if (!focusLater) (m.querySelector('button:not(.mclose):not(:disabled):not([tabindex="-1"])') || m.querySelector('button'))?.focus({ preventScroll: true });
   return m;
 }
 function showLastTrick() {
@@ -54,7 +54,7 @@ function showRecord(i, review) { // review: the card-by-card replay takes the di
     ${h.mini ? '' /* feature: minibridge */ : auctionGridHTML(T, h.auction, h.dealer, h.vul, null)}${typeof BidReview !== 'undefined' ? BidReview.html(h) : '' /* feature: bidreview */}
     ${otherLine(h)}${h.vs ? `<p>${vsText(h)}.</p>` : ''}
     <h3 style="font-size:16px;margin-top:12px">Double-dummy analysis</h3><div id="ddBox">${ddHTML(h)}</div>${tt}
-    <div class="row" style="margin-top:10px"><span class="note">Save this board:</span><button class="btn small" data-export="pdf">PDF</button><button class="btn small" data-export="doc">Word (.doc)</button><button class="btn small" data-export="pbn">PBN file</button><button class="btn small" id="pbnOne">Copy PBN</button><button class="btn small" id="shareOne">Share link</button>${h.tricks && h.tricks.length && !review ? '<button class="btn small" id="replayBtn">Replay the play</button>' : ''}${T.phase === 'done' && !T.match && !T.challenge /* feature: challenge: its boards are dealt in order */ && (T.local || isHost(T)) ? '<button class="btn small" id="playAgain">Play this deal again</button>' : ''}</div>${review ? '' : '<div id="replayBox"></div>'}`);
+    <div class="row" style="margin-top:10px"><span class="note">Save this board:</span><button class="btn small" data-export="pdf">PDF</button><button class="btn small" data-export="doc">Word (.doc)</button><button class="btn small" data-export="pbn">PBN file</button><button class="btn small" id="pbnOne">Copy PBN</button><button class="btn small" id="shareOne">Share link</button>${h.tricks && h.tricks.length && !review ? '<button class="btn small" id="replayBtn">Replay the play</button>' : ''}${T.phase === 'done' && !T.match && !T.challenge /* feature: challenge: its boards are dealt in order */ && (T.local || isHost(T)) ? '<button class="btn small" id="playAgain">Play this deal again</button>' : ''}</div>${review ? '' : '<div id="replayBox"></div>'}`, false, review);
   openRecord = i;
   if (typeof BidReview !== 'undefined') BidReview.wire(); /* feature: bidreview */
   $('pbnOne').addEventListener('click', () => copyText(pbnBoard(h, T)));
@@ -1125,7 +1125,16 @@ window.addEventListener('hashchange', async () => {
   (window.requestIdleCallback || setTimeout)(() => {
     const x = document.createElement('span'); x.className = 'sr'; x.setAttribute('aria-hidden', 'true'); x.inert = true;
     const cards = ['SA', 'HK', 'DQ', 'CJ'], cell = c => `<td class="${isRed(c[0]) ? 'red' : ''} s-${c[0]}">${SYM[c[0]]}${rankLabel(c[1])}</td>`;
-    x.innerHTML = `<div class="modal"><div class="box"><div class="mtop"><button class="btn small mclose">✕</button></div><h2>1</h2><div class="replay"><div class="diagram"><div>${rowsHTML(cards)}</div></div><div class="row ctl"><button class="btn small">‹ ›</button></div></div><table class="ttable"><tr>${cards.map(cell).join('')}</tr></table></div></div>`;
+    // tap41: and one of each of the hand record's other parts (the contract line, the auction, the bidding comparison,
+    // the double dummy table and par, the play table's costs and list, the buttons): the first Review's layout at 4x
+    // CPU was still ~25 ms against ~6 ms warm (36 -> 21 ms for the tap with them laid out beforehand)
+    const sp = c => `<span class="${isRed(c[0]) ? 'red' : ''} s-${c[0]}">${SYM[c[0]]}${rankLabel(c[1])}</span>`;
+    x.innerHTML = `<div class="modal"><div class="box"><div class="mtop"><button class="btn small mclose">✕</button></div><h2>1</h2><p class="note">Dealer North.</p><p class="rphead"><span class="ct">1NT</span> by East +4, N-S -210</p><div class="replay"><div class="diagram"><div><div class="lbl">North</div>${rowsHTML(cards)}</div><div class="tr"><span class="lbl">Opening lead next</span></div><div class="tr cmp"><div class="at-N">${cardHTML('SA', 'win', 'tabindex="-1"')}</div></div></div><p class="note rpnote">Trick 1, card 1: North played ${sp('HK')}.</p><div class="row ctl"><button class="btn small">‹ Trick ›</button><button class="btn small primary">Next</button></div></div>`
+      + `<div class="agrid"><div class="h">W</div><div class="c cp">Pass</div><div class="c bid expl">1<span class="sy blk s-C">${SYM.C}</span></div><div class="c bid expl">1<span class="sy red s-H">${SYM.H}</span></div><div class="c bid">1<span class="sy">NT</span></div></div>`
+      + `<details class="brv"><summary>Your bidding <span class="note">(1)</span></summary></details><p><b>Robot table:</b> <span class="ct">1NT</span> -3 IMPs.</p><details><summary class="note">Their auction</summary></details>`
+      + `<h3 style="font-size:16px;margin-top:12px">Double-dummy analysis</h3><table class="ddt"><tr><td></td><th scope="col">NT</th>${cards.map(c => `<th scope="col" class="${isRed(c[0]) ? 'red' : ''}">${SYM[c[0]]}</th>`).join('')}</tr><tr><th scope="row">N</th><td>–</td><td class="mk">3</td></tr></table><p class="note">Numbers are the level.</p><p><b>Par:</b> 3NT by East =</p>`
+      + `<table class="ttable"><tr><td>1</td>${cards.map(cell).join('')}<td class="w s-S">${SYM.S}2<sup class="cost">−1</sup></td></tr></table><p class="note">Checking each card double dummy… 1 of 52</p><ul class="costs"><li>Trick 7, ${sp('HK')} <span class="cost">−1</span>. Better: any <span class="s-C">${SYM.C}</span> <button class="pftry">Play from here</button></li></ul>`
+      + `<div class="row"><span class="note">Save this board:</span><button class="btn small">Word (.doc)</button></div></div></div>`;
     document.body.appendChild(x); x.offsetWidth; x.remove();
     // then, in a second idle slot, the table's: cards in the hand, the auction, the bidding box, the name plates, the
     // board box (the first table's layout about 11 ms less at 4x)

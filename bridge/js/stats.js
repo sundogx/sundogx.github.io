@@ -97,7 +97,6 @@ function statsFiltered() {
 }
 
 function statsSummaryHTML(rs) {
-  const sgn = v => (v > 0 ? '+' : '') + v;
   const avg = k => { const v = rs.filter(r => r[k] !== undefined); return v.length ? `${sgn(Math.round(v.reduce((a, r) => a + r[k], 0) / v.length * 100) / 100)} <span class="note">(${v.length})</span>` : '–'; };
   const pct = (a, b) => b ? `${Math.round(a / b * 100)}% <span class="note">(${a} of ${b})</span>` : '–';
   const decl = rs.filter(r => r.role === 'declarer'), def = rs.filter(r => r.role === 'defender');
@@ -130,7 +129,7 @@ const statsLead = h => h.contract && h.tricks && h.tricks[0] && h.tricks[0].card
 function statsRowsHTML(rs) {
   const roleWord = { declarer: 'Declarer', dummy: 'Dummy', defender: 'Defence', passed: '' };
   const fmt = d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const imp = r => { const v = statsDisplayedImps(r); return v === undefined ? '' : (v > 0 ? '+' : '') + v; };
+  const imp = r => { const v = statsDisplayedImps(r); return v === undefined ? '' : sgn(v); };
   const lead = r => { const c = statsLead(r.h); return c ? `<span class="s-${c[0]}">${SYM[c[0]]}</span>${rankLabel(c[1])}` : ''; };
   const pick = Stats.picked, shown = rs.slice(-300).reverse();
   /* feature: history */ // a star to flag the board, the opening lead, a note under the row, a tick box while selecting
@@ -203,15 +202,14 @@ function statsRecapHTML(rs) {
   const hand = (h, s) => `<b>${SEAT_NAME[s]}</b><br>${SUITS.map(su => sym(su) + ' ' + (h.hands[s].filter(c => c[0] === su).sort((a, b) => rankOf(b) - rankOf(a)).map(c => rankLabel(c[1])).join(' ') || '–')).join('<br>')}`;
   const call = c => c === 'P' ? 'Pass' : c === 'X' ? '<span class="r">X</span>' : c === 'XX' ? '<span class="b">XX</span>' : c[0] + (c[1] === 'N' ? 'NT' : sym(c[1]));
   const contract = c => `${c.level}${c.strain === 'N' ? 'NT' : sym(c.strain)}${c.doubled === 2 ? 'XX' : c.doubled ? 'X' : ''} by ${SEAT_NAME[c.declarer]}`;
-  const sg = v => (v > 0 ? '+' : '') + v;
   const board = r => {
     const h = r.h, order = ['W', 'N', 'E', 'S'], cells = [];
     for (let i = 0; i < order.indexOf(h.dealer); i++) cells.push('');
     (h.auction || []).forEach(a => cells.push(call(a.call) + (a.alert ? '*' : '')));
     const rows = []; for (let i = 0; i < cells.length; i += 4) rows.push('<tr>' + [0, 1, 2, 3].map(j => `<td>${cells[i + j] ?? ''}</td>`).join('') + '</tr>');
     const ld = statsLead(h);
-    const res = h.contract ? `${contract(h.contract)}, ${resultText(h.contract, h.declTricks)}. N-S ${sg(h.scoreNS)}.` : 'Passed out.';
-    const par = r.par ? ` Par N-S ${sg(r.par.ns)}${r.parImps ? `, ${sg(r.parImps)} IMPs to you` : ''}.` : '';
+    const res = h.contract ? `${contract(h.contract)}, ${resultText(h.contract, h.declTricks)}. N-S ${sgn(h.scoreNS)}.` : 'Passed out.';
+    const par = r.par ? ` Par N-S ${sgn(r.par.ns)}${r.parImps ? `, ${sgn(r.parImps)} IMPs to you` : ''}.` : '';
     return `<section><h2>${r.flag ? '★ ' : ''}Board ${h.board} <small>${esc(new Date(r.date).toLocaleDateString())}${r.table ? ' · ' + esc(r.table) : ''} · you ${SEAT_NAME[r.seat]}</small></h2>
 <p class="m">Dealer ${SEAT_NAME[h.dealer]}. ${vulText(h.vul)}.</p>
 <div class="wrap"><table class="diag"><tr><td></td><td>${hand(h, 'N')}</td><td></td></tr><tr><td>${hand(h, 'W')}</td><td></td><td>${hand(h, 'E')}</td></tr><tr><td></td><td>${hand(h, 'S')}</td><td></td></tr></table>

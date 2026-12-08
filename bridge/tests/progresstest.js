@@ -9,6 +9,7 @@ const ctx = pageContext({
   localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
   document: { addEventListener() { }, getElementById: () => null, querySelectorAll: () => [] },
   toast: m => toasts.push(m),
+  sgn: v => (v > 0 ? '+' : '') + v, // js/analysis.js
 });
 ctx.Local = { get(k) { try { return JSON.parse(ctx.localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { ctx.localStorage.setItem(k, JSON.stringify(v)); return true; } };
 loadPage('stats.js', ctx);

@@ -52,7 +52,7 @@ function exRender() {
   bxEl('exUndo').disabled = !EX.auction.length; bxEl('exClear').disabled = !EX.auction.length && !Object.keys(EX.hands).length;
   bxEl('exGrid').innerHTML = bxGridHTML(EX.auction, EX.dealer, EX.vul, !over);
   // every call with its meaning, in order
-  let metas = null; try { metas = auctionMetas(EX.auction, EX.vul); } catch (e) { metas = null; }
+  const metas = bxMetas(EX.auction, EX.vul);
   // (the grid shows the whole auction; a pass that means nothing special isn't listed)
   const rows = EX.auction.map((a, i) => {
     const m = bxMeaning(EX.auction, i, EX.vul, metas);
@@ -81,7 +81,7 @@ function exRenderHand() {
   if (hand) {
     const r = botCall(hand, seat, EX.dealer, EX.auction, EX.vul);
     const after = EX.auction.concat(r.alert ? { by: seat, call: r.call, alert: r.alert } : { by: seat, call: r.call });
-    let metas = null; try { metas = auctionMetas(after, EX.vul); } catch (e) { metas = null; }
+    const metas = bxMetas(after, EX.vul);
     const m = bxMeaning(after, after.length - 1, EX.vul, metas);
     const tag = m.kind === 'alert' ? ' <span class="bx-al">Alert</span>' : m.kind === 'announce' ? ` <span class="bx-an">Announced</span>` : '';
     const note = EX.ex[seat] === false ? '<p class="note">No hand found that the robot would have bid this way with, so this one only fits the points and suit lengths the calls show.</p>' : '';
@@ -95,7 +95,7 @@ function exClick(e) {
   const b = e.target.closest('button, [data-alert]'); if (!b) return;
   const d = b.dataset, seat = exSeat();
   if (b.id === 'exLeave') leaveExplorer();
-  else if (b.id === 'exUndo') { exUndo(); }
+  else if (b.id === 'exUndo') exUndo();
   else if (b.id === 'exClear') { exClear(); exFocus(); }
   else if (d.exlevel) { EX.level = +d.exlevel; bxEl('exBox').innerHTML = bxBoxHTML(EX.dealer, EX.auction, EX.level, 'ex'); exFocus('.st'); }
   else if (d.excall) { exCall(d.excall); exFocus(); }

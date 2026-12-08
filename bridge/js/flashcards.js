@@ -143,7 +143,7 @@ function fcRender() {
 }
 function fcDesc(prefix, call, alert, vul) {
   const a = prefix.concat(alert ? { by: 'S', call, alert } : { by: 'S', call });
-  let metas = null; try { metas = auctionMetas(a, vul); } catch (e) { metas = null; }
+  const metas = bxMetas(a, vul);
   const m = bxMeaning(a, a.length - 1, vul, metas);
   const tag = m.kind === 'alert' ? '<span class="bx-al">Alert</span> ' : m.kind === 'announce' ? '<span class="bx-an">Announced</span> ' : '';
   return tag + (m.text ? bxText(m.text) : call === 'P' ? '' : 'Natural');

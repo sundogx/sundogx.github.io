@@ -9,8 +9,7 @@ try { BP.uncontested = localStorage.getItem('bridge-bp-unc') === '1'; } catch (e
 
 const bpEl = id => document.getElementById(id);
 const bpRobots = { N: { kind: 'robot' }, E: { kind: 'robot' }, W: { kind: 'robot' }, S: { kind: 'human' } };
-const bpSign = v => (v > 0 ? '+' : '') + v;
-const bpImps = v => `${bpSign(v)} IMP${Math.abs(v) === 1 ? '' : 's'}`;
+const bpImps = v => `${sgn(v)} IMP${Math.abs(v) === 1 ? '' : 's'}`;
 
 function bpBuild() {
   if (bpEl('bidPractice')) return;
@@ -68,7 +67,7 @@ function leaveBidPractice() {
   hideBidTooltip();
   bpEl('bidPractice').classList.add('hidden'); bpEl('home').classList.remove('hidden');
   { const b = bpEl('bidPracticeBtn'); if (b) b.focus({ preventScroll: true }); } /* feature: a11y */
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
+  if (typeof startLobby === 'function') startLobby();
 }
 function bpNext() {
   clearTableSpeech();
@@ -230,9 +229,9 @@ function bpAnalysisUpdated(key) {
     const par = parScore(en.table, BP.vul), you = bpScoreOf(c, en.table), rob = bpScoreOf(rc, en.table);
     const imp = toImps(you.ns - par.scoreNS), rimp = toImps(rob.ns - par.scoreNS);
     if (!BP.scored) { if (typeof progLog === 'function') progLog('bid', imp >= Math.min(0, rimp)); /* feature: progress */ BP.scored = true; BP.deals++; BP.total += imp; bpEl('bpScore').textContent = `${BP.deals} deal${BP.deals === 1 ? '' : 's'}, ${bpImps(BP.total)}`; }
-    const line = (cc, r) => cc ? `${contractHTML(cc)}, ${r.tricks} tricks (${resultText(cc, r.tricks)}), N-S ${bpSign(r.ns)}` : 'Passed out, N-S 0';
+    const line = (cc, r) => cc ? `${contractHTML(cc)}, ${r.tricks} tricks (${resultText(cc, r.tricks)}), N-S ${sgn(r.ns)}` : 'Passed out, N-S 0';
     summary = `<p><b>You:</b> ${line(c, you)}. <b>${bpImps(imp)}</b> against par.</p>
-      <p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${bpSign(par.scoreNS)}.</p>
+      <p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sgn(par.scoreNS)}.</p>
       <p><b>Robot in your seat:</b> ${line(rc, rob)}, ${bpImps(rimp)}.</p>`;
   }
   panel.removeAttribute('data-bpwaiting');

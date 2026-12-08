@@ -134,7 +134,6 @@ function svReplay(hands, contract, cards) {
 const svEl = id => document.getElementById(id);
 const svSuit = s => `<span class="${s === 'H' || s === 'D' ? 'red ' : ''}s-${s}">${SYM[s]}</span>`;
 const svCardTxt = c => `${svSuit(c[0])}${rankLabel(c[1])}`;
-const SV_SUITW = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs', N: 'notrump' };
 function svSave() { try { localStorage.setItem('bridge-sv', JSON.stringify({ txt: SV.txt, dealer: SV.dealer, vul: SV.vul })); } catch (e) { } }
 function svLoad() {
   try {
@@ -307,7 +306,7 @@ function svTableHTML(en) {
   const c = SV.phase === 'play' && SV.contract;
   const rows = ['N', 'S', 'E', 'W'].map(d => `<tr><th scope="row">${d}</th>${SV_STRAINS.map(st => {
     const v = en && en.table[d][st];
-    const lab = `${SEAT_NAME[d]} declares ${SV_SUITW[st]}`;
+    const lab = `${SEAT_NAME[d]} declares ${STRAIN_WORD[st]}`;
     if (v === undefined || v === null) return `<td><button disabled aria-label="${lab}">${en ? '…' : '–'}</button></td>`;
     return `<td><button class="${v >= 7 ? 'mk' : ''}${c && c.declarer === d && c.strain === st ? ' on' : ''}" data-svplay="${d}${st}" aria-label="${lab}: ${v} tricks. Play it">${v}</button></td>`;
   }).join('')}</tr>`).join('');
@@ -388,7 +387,7 @@ function svRenderPlay(justPlayed) {
     const cards = legal.slice().sort((a, b) => UI_SUITS.indexOf(a[0]) - UI_SUITS.indexOf(b[0]) || rankOf(b) - rankOf(a));
     move = `<h3>${SEAT_NAME[mover]} to play: tricks for declarer after each card</h3><div class="sv-cards" role="group" aria-label="${SEAT_NAME[mover]}'s cards">${cards.map(x => {
       const v = r ? r[x] : null, b = best.includes(x);
-      return `<button data-svc="${x}" class="${b ? 'best' : ''}${x === nextC ? ' next' : ''}"><span aria-hidden="true">${svSuit(x[0])}</span>${rankLabel(x[1])}<span class="sr"> of ${SV_SUITW[x[0]]}</span><small>${v == null ? '·' : v}<span class="sr">${v == null ? '' : ` trick${v === 1 ? '' : 's'} for declarer${b ? ', best' : ''}`}${x === nextC ? ', played next' : ''}</span></small></button>`;
+      return `<button data-svc="${x}" class="${b ? 'best' : ''}${x === nextC ? ' next' : ''}"><span aria-hidden="true">${svSuit(x[0])}</span>${rankLabel(x[1])}<span class="sr"> of ${STRAIN_WORD[x[0]]}</span><small>${v == null ? '·' : v}<span class="sr">${v == null ? '' : ` trick${v === 1 ? '' : 's'} for declarer${b ? ', best' : ''}`}${x === nextC ? ', played next' : ''}</span></small></button>`;
     }).join('')}</div><p class="note" style="margin:6px 0 0">${r ? `Green: best for ${sameSide(mover, c.declarer) ? 'declarer' : 'the defence'}.${nextC ? ' Gold: the board\'s next card.' : ''}` : (SV.failed ? 'The solver isn\'t available in this browser.' : 'Solving…')}</p>`;
   }
   const rows = play.tricks.map((t, i) => `<tr><td>${i + 1}</td>${t.cards.map(pc => `<td class="${t.cards.length === 4 && trickWinner(t, c.strain) === pc.seat ? 'w' : ''}">${pc.seat} ${svCardTxt(pc.card)}</td>`).join('')}</tr>`).join('');
@@ -476,7 +475,7 @@ self.onmessage = async e => {
   w.onerror = () => { if (SV.w === w) svFail(); };
   return w;
 }
-function svDrop() { clearTimeout(SV.idle); const w = SV.w; SV.w = null; SV.cur = null; if (w) { w.onmessage = null; w.onerror = e => e.preventDefault(); try { w.terminate(); } catch (e) { } } }
+function svDrop() { clearTimeout(SV.idle); const w = SV.w; SV.w = null; SV.cur = null; if (w) drKill(w); }
 function svFail(key) { SV.failed = true; SV.failedKey = key || null; SV.cur = SV.want = null; svDrop(); if (SV.on && SV.phase === 'play') svRenderPlay(); }
 
 // ---- Actions ----

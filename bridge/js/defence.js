@@ -34,18 +34,8 @@ function dfKind(t, seat, legal, best) {
     if (best.every(c => led.has(c[0]))) return { id: 'cont', title: 'Lead on: which suit?' };
     return { id: 'switch', title: 'Find the switch' };
   }
-  const ledSuit = cur[0].card[0];
-  if (!legal.some(c => c[0] === ledSuit)) {
-    if (strain !== 'N' && legal.some(c => c[0] === strain)) {
-      if (best.every(c => c[0] === strain)) return { id: 'ruff', title: 'Ruff or discard?' };
-      if (best.every(c => c[0] !== strain)) return { id: 'noruff', title: 'Ruff or discard?' };
-    }
-    return { id: 'discard', title: 'What do you discard?' };
-  }
-  const follow = legal.filter(c => c[0] === ledSuit).sort((x, y) => rankOf(x) - rankOf(y));
-  const bestF = best.filter(c => c[0] === ledSuit), wrongF = follow.filter(c => !best.includes(c));
-  const lowSide = bestF.length === best.length && wrongF.length && bestF.every(c => wrongF.every(w => rankOf(c) < rankOf(w)));
-  const highSide = bestF.length === best.length && wrongF.length && bestF.every(c => wrongF.every(w => rankOf(c) > rankOf(w)));
+  const f = trFollow(legal, best, cur, strain); if (f.kind) return f.kind;
+  const { follow, bestF, wrongF, lowSide, highSide } = f;
   const ledCard = cur[0].card, ledBy = cur[0].seat, T = TR_RANKS.indexOf('T');
   const wins = c => sameSide(trickWinner({ cards: cur.map(x => ({ seat: x.seat, card: x.card })).concat([{ seat, card: c }]) }, strain), seat);
   if (pos === 1) {
@@ -200,7 +190,6 @@ function startDefence() { trStart(DF_K); }
 function dfShow(p, rev, soon) { trShow(DF_K, p, rev, soon); }
 function dfDrop() { trDrop(DF_K); }
 function dfMiss() { return trMiss(DF_K); }
-function dfGot(m) { trGot(DF_K, m); }
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the problem-finding worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'trainer.js', 'ddplay.js', '../wasm/compiled.js');
   trWorkerMain('df', dfMake);

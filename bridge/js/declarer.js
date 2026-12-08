@@ -60,18 +60,8 @@ function dcKind(t, seat, legal, best) {
     }
     return { id: 'suit', title: 'Which suit next?' };
   }
-  const ledSuit = cur[0].card[0];
-  if (!legal.some(c => c[0] === ledSuit)) {
-    if (strain !== 'N' && legal.some(c => c[0] === strain)) {
-      if (best.every(c => c[0] === strain)) return { id: 'ruff', title: 'Ruff or discard?' };
-      if (best.every(c => c[0] !== strain)) return { id: 'noruff', title: 'Ruff or discard?' };
-    }
-    return { id: 'discard', title: 'What do you discard?' };
-  }
-  const follow = legal.filter(c => c[0] === ledSuit).sort((x, y) => rankOf(x) - rankOf(y));
-  const bestF = best.filter(c => c[0] === ledSuit), wrongF = follow.filter(c => !best.includes(c));
-  const lowSide = bestF.length === best.length && wrongF.length && bestF.every(c => wrongF.every(w => rankOf(c) < rankOf(w)));
-  const highSide = bestF.length === best.length && wrongF.length && bestF.every(c => wrongF.every(w => rankOf(c) > rankOf(w)));
+  const f = trFollow(legal, best, cur, strain); if (f.kind) return f.kind;
+  const { ledSuit, follow, bestF, wrongF, lowSide, highSide } = f;
   const tc = cur.map(x => ({ seat: x.seat, card: x.card }));
   const wins = c => sameSide(trickWinner({ cards: tc.concat([{ seat, card: c }]) }, strain), seat); // wins the trick so far
   const winning = trickWinner({ cards: tc }, strain), top = cur.find(x => x.seat === winning);
@@ -244,10 +234,7 @@ const DC_K = {
     res: (base, n, need, c) => (base + n >= need ? `makes ${contractHTML(c, true)}${base + n > need ? ' with ' + trN(base + n - need, 'overtrick') : ''}` : `goes ${need - base - n} down`) },
 };
 function startDeclarer() { trStart(DC_K); }
-function dcShow(p, rev, soon) { trShow(DC_K, p, rev, soon); }
-function dcDrop() { trDrop(DC_K); }
 function dcMiss() { return trMiss(DC_K); }
-function dcGot(m) { trGot(DC_K, m); }
 if (typeof document === 'undefined' && typeof importScripts === 'function') { // the problem-finding worker
   importScripts('engine.js', 'bidding.js', 'leads.js', 'bots.js', 'trainer.js', 'ddplay.js', '../wasm/compiled.js');
   trWorkerMain('dc', dcMake);

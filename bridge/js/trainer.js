@@ -90,6 +90,23 @@ const trMissId = p => p.seat + p.tricks.reduce((n, t) => n + t.cards.length, 0) 
 const trMissDue = (it, now, n) => now >= it.due || n >= it.at;
 const trEl = id => document.getElementById(id);
 const trCard = c => (typeof cardText === 'function' ? cardText(c) : SYM[c[0]] + c[1]);
+// following to a trick (dcKind, dfKind): { kind } when out of the led suit (ruff or discard); else the cards that follow,
+// and whether the right ones are all below (lowSide) or all above (highSide) the wrong ones
+function trFollow(legal, best, cur, strain) {
+  const ledSuit = cur[0].card[0];
+  if (!legal.some(c => c[0] === ledSuit)) {
+    if (strain !== 'N' && legal.some(c => c[0] === strain)) {
+      if (best.every(c => c[0] === strain)) return { kind: { id: 'ruff', title: 'Ruff or discard?' } };
+      if (best.every(c => c[0] !== strain)) return { kind: { id: 'noruff', title: 'Ruff or discard?' } };
+    }
+    return { kind: { id: 'discard', title: 'What do you discard?' } };
+  }
+  const follow = legal.filter(c => c[0] === ledSuit).sort((x, y) => rankOf(x) - rankOf(y));
+  const bestF = best.filter(c => c[0] === ledSuit), wrongF = follow.filter(c => !best.includes(c));
+  const lowSide = bestF.length === best.length && wrongF.length && bestF.every(c => wrongF.every(w => rankOf(c) < rankOf(w)));
+  const highSide = bestF.length === best.length && wrongF.length && bestF.every(c => wrongF.every(w => rankOf(c) > rankOf(w)));
+  return { ledSuit, follow, bestF, wrongF, lowSide, highSide };
+}
 const trSort = cs => cs.slice().sort((a, b) => SUITS.indexOf(a[0]) - SUITS.indexOf(b[0]) || rankOf(b) - rankOf(a));
 const trN = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // the calls of an auction explained, in a worker (= callDescriptions, js/render.js)
@@ -314,7 +331,7 @@ function trWorker(K) {
   } catch (e) { S.noW = true; S.err = `${K.name} needs Web Workers, which this browser doesn't allow.`; }
   return S.w;
 }
-function trDrop(K) { const S = K.s; clearTimeout(S.idle); const w = S.w; S.w = null; if (w) { w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } } }
+function trDrop(K) { const S = K.s; clearTimeout(S.idle); const w = S.w; S.w = null; if (w) drKill(w); }
 function trAsk(K) { // ask the worker for one problem (unless one is on the way; none while reviewing missed problems)
   const S = K.s;
   if (S.want || S.group === 'missed') return;
@@ -538,4 +555,4 @@ function trHooks(K) {
     if (K.s.phase === 'done' && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); trNext(K); }
   }, true);
 }
-if (typeof module !== 'undefined') module.exports = { TR_HCP, TR_RANKS, TR_MARGIN, TR_KEEP_OVER, TR_IDLE_MS, trAuction, trSeat, trTurn, trTry, trTable, trCopyTricks, trWon, trJob, trClasses, trNatural, trRobotWrong, trMissId, trMissDue, trEl, trCard, trSort, trN, trDescs, trSuit, trSampled, trLine, trMake, trProbClean, trMissClean, trMissWhen, trMissAdd, trMissGrade, trMissPick, trMissText, trStats, trBuild, trGroupReset, trStart, trStop, trHide, trLeave, trWorker, trDrop, trAsk, trGot, trShow, trMiss, trMissSave, trNext, trWorkerMain, trRenderScore, trRenderWait, trTricksHTML, trLineHTML, trResultHTML, trDiagramHTML, trFocus, trChoose, trClick, trHooks };
+if (typeof module !== 'undefined') module.exports = { TR_HCP, TR_RANKS, TR_MARGIN, TR_KEEP_OVER, TR_IDLE_MS, trAuction, trSeat, trTurn, trTry, trTable, trCopyTricks, trWon, trJob, trClasses, trNatural, trRobotWrong, trMissId, trMissDue, trEl, trCard, trSort, trFollow, trN, trDescs, trSuit, trSampled, trLine, trMake, trProbClean, trMissClean, trMissWhen, trMissAdd, trMissGrade, trMissPick, trMissText, trStats, trBuild, trGroupReset, trStart, trStop, trHide, trLeave, trWorker, trDrop, trAsk, trGot, trShow, trMiss, trMissSave, trNext, trWorkerMain, trRenderScore, trRenderWait, trTricksHTML, trLineHTML, trResultHTML, trDiagramHTML, trFocus, trChoose, trClick, trHooks };

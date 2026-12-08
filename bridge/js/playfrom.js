@@ -215,7 +215,7 @@ const PlayFrom = {
   // js/render.js render(): a table opened at the start of a board (first practice board, Continue practice)
   onRender(t) {
     if (!PlayFrom.needJust(t)) return false;
-    clearTimeout(robotTimer); robotTimer = null;
+    stopRobot();
     act(s => PlayFrom.needJust(s) ? undefined : false); // afterAct does the bidding
     return true;
   },

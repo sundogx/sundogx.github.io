@@ -33,6 +33,7 @@ const MAJ = s => s === 'S' || s === 'H';
 const MIN = s => s === 'C' || s === 'D';
 const otherM = s => s === 'S' ? 'H' : 'S';
 const gameLevel = st => st === 'N' ? 3 : MAJ(st) ? 4 : 5;
+const natIn = (xs, s) => xs.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art)); // a natural bid of strain s among the calls xs
 // vulnerability for my side: 2 unfavourable (we vulnerable, they not), 1 both vulnerable, 0 neither, -1 favourable
 const vulK = (ctx, k) => { const v = BID_OFF('vul') || BID_OFF(k) ? 0 : ctx.weVul ? (ctx.theyVul ? 1 : 2) : ctx.theyVul ? -1 : 0; return (v < 0 && BID_OFF(k + 'L')) || (v > 0 && BID_OFF(k + 'S')) ? 0 : v; };
 
@@ -49,6 +50,8 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   sfp, lrs, lr3, ntf, ntg, pxd. Restore from main 96cc7ee if a test needs one.
 //   Removed in round 36 (settled: off and measured no gain, or the old threshold behind a shipped change): k ka35, n635,
 //   g5f, g7t, r21s, kcil, kbn, nfx, fitx (with fitAdj), q1, q2, qm; off sl19, crl8, xp8, xpn. Restore from main 2933019.
+//   Removed in round 41 (default on since the round that added it; no test names it): off jumpshift, rescue, slamask, slamzone, waste, kask, qfix, rkinfer, newsuitf, 2nt1819, game24, game24c, nt2, sac, vpen, def2c, int2c, resp2, lebx, xreb, xstrong, xxrun, j2n, j3m, ls3, o2n, csign, nopassf, mnt, w27, wj6, xconv, pjx, pxb, pxf, xpass2, slowm, 2c3n, dtfit, gerber, humcue, j3n, j3ns, j4m, lebb, lrk, nxj, nxj4, q4, r3n, r4o, rxr, six2n, six5, sixn, szo, szo2, szo2k, xlong, xown, xxlong, ntovs, crl3, nfo, p2c. Restore from main 078c78f.
+//   Removed in round 42 (default on, settled by rounds 26-34, no test names it): off 2cnt, neg2n, rkhcp, sq4 (the k sq4 stays), ph21, rsp4, kcdir, kclo, kcstep, kcx, rki, kh5, pxbg, sacm, sacn, k1h, kcis. Restore from main 0ad5480.
 //   type name      default            where                      note
 //   k   acc       2                  acceptInv                  r31 bid32 12-04: acceptInv bar (points over the top half of my range) to accept partner's invitation in an agreed suit: 2 (was 0); cp +589 ± 163 / 100k s1
 //   k   acc2      off                tablesFor0                 r31 bid32 12-04: opener's bar to accept partner's 2NT invitation at his second turn: -1 (was 0, i.e. accept with the top half); cp -2 +677 ± 200, -1 +488 ± 166 / 100k s1; DD d31b 200k -2 -1314 ± 248, -1 -133 ± 208; cp s7 200k -1 vs -2 +134 ± 157: shipped -1
@@ -145,103 +148,32 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   xrb       18                 doublerRebid               takeout doubler's own-suit rebid threshold
 //   k   xxb       4                  runFromXX                  r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
 //   k   xxl       5                  runFromXX                  r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
-//   off 2c3n      -                  tablesFor0                 a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off 2cnt      -                  tablesFor0                 r26 slam26 12-03: 2C-2D-suit-2NT/3NT: opener shows a second suit or rebids a six-card suit
-//   off 2nt1819   -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off crl3      -                  crlLo                      r19 b579862 12-01: no throw on a fully doubled seven-level auction; three-level cue raise...
-//   off csign     -                  ctlTable                   r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
 //   off ctl       -                  ctlTrump                   a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off ctl2      -                  ctlBidMeaning,slamCtl      r4 f7395ec 11-18: round 4 WIP: control bids after a non-forcing major agreement
 //   off ctl2lo    -                  ctlBidMeaning              r4 b2a2ea3 11-18: round 4 WIP: control bid shows slam values
-//   off def2c     -                  compDirect                 4a4abe4 11-18: competitive bidding
-//   off dtfit     -                  judgeX                     2c5eda8 11-20: robots' penalty-double judgement uses a refitted defence estimate (par...
-//   off game24    -                  natural                    a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off game24c   -                  natural                    (no history)
-//   off gerber    -                  ntSystem                   r5 2e2de28 11-18: round 5 (WIP): Gerber answers, 3NT on a minor fit in competition, bidh...
 //   off hum       -                  humanMean,ntSystem         r5 26cc421 11-18: round 5 (WIP): read a human partner's off-system calls naturally (jump...
-//   off humcue    -                  humanMean                  r5 26cc421 11-18: round 5 (WIP): read a human partner's off-system calls naturally (jump...
 //   off humntov   -                  humanMean                  12-07: a human's natural jump to an unbid major over a direct 1NT overcall
-//   off int2c     -                  mkCtx,compMore             4a4abe4 11-18: competitive bidding
-//   off j2n       -                  resp1mReb                  r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
-//   off j3m       -                  resp1mReb                  r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
-//   off j3n       -                  reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
-//   off j3ns      -                  reb1m                      3851d93 11-28: human-safe pass. Drop r6n, six6 (direct 6-level routes that lost partn...
-//   off j4m       -                  reb1m                      7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
-//   off jumpshift -                  reb1m                      a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off k1h       -                  rkcbTable,rkcbPlace        r32 slam32 12-06: RKCB 5C (1 or 4) opposite the asker's one key card is read 1 (signoff in five of the trump suit; also the Kickback 1/4 step): the answerer with 4 key cards then bids six (DD +248 ± 57 / 1.2M, Kickback part +120 ± 45 / 1.5M)
-//   off kask      -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off kb4n      -                  rkcbTable,rkcbPlace        r33 kick33 12-06: after a four-level Kickback answer, 4NT that is not the queen ask is to play (a human's; robots never bid it); opposite 1-or-4 partner with 4 key cards bids six
 //   off kb5x      -                  rkcbTable,rkcbPlace        r34 kb34 12-06: after a key-card answer (Kickback or RKCB), a suit bid below five of the trump suit that is not the queen ask is to play (a human's; robots never bid it); partner passes with 3+, else five of the trump suit, six with 4 key cards over 1-or-4
 //   off kb6x      -                  rkcbTable,rkcbPlace        r34 above34 12-06: after a key-card answer, a human's call above five of the trump suit: five of a new suit asks for its king (partner bids seven with it, else six), six of a lower suit is to play (partner passes with 3+, else six of the trump suit), other slams (6NT, 7NT, six of a higher suit, seven of another suit) to play
 //   off kback     -                  qaskCall,kbMeaning,kbAsk   r30 bid30 12-03: Kickback 4D/4H key-card ask for a minor where 4NT would be RKCB (DD +1006 ± 192 / 400k tuning; card play +1574 ± 204 / 600k)
 //   off kcask     -                  kcAskMeaning,kcAsk         r29 ctlmin29 12-03: control ask (four of the one open side suit) instead of RKCB 4NT
-//   off kcdir     -                  kcAskDirect                r29 grand29 12-03: control ask with no step below 4NT: partner shows key cards at once (asker keeps captaincy)
 //   off kci       -                  dblMeaning,seeThrough,kcAskDoubled,kcInt r32 bid34 12-04: opponents interfere over our key-card ask: doubled, the answers are unchanged; overcalled, DEPO (X 0/2/4, P 1/3/5), asker bids the slam missing at most one, else defends
-//   off kcis      -                  seeThrough                 r32 depo37 12-06: their bid over our Kickback ask (game-forcing auction, below five) is answered by DEPO as over 4NT, not seen through (steps or penalty double)
-//   off kclo      -                  kcAskMeaning               r29 ctlmin29 12-03: the control ask shows slam values (points from SP_ less partner's expected)
-//   off kcstep    -                  rkcbTable,kcAskMeaning     r29 ctlmin29 12-03: answer to the control ask: a step below 4NT with the control (asker keeps asking)
-//   off kcx       -                  kcPlaced                   r29 kcslam29 12-03: after the key-card asker placed the contract, our side bids no more (even over their double of the signoff)
-//   off kh5       -                  rkcbTable,rkcbPlace        r30 slam30 12-03: hearts trumps: RKCB 5H = 2 key cards (queen not shown), 5S queen ask with all key cards (DD +935 ± 185 / 900k; card play +724 ± 144 / 600k)
 //   off leb       -                  ntSystem                   4a4abe4 11-18: competitive bidding
-//   off lebb      -                  compMore                   edf4706 11-20: a strong doubler breaks partner's lebensohl 2NT relay: natural 3M / 3NT (20+) or 4M (19+), not 3♣
 //   off lebdfit   -                  lebensohl                  12-07: show majors below 3NT after slow Stayman over 2D
-//   off lebx      -                  compMore                   4a4abe4 11-18: competitive bidding
 //   off lebxx     -                  compMore                   r23 96cc7ee 12-02: Lebensohl after partner doubles a weak two fixed (2NT relay 0-5, direc...
-//   off lrk       -                  tablesFor0                 1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
-//   off ls3       -                  natural                    r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
-//   off mnt       -                  natural                    r5 2e2de28 11-18: round 5 (WIP): Gerber answers, 3NT on a minor fit in competition, bidh...
-//   off neg2n     -                  resp2C2                    r26 slam26 12-03: 2C-2D-3C: no natural 3D (it was read as the second negative)
-//   off newsuitf  -                  resp1mReb                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off nfo       -                  natural                    r18 bed5741 12-01: penalty doubles read 8+ HCP with no trump promise, no fit found in the...
-//   off nopassf   -                  chooseCall                 r5 26cc421 11-18: round 5 (WIP): read a human partner's off-system calls naturally (jump...
-//   off nt2       -                  natural                    4a4abe4 11-18: competitive bidding
 //   off ntmajors  -                  natural                    12-07: prefer the known spade fit after 2NT and responder shows both majors
-//   off ntovs     -                  compDirect                 r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
-//   off nxj       -                  afterNegX                  35f57e1 11-28: nxj (opener after a negative double: GF cue bid 19+, jump rebid 16-18 ...
-//   off nxj4      -                  afterNegX                  34cfb67 11-28: nxj4 (opener after a 3-level negative double: 4M with six and 15-18)
-//   off o2n       -                  ntSystem                   r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
-//   off p2c       -                  reb2C                      r19 470ecbe 12-01: after 2C and a positive response the cheapest NT shows balanced 22-27;...
 //   off p6c       -                  openingTable               r5 480649f 11-18: round 5 (WIP): 3C preempt on a good six-card suit, not vulnerable
-//   off ph21      -                  resp1M                     r29 sysfix29: a passed hand's 2-level new suit over 1M is not read as 2/1 game forcing (9-11, six cards)
-//   off pjx       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
-//   off pxb       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
-//   off pxbg      -                  chooseCall                 r30 comp30 12-03: no judgement double instead of our own 4H-or-higher bid: cp +1693/+647 per 200k, DD +834
-//   off pxf       -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
-//   off q4        -                  reb1m                      r4 5aca111 11-18: round 4 WIP: lighter slam tries (SD knob), quantitative 4NT after 1m-3...
-//   off qfix      -                  rkcbTable                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off r3g       -                  respComp                   abb0317 11-20: 4M raise on three trumps over their 3-level-or-higher overcall; a take...
-//   off r3n       -                  resp1mReb                  e007831 11-28: r3n (1x-1y-2x: 3NT with 13+, short in opener's suit, other suits stopp...
-//   off r4o       -                  resp1mReb                  25ebe79 11-28: r4o (RKCB over 1x-1M-4M with 15+ support points despite an open suit);...
-//   off rescue    -                  natRescue                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off resp2     -                  dblMeaning,compMore        4a4abe4 11-18: competitive bidding
-//   off rkhcp     -                  rkcbPlace                  r26 slam26 12-03: RKCB answer read as the higher option when the opponents cannot hold the missing key cards
-//   off rki       -                  rkcbPlace                  r29 kcslam29 12-03: RKCB 1/4 answer read as 4 from 12 shown points (rk1), the higher answer only when partner can hold its points
-//   off rkinfer   -                  rkcbPlace                  a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off rsp4      -                  resp1M                     r29 sysfix29: 1M-2M also with four trumps, 4-7 HCP and 11+ support points (they bid 1NT, read as at most 3 trumps)
-//   off rxr       -                  compMore                   edf4706 11-20: opener raises partner's 2-level major after his reopening double (support and extras)
-//   off sac       -                  natural                    4a4abe4 11-18: competitive bidding
-//   off sacm      -                  natural                    r30 comp30 12-03: no sacrifice against their four of a minor (not game): cp +365/+347 per 200k, DD +936
-//   off sacn      -                  natural                    r30 comp30 12-03: no sacrifice against their notrump game: cp +1127/+1397 per 200k, DD +2468
-//   off six2n     -                  resp1mReb                  7bae197 11-28: six2n, j4m, j3n (+j3n6 answer); js1n/js20 dropped
-//   off six5      -                  ntSystem                   1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
-//   off sixn      -                  resp1mReb                  e8f64f5 11-28: r6n, nsf4, sixn; c26 and six6b dropped
-//   off slamask   -                  slamAsk                    a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off slamzone  -                  slamZone                   a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
 //   off slow      -                  natMean,natural            r4 f49a89d 11-18: round 4 WIP: basebid4 fixture, slow raise in GF major fits, slam thres...
-//   off slowm     -                  natMean,natural            r4 b353aff 11-18: round 4 WIP: slow raise in game-forcing minor fits
-//   off sq4       -                  ntSystem                   r26 slam26 12-03: Stayman, major shown, no fit: 6NT or 3NT, no 4NT (read as RKCB for that major)
 //   off sq4r      -                  ntSystem                   r27 bid27 12-03: 1NT/2NT Stayman, major: 4NT is quantitative (no fit); with a fit the other major asks for four of the major, then RKCB
 //   off supx      -                  compMore                   4a4abe4 11-18: competitive bidding
-//   off szo       -                  slamZone                   e3a7776 11-28: szo (slam try despite an open side suit at 33+ slam points)
-//   off szo2      -                  natural                    264d24b 11-28: szo2 (natural bidding: slam despite an open side suit at 33+ slam poin...
-//   off szo2k     -                  natural                    3a0d84d 11-28: szo2k (natural slam with an open side suit only through key cards, no ...
 //   off v2c       -                  vulK                       (vulK sub-switch: c=only when we are vulnerable)
 //   off v2cL      -                  vulK                       (vulK sub-switch: L=only when they alone are vulnerable)
 //   off v2cS      -                  vulK                       (vulK sub-switch: S=only when we are vulnerable)
 //   off vovc      -                  vulK                       (vulK sub-switch: c=only when we are vulnerable)
 //   off vovcL     -                  vulK                       (vulK sub-switch: L=only when they alone are vulnerable)
 //   off vovcS     -                  vulK                       (vulK sub-switch: S=only when we are vulnerable)
-//   off vpen      -                  natural                    4a4abe4 11-18: competitive bidding
 //   off vpre      -                  vulK                       (vulK sub-switch: e=only when we are vulnerable)
 //   off vpreL     -                  vulK                       (vulK sub-switch: L=only when they alone are vulnerable)
 //   off vpreS     -                  vulK                       (vulK sub-switch: S=only when we are vulnerable)
@@ -252,21 +184,10 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off vwjo      -                  vulK                       (vulK sub-switch: o=only when we are vulnerable)
 //   off vwjoL     -                  vulK                       (vulK sub-switch: L=only when they alone are vulnerable)
 //   off vwjoS     -                  vulK                       (vulK sub-switch: S=only when we are vulnerable)
-//   off w27       -                  openingTable               r5 09e8dcb 11-18: round 5 (WIP): weak two with a seven-card suit too weak for the three ...
-//   off waste     -                  slamVal                    a01975e 11-18: constructive bidding (slam valuation, control bids, jump shifts, game ...
-//   off wj6       -                  compDirect                 r5 ac09564 11-18: round 5 (WIP): three-level weak jump overcall on a good six-card minor...
-//   off xconv     -                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off xfln      -                  judgeX                     r17 d8a9c54 11-28: gq4 quantitative 4NT in 2/1 auctions (opt-in knob, not a measured win)...
-//   off xlong     -                  agg                        c699b19 11-20: a double followed by the doubler's own suit no longer promises support...
 //   off xneg4     -                  respComp                   r29 sysfix29: a negative double that would lack the major it promises raises opener's minor with four instead (8-10)
-//   off xown      -                  doublerRebid               abb0317 11-20: 4M raise on three trumps over their 3-level-or-higher overcall; a take...
 //   off xpass     -                  compMore                   4a4abe4 11-18: competitive bidding
-//   off xpass2    -                  compMore                   r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   off xpull     -                  compMore                   r30 comp30 12-03: partner's 3+-level penalty double is pulled with 0-1 trumps and a 6+ suit (or a void and a 5+ suit): cp +1018/+1273 per 200k, DD +1564
-//   off xreb      -                  compMore                   r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
-//   off xstrong   -                  dblMeaning,compMore        r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
-//   off xxlong    -                  runFromXX                  r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
-//   off xxrun     -                  compMore                   r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
 // END KNOB REGISTRY
 
 // ---- Hand evaluation ----
@@ -337,7 +258,7 @@ function agg(ms) { // what a seat has shown with all its calls
   // the double's promise of support for the other suits no longer stands
   // (speed: index loops; the same as findIndex, some and entries())
   let xi = -1, xVoid = false;
-  if (!BID_OFF('xlong')) for (let j = 0; j < ms.length; j++) { const m = ms[j]; if (m && m.tag === 'xto') { xi = j; break; } }
+  for (let j = 0; j < ms.length; j++) { const m = ms[j]; if (m && m.tag === 'xto') { xi = j; break; } }
   if (xi >= 0) for (let j = xi + 1; j < ms.length; j++) { const m = ms[j]; if (m && !m.agree && (m.mn.S >= 5 || m.mn.H >= 5 || m.mn.D >= 5 || m.mn.C >= 5)) { xVoid = true; break; } }
   for (let j = 0; j < ms.length; j++) {
     const m = ms[j];
@@ -387,10 +308,10 @@ function mkCtx(prefix, seat, metas, vul) { // (speed) one pass over the prefix; 
   let gf = false;
   for (const x of ours) if (x.m && x.m.f === 2) { gf = true; break; }
   // our strong 2♣ opening forces to game once they have come in
-  if (!quiet && first && first.call === '2C' && sameSide(first.by, seat) && first.m && first.m.art && !BID_OFF('int2c')) gf = true;
+  if (!quiet && first && first.call === '2C' && sameSide(first.by, seat) && first.m && first.m.art) gf = true;
   const pLast = pards[pards.length - 1] || null, myLast = mine[mine.length - 1] || null;
   const forced = !!pLast && pLast.m && pLast.m.f >= 1 && (rhoCall === 'P' || rhoCall === 'X') && !items.some(x => x.by === seat && x.i > pLast.i);
-  const oppSuits = SUITS.filter(s => O.mn[s] >= 4 || theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art)));
+  const oppSuits = SUITS.filter(s => O.mn[s] >= 4 || natIn(theirs, s));
   // agreed trump: the latest call that agreed one, else a known 8-card fit (majors first)
   let agree = null;
   for (const x of ours) if (x.m && x.m.agree) agree = x.m.agree;
@@ -421,7 +342,7 @@ const ourGame = ctx => { const lb = ctx.lb; return lb && sameSide(lb.by, ctx.sea
 // ---- Doubles: what they mean is fixed by the auction ----
 function dblMeaning(ctx) {
   const lb = ctx.lb, lv = +lb.call[0], st = lb.call[1];
-  const unbidM = ['H', 'S'].filter(s => !ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art)) && !ctx.oppSuits.includes(s));
+  const unbidM = ['H', 'S'].filter(s => !natIn(ctx.ours, s) && !ctx.oppSuits.includes(s));
   const theirMeta = lb.m || ANY();
   const ourBids = ctx.ours.filter(x => bidValue(x.call) >= 0);
   if (theirMeta.art && st !== 'N' && (lv <= 3 || (!BID_OFF('kci') && (theirMeta.tag === 'kback' || theirMeta.tag === 'kcask'))) && !(theirMeta.mn[st] >= 2) && lb.by === ctx.rho) return MM(6, 37, { mn: { [st]: 5 }, a: `Lead-directing: good ${SNAME[st]}`, t: 'xlead' }); // (r32 kci: also over their four-level key-card or control ask)
@@ -451,7 +372,7 @@ function dblMeaning(ctx) {
     return MM(lv === 2 ? 7 : 9, 37, { mx: { [st]: 3 }, a: 'Responsive double: values, no clear suit to bid', t: 'xresp' });
   // partner overcalled, they raised: responsive too (the two unbid suits, no fit for partner)
   const pO = ctx.pLast && ctx.pards.length === 1 && bidValue(ctx.pLast.call) >= 0 && ctx.pLast.m && ctx.pLast.m.tag === 'ovc';
-  if (pO && !BID_OFF('resp2') && !ctx.mine.some(x => x.call !== 'P') && ourBids.length === 1 && lv <= 3 && lb.by === ctx.rho && ctx.theirs.filter(x => bidValue(x.call) >= 0 && x.call[1] === st).length >= 2) {
+  if (pO && !ctx.mine.some(x => x.call !== 'P') && ourBids.length === 1 && lv <= 3 && lb.by === ctx.rho && ctx.theirs.filter(x => bidValue(x.call) >= 0 && x.call[1] === st).length >= 2) {
     const ps = ctx.pLast.call[1], two = SUITS.filter(s => s !== st && s !== ps);
     return MM(8, 37, { mx: { [ps]: 2 }, mn: Object.fromEntries(two.map(s => [s, 4])), a: `Responsive double: ${SNAME[two[0]]} and ${SNAME[two[1]]}, no fit for ${SNAME[ps]}`, t: 'xresp' });
   }
@@ -459,7 +380,7 @@ function dblMeaning(ctx) {
   if (ctx.first && ctx.first.by === ctx.seat && ourBids.length === 1 && ctx.pards.length === 0 && lv <= 2 && ctx.rhoCall === 'P' && lb.by === ctx.lho && ctx.theirs.length === 1)
     return MM(12, 37, { mx: { [st]: 2 }, a: 'Reopening double: takeout, short in their suit', t: 'xreopen' });
   // I opened, partner passed, RHO came in: takeout with a strong hand
-  if (!BID_OFF('xstrong') && ctx.first && ctx.first.by === ctx.seat && ourBids.length === 1 && ctx.pards.length === 0 && lv <= 2 && lb.by === ctx.rho && ctx.theirs.length === 1 && ctx.mine.length === 1)
+  if (ctx.first && ctx.first.by === ctx.seat && ourBids.length === 1 && ctx.pards.length === 0 && lv <= 2 && lb.by === ctx.rho && ctx.theirs.length === 1 && ctx.mine.length === 1)
     return MM(16, 37, { mx: { [st]: 2 }, a: 'Takeout double: strong hand (16+), short in their suit', t: 'xreopen' });
   // round 18 (xpn): the robots' judgement doubles (judgeX) count defensive tricks, not trumps (half of them hold 0-2), so
   // the double shows no trump length; read as 3+ it made the doubler's partner find a "fit" in their suit and bid it
@@ -491,10 +412,10 @@ function humanMean(ctx, call) {
   if (BID_OFF('hum') || !ctx.first || bidValue(call) < 0) return null;
   const lv = +call[0], st = call[1], jump = lv - ctx.cheap(st), op = ctx.first, t = op.call[1];
   const myBids = ctx.mine.filter(x => bidValue(x.call) >= 0);
-  const ourSuit = ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art));
+  const ourSuit = natIn(ctx.ours, st);
   const theyOnce = ctx.theirs.length === 1 && ctx.theirs[0].by === ctx.rho && ctx.rhoCall !== 'P';
   // their suit, which our side has not bid or shown: a cue bid, strong and forcing (says nothing about the suit)
-  if (st !== 'N' && ctx.theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art)) && !ourSuit && !ctx.Me.mn[st] && !ctx.P.mn[st] && lv < gameLevel(st) && !BID_OFF('humcue'))
+  if (st !== 'N' && natIn(ctx.theirs, st) && !ourSuit && !ctx.Me.mn[st] && !ctx.P.mn[st] && lv < gameLevel(st))
     return MM(ctx.mine.length ? Math.max(ctx.Me.lo, 13) : 13, 37, { art: true, f: 1, a: 'Cue bid: a strong hand, forcing', t: 'hcue' });
   // Also read a natural 3M over partner's direct 1NT overcall, where transfers are already on.
   const nb = lv === 3 && st !== 'N' ? ntBase(ctx) : null;
@@ -561,7 +482,7 @@ function natMean(ctx, call) {
     if (lv === 4 && ctx.ours.length === 4 && ctx.seq[3] === '3' + st) return MM(Me.lo, 37, { mn: { [st]: 4 } });
   }
   // game forcing, a cheap raise of partner's major when game was there to bid: slam interest (fast arrival)
-  if (pShown && (MAJ(st) || (lv >= 3 && !BID_OFF('slowm'))) && !BID_OFF('slow') && ctx.quiet && ctx.gf && !ourGame(ctx) && lv === ctx.cheap(st) && lv < gameLevel(st) && ctx.ok(gameLevel(st) + st) && !ctx.ours.some(x => x.m && x.m.agree === st) && pBid)
+  if (pShown && (MAJ(st) || (lv >= 3)) && !BID_OFF('slow') && ctx.quiet && ctx.gf && !ourGame(ctx) && lv === ctx.cheap(st) && lv < gameLevel(st) && ctx.ok(gameLevel(st) + st) && !ctx.ours.some(x => x.m && x.m.agree === st) && pBid)
     return MM(Me.lo + 3, 37, { mn: { [st]: Math.max(3, 8 - P.mn[st]) }, agree: st, f: 2, t: 'slow' });
   if (pShown) return MM(Me.lo, 37, { mn: { [st]: Math.max(3, 8 - P.mn[st]) }, agree: st });
   if (myBids.some(x => x.call[1] === st && !(x.m && x.m.art))) return MM(Me.lo, 37, { mn: { [st]: Math.min(7, Math.max(Me.mn[st] + 1, 6)) } });
@@ -593,9 +514,8 @@ function openingTable(ctx) {
   if (pos <= 3) {
     const otherOK = (h, s) => !MAJ(s) || h.L[otherM(s)] <= 3;
     const vk = vulK(ctx, 'vpre'), pq = (h, s) => hon(h, s, 'AKQ') >= 1; // favourable vulnerability: a point lighter (sounder when vulnerable measured worse)
-    const w27 = !BID_OFF('w27'); // a seven-card suit too weak for the three level (fewer than 3 honour points in it) opens a weak two
-    for (const s of ['S', 'H', 'D']) T.push(T_('2' + s, h => h.L[s] === 6 && h.H >= (vk < 0 ? 4 : 5) && h.H <= 10 && h.sp[s] >= 3 && pq(h, s) && otherOK(h, s), MM(5, 10, { mn: { [s]: 6 }, mx: { [s]: w27 ? 7 : 6 }, a: `Weak two: 6${w27 ? ' (rarely 7)' : ''} ${SNAME[s]}, 5-10 points`, t: 'weak2' })));
-    if (w27) for (const s of ['S', 'H', 'D']) T.push(T_('2' + s, h => h.L[s] === 7 && h.H >= 5 && h.H <= 9 && h.sp[s] < 3 && hon(h, s, 'AKQJ') >= 1 && otherOK(h, s), MM(5, 10, { mn: { [s]: 6 }, mx: { [s]: 7 }, t: 'weak2' })));
+    for (const s of ['S', 'H', 'D']) T.push(T_('2' + s, h => h.L[s] === 6 && h.H >= (vk < 0 ? 4 : 5) && h.H <= 10 && h.sp[s] >= 3 && pq(h, s) && otherOK(h, s), MM(5, 10, { mn: { [s]: 6 }, mx: { [s]: 7 }, a: `Weak two: 6 (rarely 7) ${SNAME[s]}, 5-10 points`, t: 'weak2' })));
+    for (const s of ['S', 'H', 'D']) T.push(T_('2' + s, h => h.L[s] === 7 /* a seven-card suit too weak for the three level opens a weak two */ && h.H >= 5 && h.H <= 9 && h.sp[s] < 3 && hon(h, s, 'AKQJ') >= 1 && otherOK(h, s), MM(5, 10, { mn: { [s]: 6 }, mx: { [s]: 7 }, t: 'weak2' })));
     for (const s of ['S', 'H']) T.push(T_('4' + s, h => h.L[s] >= 8 && h.H <= 11, MM(4, 11, { mn: { [s]: 8 }, t: 'pre' })));
     // not vulnerable, 3♣ also on a good six-card suit (there is no weak 2♣), without a four-card major
     if (!BID_OFF('p6c')) T.push(T_('3C', h => h.L.C === 6 && h.sh[1] <= 4 && h.H >= 5 && h.H <= 9 && h.sp.C >= 4 && vk <= 0 && h.L.H < 4 && h.L.S < 4, MM(5, 10, { mn: { C: 6 }, t: 'pre' })));
@@ -620,9 +540,8 @@ function resp1M(ctx) {
   T.push(T_('4' + t, h => (h.L[t] >= 5 && h.H <= 9 && h.H >= 3 && (h.sh[3] <= 1 || h.L[t] >= 6)) || (ph && h.L[t] >= 3 && supPts(h, t) >= 13), MM(3, 12, { mn: { [t]: 4 }, agree: t, t: 'pre' })));
   T.push(T_('3' + t, h => (h.L[t] >= 4 || (ph && h.L[t] >= 3)) && supPts(h, t) >= 10 && h.H <= 12 && h.H >= 8, MM(8, 12, { mn: { [t]: ph ? 3 : 4 }, agree: t, inv: true, t: 'limit', a: 'Limit raise: invites game' })));
   // round 29 (rsp4): four trumps, 4-7 HCP and more than 10 support points (no limit raise below 8 HCP) raise too, not 1NT (at most 3 trumps)
-  const r4 = !BID_OFF('rsp4');
-  T.push(T_('2' + t, h => h.L[t] >= 3 && supPts(h, t) >= 6 && (supPts(h, t) <= 10 || (r4 && h.L[t] >= 4 && h.H <= 7)) && h.H >= 4 && h.H <= 10, MM(4, 10, { mn: { [t]: 3 }, agree: t, t: 'raise' })));
-  const two1 = !ph || BID_OFF('ph21'); // round 29 (ph21): a passed hand's two-level new suit is not read as 2/1 game forcing
+  T.push(T_('2' + t, h => h.L[t] >= 3 && supPts(h, t) >= 6 && (supPts(h, t) <= 10 || (h.L[t] >= 4 && h.H <= 7)) && h.H >= 4 && h.H <= 10, MM(4, 10, { mn: { [t]: 3 }, agree: t, t: 'raise' })));
+  const two1 = !ph; // round 29: a passed hand's two-level new suit is not read as 2/1 game forcing
   if (t === 'H') {
     if (two1) for (const m of ['D', 'C']) T.push(T_('2' + m, h => gfOK(h) && h.L[m] >= 5 && h.L[m] > h.L.S && h.L[m] >= h.L[m === 'D' ? 'C' : 'D'], MM(12, 37, { mn: { [m]: m === 'C' ? 3 : 4 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
     if (two1) T.push(T_('2C', h => gfOK(h) && h.L.H >= 3 && h.L.C >= 3 && h.L.C >= h.L.D, MM(12, 37, { mn: { C: 3 }, f: 2, a: 'Two over one: game forcing', t: '21' })));
@@ -666,6 +585,7 @@ function resp1m(ctx) {
   T.push(T_('P', () => true, MM(0, 5)));
   return T;
 }
+const byLen = (h, ss) => ss.slice().sort((a, b) => (h.L[b] + (MAJ(b) ? 0.5 : 0)) - (h.L[a] + (MAJ(a) ? 0.5 : 0))); // longest first, a major before a minor of the same length
 function longest(h, ex = []) { let b = null; for (const s of ['S', 'H', 'D', 'C']) if (!ex.includes(s) && (!b || h.L[s] > h.L[b])) b = s; return b; }
 
 // opener's rebid after 1M - 1NT
@@ -820,8 +740,8 @@ function reb1m(ctx) { // opener after 1m - response
     T.push(T_('P', () => true, MM(11, 14)));
     return T;
   }
-  if (c1 === '2N') return [...(BID_OFF('q4') ? [] : [T_('4N', h => h.H >= 19 && h.semi, MM(19, 21, { t: 'quant', a: 'Quantitative: invites 6NT' }))]), T_('3N', h => h.H >= 13 || (h.H >= 12 && h.L[t] >= 6), MM(13, 18)), T_('3' + t, h => h.L[t] >= 6, MM(11, 12, { mn: { [t]: 6 } })), T_('P', () => true, MM(11, 12))];
-  if (c1 === '3N') return BID_OFF('q4') ? [T_('P', () => true, ANY())] : [ // 13-15 balanced opposite: slam on combined points
+  if (c1 === '2N') return [T_('4N', h => h.H >= 19 && h.semi, MM(19, 21, { t: 'quant', a: 'Quantitative: invites 6NT' })), T_('3N', h => h.H >= 13 || (h.H >= 12 && h.L[t] >= 6), MM(13, 18)), T_('3' + t, h => h.L[t] >= 6, MM(11, 12, { mn: { [t]: 6 } })), T_('P', () => true, MM(11, 12))];
+  if (c1 === '3N') return [ // 13-15 balanced opposite: slam on combined points
     T_('6N', h => h.H >= 19, MM(19, 21)),
     T_('4N', h => h.H >= 17 && h.semi, MM(17, 18, { t: 'quant', a: 'Quantitative: invites 6NT' })),
     T_('P', () => true, ANY())];
@@ -833,9 +753,9 @@ function reb1m(ctx) { // opener after 1m - response
     T.push(T_('3' + r, h => h.L[r] >= 4 && supPts(h, r) >= (BID_K('o2i') ?? 17), MM((BID_K('r2m') ?? 1) ? (BID_K('o2i') ?? 17) - 1 : 15, (BID_K('r2m') ?? 1) ? (BID_K('o2g') ?? 19) - 2 : 18, { mn: { [r]: 4 }, agree: r, inv: true, a: 'Invites game' })));
     T.push(T_('2' + r, h => h.L[r] >= 4, MM(11, 15, { mn: { [r]: 4 }, agree: r })));
   }
-  if (!BID_OFF('jumpshift')) for (const s of ['S', 'H', 'D', 'C']) if (s !== t && s !== r && ctx.cheap(s) + 1 <= 3 && !(s === 'S' && ctx.cheap(s) === 1 && t === 'H')) // jump shift: 19+ (17+ with 4 losers), read 18-21, game forcing
+  for (const s of ['S', 'H', 'D', 'C']) if (s !== t && s !== r && ctx.cheap(s) + 1 <= 3 && !(s === 'S' && ctx.cheap(s) === 1 && t === 'H')) // jump shift: 19+ (17+ with 4 losers), read 18-21, game forcing
     T.push(T_((ctx.cheap(s) + 1) + s, h => h.L[s] >= 4 && h.L[t] >= 4 && !h.semi && (h.H >= 19 || (h.H >= 17 && ltc(h) <= 4)) && longest(h, [t]) === s, MM(18, 21, { mn: { [s]: 4, [t]: 4 }, f: 2, a: 'Jump shift: 18+ points, game forcing', t: 'js' })));
-  for (const s of ['H', 'S']) if (s !== r && ctx.ok('1' + s) && bidValue('1' + s) > bidValue(c1)) T.push(T_('1' + s, h => h.L[s] >= 4 && !(h.bal && h.H >= 18 && h.H <= 19 && !BID_OFF('2nt1819')), MM(11, 21, { mn: { [s]: 4 } })));
+  for (const s of ['H', 'S']) if (s !== r && ctx.ok('1' + s) && bidValue('1' + s) > bidValue(c1)) T.push(T_('1' + s, h => h.L[s] >= 4 && !(h.bal && h.H >= 18 && h.H <= 19), MM(11, 21, { mn: { [s]: 4 } })));
   if (r === 'D') T.push(T_('2D', h => h.L.D >= 4 && !h.bal && h.H <= 15, MM(11, 15, { mn: { D: 4 }, agree: 'D' })));
   T.push(T_('2N', h => h.semi && h.H >= 18 && h.H <= 19, MM(18, 19, { bal: true, nt: true })));
   T.push(T_('1N', h => h.semi && h.H <= 14, MM(11, 14, { bal: true, nt: true, mx: MAJ(r) ? { [r]: 3 } : {} })));
@@ -843,8 +763,8 @@ function reb1m(ctx) { // opener after 1m - response
     if (ctx.ok('1' + s)) continue; // could have been bid at the one level
     T.push(T_('2' + s, h => h.L[s] >= 4 && h.L[t] > h.L[s] && h.H >= 16, MM(16, 21, { mn: { [s]: 4, [t]: 5 }, f: 1, t: 'reverse', a: 'Reverse: 16+ points, forcing one round' })));
   }
-  if (MAJ(t) && !BID_OFF('j4m')) T.push(T_('4' + t, h => h.L[t] >= 6 && h.H >= (BID_K('j4m') ?? 19), MM(BID_K('j4m') ?? 19, 21, { mn: { [t]: 6 } }))); // too strong for the 3M invitation
-  if (MIN(t) && !BID_OFF('j3n')) T.push(T_('3N', h => h.L[t] >= 6 && hon(h, t, 'AKQ') >= 2 && h.H >= (BID_K('j3n') ?? 19) && (BID_OFF('j3ns') || SUITS.filter(s => s !== t && s !== r).every(s => stopper(h, s))), MM(BID_K('j3n') ?? 19, 21, { mn: { [t]: 6 }, t: 'j3n' }))); // a long minor, too strong for the 3m invitation
+  if (MAJ(t)) T.push(T_('4' + t, h => h.L[t] >= 6 && h.H >= (BID_K('j4m') ?? 19), MM(BID_K('j4m') ?? 19, 21, { mn: { [t]: 6 } }))); // too strong for the 3M invitation
+  if (MIN(t)) T.push(T_('3N', h => h.L[t] >= 6 && hon(h, t, 'AKQ') >= 2 && h.H >= (BID_K('j3n') ?? 19) && (SUITS.filter(s => s !== t && s !== r).every(s => stopper(h, s))), MM(BID_K('j3n') ?? 19, 21, { mn: { [t]: 6 }, t: 'j3n' }))); // a long minor, too strong for the 3m invitation
   T.push(T_('3' + t, h => h.L[t] >= 6 && h.H >= 15, MM(15, 18, { mn: { [t]: 6 }, inv: true })));
   for (const s of ['C', 'D']) if (s !== t && s !== r && bidValue('2' + s) < bidValue('2' + t)) T.push(T_('2' + s, h => h.L[s] >= 4, MM(11, 18, { mn: { [s]: 4 } })));
   T.push(T_('3' + r, h => MIN(r) && h.L[r] >= 4 && h.H >= 15, MM(15, 18, { mn: { [r]: 4 }, agree: r, inv: true })));
@@ -885,9 +805,9 @@ function resp1mReb(ctx) { // responder's second call after 1m - 1x - rebid (oppo
     return T;
   }
   if (c2 === '3' + r && MAJ(r)) return [T_('4N', h => supPts(h, r) + 16 >= 33 - SD() && openSuits(ctx, h, r) === 0, MM(17, 37, RKO(r))), T_('4' + r, h => supPts(h, r) >= 8, MM(8, 16)), T_('P', () => true, MM(6, 7))];
-  if (c2 === '4' + r) return [T_('4N', h => supPts(h, r) + 19 >= 33 - SD() && (openSuits(ctx, h, r) === 0 || (!BID_OFF('r4o') && supPts(h, r) >= (BID_K('r4o') ?? 15))), MM(14, 37, RKO(r))), T_('P', () => true, ANY())];
+  if (c2 === '4' + r) return [T_('4N', h => supPts(h, r) + 19 >= 33 - SD() && (openSuits(ctx, h, r) === 0 || (supPts(h, r) >= (BID_K('r4o') ?? 15))), MM(14, 37, RKO(r))), T_('P', () => true, ANY())];
   if (c2 === '2N') { // 18-19 balanced
-    if (MAJ(r) && !BID_OFF('six2n')) T.push(T_('6' + r, h => h.L[r] >= 6 && h.H >= (BID_K('six2n') ?? 13), MM(BID_K('six2n') ?? 13, 37, { mn: { [r]: 6 } }))); // slam values opposite 18-19 (4M had no upper limit)
+    if (MAJ(r)) T.push(T_('6' + r, h => h.L[r] >= 6 && h.H >= (BID_K('six2n') ?? 13), MM(BID_K('six2n') ?? 13, 37, { mn: { [r]: 6 } }))); // slam values opposite 18-19 (4M had no upper limit)
     if (MAJ(r)) T.push(T_('4' + r, h => h.L[r] >= 6, MM(6, 12, { mn: { [r]: 6 } })), T_('3' + r, h => h.L[r] >= 5 && !h.bal, MM(6, 37, { mn: { [r]: 5 }, f: 1 })));
     if (r === 'H') T.push(T_('3S', h => h.L.S >= 4 && h.H <= 14, MM(6, 37, { mn: { S: 4 }, f: 1, a: '4 spades (opener may have 4 too)' })));
     T.push(T_('6N', h => h.H >= 15, MM(15, 37)), T_('4N', h => h.H >= 13, MM(13, 14, { t: 'quant', a: 'Quantitative: invites 6NT' })), T_('3N', () => true, MM(6, 12)));
@@ -898,8 +818,8 @@ function resp1mReb(ctx) { // responder's second call after 1m - 1x - rebid (oppo
     if (MAJ(r)) T.push(T_('4' + r, h => h.L[r] >= 6 && h.H >= 7, MM(7, 37)));
     T.push(T_('3N', h => h.H >= 8 && SUITS.filter(s => s !== t).every(s => stopper(h, s) || s === r && h.L[r] >= 4), MM(8, 37)));
     T.push(T_('5' + t, h => h.H >= 10 && h.L[t] >= 2, MM(10, 37)));
-    if (MAJ(r) && !BID_OFF('j3m')) T.push(T_('3' + r, h => h.L[r] >= 5 && h.H >= 8, MM(8, 37, { mn: { [r]: 5 }, f: 1, a: 'Forcing: 5+ cards, asks for 3-card support' })));
-    if (!BID_OFF('j3m')) T.push(T_('3N', h => h.H >= 10, MM(8, 37)));
+    if (MAJ(r)) T.push(T_('3' + r, h => h.L[r] >= 5 && h.H >= 8, MM(8, 37, { mn: { [r]: 5 }, f: 1, a: 'Forcing: 5+ cards, asks for 3-card support' })));
+    T.push(T_('3N', h => h.H >= 10, MM(8, 37)));
     T.push(T_('P', () => true, MM(6, 9)));
     return T;
   }
@@ -922,16 +842,16 @@ function resp1mReb(ctx) { // responder's second call after 1m - 1x - rebid (oppo
     }
   }
   // opener rebid his suit, or showed a lower suit: natural
-  if (!BID_OFF('newsuitf')) for (const x of ['C', 'D', 'H', 'S']) if (x !== t && x !== r && x !== o && x !== f4 && ctx.cheap(x) <= 3 && !(+c2[0] === 1 && MAJ(x) && ctx.cheap(x) === 1)) // a new (third) suit by responder: forcing
+  for (const x of ['C', 'D', 'H', 'S']) if (x !== t && x !== r && x !== o && x !== f4 && ctx.cheap(x) <= 3 && !(+c2[0] === 1 && MAJ(x) && ctx.cheap(x) === 1)) // a new (third) suit by responder: forcing
     T.push(T_(ctx.cheap(x) + x, h => h.H >= 12 && h.L[x] >= (MAJ(x) ? 4 : 5) && !(h.semi && SUITS.filter(s => s !== t && s !== r && s !== o).every(s => stopper(h, s))) && !(MAJ(r) && h.L[r] >= 6), MM(12, 37, { mn: { [x]: MAJ(x) ? 4 : 5 }, f: 1, t: 'nsf' })));
-  if (!BID_OFF('sixn')) T.push(T_('6N', h => h.H >= (BID_K('sixn') ?? 19) && h.semi && SUITS.filter(s => s !== t && s !== r && s !== o).every(s => stopper(h, s)), MM(BID_K('sixn') ?? 19, 37, { nt: true })));
+  T.push(T_('6N', h => h.H >= (BID_K('sixn') ?? 19) && h.semi && SUITS.filter(s => s !== t && s !== r && s !== o).every(s => stopper(h, s)), MM(BID_K('sixn') ?? 19, 37, { nt: true })));
   T.push(T_('3N', h => h.H >= 13 && h.semi && SUITS.filter(s => s !== t && s !== r && s !== o).every(s => stopper(h, s)), MM(13, 16, { nt: true })));
-  if (o === t && !BID_OFF('r3n')) T.push(T_('3N', h => h.H >= 13 && h.L[t] <= 1 && !(MAJ(r) && h.L[r] >= 6) && SUITS.filter(s => s !== t && s !== r).every(s => stopper(h, s)), MM(13, 16, { nt: true }))); // short in opener's suit, the other suits stopped
+  if (o === t) T.push(T_('3N', h => h.H >= 13 && h.L[t] <= 1 && !(MAJ(r) && h.L[r] >= 6) && SUITS.filter(s => s !== t && s !== r).every(s => stopper(h, s)), MM(13, 16, { nt: true }))); // short in opener's suit, the other suits stopped
   T.push(T_('4' + r, h => MAJ(r) && h.L[r] >= 6 && h.H >= 12, MM(12, 16, { mn: { [r]: 6 } })));
   T.push(T_('3' + r, h => h.L[r] >= 6 && h.H >= 10 && h.H <= 12, MM(10, 12, { mn: { [r]: 6 }, inv: true })));
   if (ctx.cheap('N') === 2) T.push(T_(ctx.cheap('N') + 'N', h => h.H >= 11 && h.H <= 12 && h.semi && ctx.cheap('N') === 2, MM(11, 12, { nt: true, inv: true })));
-  if (ctx.cheap('N') === 1 && !BID_OFF('j2n')) T.push(T_('2N', h => h.H >= 11 && h.H <= 12 && h.semi, MM(11, 12, { nt: true, inv: true, a: 'Invites 3NT: 11-12 points' })));
-  T.push(T_('3' + t, h => h.L[t] >= (t === 'C' ? 4 : 4) && h.H >= 10 && h.H <= 12 && ctx.cheap(t) <= 3, MM(10, 12, { mn: { [t]: 4 }, agree: t, inv: true })));
+  if (ctx.cheap('N') === 1) T.push(T_('2N', h => h.H >= 11 && h.H <= 12 && h.semi, MM(11, 12, { nt: true, inv: true, a: 'Invites 3NT: 11-12 points' })));
+  T.push(T_('3' + t, h => h.L[t] >= 4 && h.H >= 10 && h.H <= 12 && ctx.cheap(t) <= 3, MM(10, 12, { mn: { [t]: 4 }, agree: t, inv: true })));
   if (ctx.cheap(r) === 2) T.push(T_('2' + r, h => h.L[r] >= 6 && h.H <= 10, MM(6, 10, { mn: { [r]: 6 } })));
   if (ctx.cheap(t) === 2 && o !== t) T.push(T_('2' + t, h => h.L[t] >= 3 && h.L[t] >= h.L[o] && h.H <= 10, MM(6, 10, { mn: { [t]: 3 } })));
   if (ctx.cheap('N') === 1) T.push(T_('1N', h => h.H <= 10 && h.H >= 6, MM(6, 10, { nt: true })));
@@ -993,8 +913,8 @@ function ntSystem(ctx) {
   const after = ctx.ours.slice(b.k);           // the NT bid and our calls since
   const k = after.length, isOpener = x.by === ctx.seat, c = i => after[i] ? after[i].call : null;
   if (b.interfered) { const lb = !BID_OFF('leb') && lebensohl(ctx, b, after); if (lb !== false) return lb; return (k === 1 && !isOpener) ? ntInterference(ctx, lo) : null; }
-  const ovc2N = !one && !sameSide(ctx.first.by, x.by) && !BID_OFF('o2n'); // over their weak two the 2NT overcaller's partner raises with less
-  const lv = one ? 2 : 3, gf = Math.max(0, (BID_K('ntg') ?? 24) - lo - (ovc2N ? (BID_K('o2n') ?? 2) : 0)), inv = Math.max(0, (BID_K('nti') ?? 23) - lo + (one ? 0 : 0)), ntq = BID_K('ntq') ?? 31, quant = ntq - lo, six = (BID_K('ntq6') ?? ntq) + 1 - lo; // round 16: ntq 30 gained +64/16,000 on tuning but lost -98/32,000 held out
+  const ovc2N = !one && !sameSide(ctx.first.by, x.by); // over their weak two the 2NT overcaller's partner raises with less
+  const lv = one ? 2 : 3, gf = Math.max(0, (BID_K('ntg') ?? 24) - lo - (ovc2N ? (BID_K('o2n') ?? 2) : 0)), inv = Math.max(0, (BID_K('nti') ?? 23) - lo), ntq = BID_K('ntq') ?? 31, quant = ntq - lo, six = (BID_K('ntq6') ?? ntq) + 1 - lo; // round 16: ntq 30 gained +64/16,000 on tuning but lost -98/32,000 held out
   const T = [];
   const trA = s => `Transfer: 5+ ${SNAME[s]}`;
   // round 26 (rks): Texas then key cards three points below the quantitative minimum: 3 below (measured as an offset: -3 +405 ± 120 / 100,000 (s26b),
@@ -1014,7 +934,7 @@ function ntSystem(ctx) {
       T.push(T_('2C', h => h.L.H >= 4 && h.L.S >= 4 && h.L.C <= 1 && h.H < inv, MM(0, 37, { art: true, a: 'Stayman: asks for a 4-card major', t: 'stayman' })));
       T.push(T_('2S', h => (h.L.C >= 6 || h.L.D >= 6) && h.H <= 6, MM(0, 6, { art: true, a: 'Transfer to 3♣: weak with a long minor (passes 3♣ or bids 3♦)', t: 'trC', f: 1 })));
     }
-    if (!BID_OFF('gerber')) T.push(T_('4C', () => false, MM(0, 37, { art: true, f: 1, a: 'Gerber: asks for aces', t: 'gerber' }))); // the robots don't ask, but a human may
+    T.push(T_('4C', () => false, MM(0, 37, { art: true, f: 1, a: 'Gerber: asks for aces', t: 'gerber' }))); // the robots don't ask, but a human may
     T.push(T_('P', h => h.H < inv, MM(0, inv - 1)));
     if (one) T.push(T_('2N', h => h.H < gf, MM(inv, gf - 1, { inv: true, nt: true })));
     T.push(T_('6N', h => h.H >= six + 1, MM(six + 1, 37)));
@@ -1055,7 +975,7 @@ function ntSystem(ctx) {
       if (sup) return [T_('4N', h => h.H + 3 >= quant && h.L[tr] >= 5 && openSuits(ctx, h, tr) === 0, MM(quant - 3, 37, RKO(tr))), T_('4' + tr, h => h.H >= 4 || h.L[tr] >= 6, MM(4, 37)), T_('P', () => true, MM(0, 3))];
       T.push(T_('P', h => h.H < inv, MM(0, inv - 1, { t: 'signoff' })));
       if (tr === 'S') T.push(T_(lv === 2 ? '3H' : '4H', h => h.L.H >= 5 && h.H >= gf, MM(gf, 37, { mn: { H: 5 }, f: 2, t: !one && o2 === '3S' ? 'ntmajors' : '' })));
-      if (!BID_OFF('six5')) T.push(T_('6N', h => h.H >= six + 1 && h.H <= six + 2 && h.L[tr] === 5, MM(six + 1, six + 2, { mn: { [tr]: 5 } }))); // too strong for the 4NT invite, short of a grand: 6NT (a 5NT pick-a-slam measured no better and a partner who does not know it passes 5NT)
+      T.push(T_('6N', h => h.H >= six + 1 && h.H <= six + 2 && h.L[tr] === 5, MM(six + 1, six + 2, { mn: { [tr]: 5 } }))); // too strong for the 4NT invite, short of a grand: 6NT (a 5NT pick-a-slam measured no better and a partner who does not know it passes 5NT)
       T.push(T_('4N', h => h.H >= quant && h.L[tr] === 5, MM(quant, six, { mn: { [tr]: 5 }, t: 'quant5', trump: tr, a: 'Quantitative: invites 6NT (5-card suit)' })));
       if (lv === 2) T.push(T_('3' + tr, h => h.L[tr] >= 6 && h.H < gf, MM(inv, gf - 1, { mn: { [tr]: 6 }, inv: true })));
       if (lv === 2) T.push(T_('2N', h => h.H < gf, MM(inv, gf - 1, { inv: true, mx: { [tr]: 5 } })));
@@ -1080,14 +1000,13 @@ function ntSystem(ctx) {
         if (one) T.push(T_('2N', h => h.H < gf, MM(inv, gf - 1, { inv: true })));
         // round 26 (sq4): no fit for the major shown: 4NT would be read as key-card Blackwood for it (and slam was then
         // placed in a 4-2 fit: 2C 2D 2N 3C 3H 4N 5D 6H), so bid 6NT on slam values, else 3NT
-        if (!BID_OFF('sq4')) T.push(T_('6N', h => h.H >= quant + (BID_K('sq4') ?? 1), MM(quant + (BID_K('sq4') ?? 1), 37)));
-        else T.push(T_('4N', h => h.H >= quant, MM(quant, six, { t: 'quant', a: 'Quantitative: invites 6NT' })));
+        T.push(T_('6N', h => h.H >= quant + (BID_K('sq4') ?? 1), MM(quant + (BID_K('sq4') ?? 1), 37)));
         // round 27 (sq4q): with sq4r a quantitative 4NT is free again: bid it on the quantitative minimum (sq4q = 1; +195 ± 86 and
         // +235 ± 81 / 300,000 DD on b27a/b27b), 3NT below it; 6NT stays the jump with more (sq4)
-        const q4 = BID_OFF('sq4') || BID_OFF('sq4r') ? 0 : BID_K('sq4q') ?? 1, q6 = quant + (BID_K('sq4') ?? 1);
+        const q4 = BID_OFF('sq4r') ? 0 : BID_K('sq4q') ?? 1, q6 = quant + (BID_K('sq4') ?? 1);
         if (q4 && quant + q4 - 1 < q6) T.push(T_('4N', h => h.H >= quant + q4 - 1 && h.L[shown] <= 3, MM(quant + q4 - 1, q6 - 1, { mx: { [shown]: 3 }, t: 'quant', a: 'Quantitative: invites 6NT' })));
-        T.push(T_('3N', () => true, MM(gf, BID_OFF('sq4') ? quant - 1 : q4 && quant + q4 - 1 < q6 ? quant + q4 - 2 : q6 - 1))); // with sq4 the 3NT hands reach up to just below the 6NT jump (or the 4NT invitation)
-        if (!BID_OFF('sq4') && !BID_OFF('sq4r') && !(q4 && quant + q4 - 1 < q6)) T.push(T_('4N', () => false, MM(quant, six, { mx: { [shown]: 3 }, t: 'quant', a: 'Quantitative: invites 6NT' }))); // the robots don't bid it, but a person may
+        T.push(T_('3N', () => true, MM(gf, q4 && quant + q4 - 1 < q6 ? quant + q4 - 2 : q6 - 1))); // the 3NT hands reach up to just below the 6NT jump (or the 4NT invitation)
+        if (!BID_OFF('sq4r') && !(q4 && quant + q4 - 1 < q6)) T.push(T_('4N', () => false, MM(quant, six, { mx: { [shown]: 3 }, t: 'quant', a: 'Quantitative: invites 6NT' }))); // the robots don't bid it, but a person may
         return T;
       }
       // no major
@@ -1245,7 +1164,7 @@ function reb2C(ctx) {
   // round 19 (p2c): after a positive response, notrump at the cheapest level shows a balanced 22+ (it read as a natural
   // 19+, so responder with a positive passed 3NT with slam values: 2C 3D 3N P with 23 + 9). Double dummy
   // (tests/bidslam19.js): r19a +249 ± 91 / 200,000 deals, r19b +251 ± 110 / 300,000 (167 + 245 auctions changed)
-  if (ctx.seq[1] !== '2D' && !BID_OFF('p2c') && ctx.pLast.m && ctx.pLast.m.f === 2 && /^(2[HS]|3[CD])$/.test(ctx.seq[1])) {
+  if (ctx.seq[1] !== '2D' && ctx.pLast.m && ctx.pLast.m.f === 2 && /^(2[HS]|3[CD])$/.test(ctx.seq[1])) {
     const s = ctx.seq[1][1], n = ctx.cheap('N') + 'N';
     return [T_(n, h => h.bal && !(MAJ(s) && h.L[s] >= 3), MM(22, 27, { bal: true, nt: true, a: 'Balanced, 22-27 points' }))];
   }
@@ -1253,9 +1172,8 @@ function reb2C(ctx) {
   const T = [];
   T.push(T_('2N', h => h.bal && h.H <= 24, MM(22, 24, { bal: true, nt: true, a: '22-24 points, balanced' })));
   T.push(T_('3N', h => h.bal && h.H <= 27, MM(25, 27, { bal: true, nt: true, a: '25-27 points, balanced' })));
-  const best = h => { const s = longest(h); return h.L[s] >= 5 ? s : (['C', 'D', 'H', 'S'].find(x => h.L[x] === 4 && x !== s) ? s : s); };
-  for (const s of ['H', 'S']) T.push(T_('2' + s, h => best(h) === s, MM(20, 37, { mn: { [s]: 5 }, f: 2 })));
-  for (const s of ['C', 'D']) T.push(T_('3' + s, h => best(h) === s, MM(20, 37, { mn: { [s]: 5 }, f: 2 })));
+  for (const s of ['H', 'S']) T.push(T_('2' + s, h => longest(h) === s, MM(20, 37, { mn: { [s]: 5 }, f: 2 })));
+  for (const s of ['C', 'D']) T.push(T_('3' + s, h => longest(h) === s, MM(20, 37, { mn: { [s]: 5 }, f: 2 })));
   T.push(T_('2N', () => true, MM(22, 24, { bal: true, nt: true, a: '22-24 points, balanced' })));
   return T;
 }
@@ -1268,7 +1186,7 @@ function resp2C2(ctx) { // responder after 2C - 2D - suit
   } else T.push(T_('4' + s, h => h.L[s] >= 4 && h.H >= 4, MM(4, 37, { mn: { [s]: 4 }, agree: s })));
   const neg = r === '3C' ? '3D' : '3C'; // (2C-2D-3D has no cheap second negative: 3H as one measured -39 ± 85 / 300,000 DD, round 27)
   if (bidValue(neg) > bidValue(r)) T.push(T_(neg, h => h.H <= 3, MM(0, 3, { art: true, a: 'Second negative: 0-3 points', t: 'neg2' })));
-  for (const x of ['S', 'H', 'D']) if (x !== s && ctx.cheap(x) <= 3 && !(ctx.cheap(x) + x === neg && bidValue(neg) > bidValue(r) && !BID_OFF('neg2n'))) T.push(T_(ctx.cheap(x) + x, h => h.L[x] >= 5 && hon(h, x) >= 1 && h.H >= 4, MM(4, 37, { mn: { [x]: 5 } })));
+  for (const x of ['S', 'H', 'D']) if (x !== s && ctx.cheap(x) <= 3 && !(ctx.cheap(x) + x === neg && bidValue(neg) > bidValue(r))) T.push(T_(ctx.cheap(x) + x, h => h.L[x] >= 5 && hon(h, x) >= 1 && h.H >= 4, MM(4, 37, { mn: { [x]: 5 } })));
   T.push(T_(ctx.cheap('N') + 'N', () => true, MM(4, 37, { nt: true })));
   return T;
 }
@@ -1357,7 +1275,7 @@ function compDirect(ctx) { // they opened; our side has only passed so far
   const unbid = SUITS.filter(s => !their.includes(s));
   const shortOK = h => their.every(s => h.L[s] <= 2) && unbid.every(s => h.L[s] >= 3) || (h.L[st] <= 1 && unbid.filter(s => h.L[s] >= 3).length >= unbid.length - 1 && unbid.every(s => h.L[s] >= 2));
   const xm = st !== 'N' ? dblMeaning(ctx) : null;
-  if (lb.call === '2C' && lb.m && lb.m.art && ctx.theirs.length === 1 && !BID_OFF('def2c')) { // over their strong 2♣: preemptive suits, X = clubs
+  if (lb.call === '2C' && lb.m && lb.m.art && ctx.theirs.length === 1) { // over their strong 2♣: preemptive suits, X = clubs
     const vk = vulK(ctx, 'v2c');
     T.push(T_('X', h => h.L.C >= 5 && hon(h, 'C', 'AKQJ') >= 2 && h.H >= 6, dblMeaning(ctx)));
     for (const s of ['S', 'H', 'D']) T.push(T_('3' + s, h => h.L[s] >= 7 && hon(h, s, 'AKQJT') >= 2 && h.H <= 10 && vk < 2, MM(3, 10, { mn: { [s]: 7 }, a: 'Preemptive', t: 'wjo' })));
@@ -1368,7 +1286,7 @@ function compDirect(ctx) { // they opened; our side has only passed so far
   }
   if (st === 'N') { // over their notrump
     if (lv === 1) T.push(T_('X', h => h.H >= (balancing ? 13 : 15) && h.sh[0] <= 5 && h.sh[1] <= 4, dblMeaning(ctx)));
-    for (const s of ['S', 'H', 'D', 'C']) if (ctx.cheap(s) <= 3) T.push(T_(ctx.cheap(s) + s, h => (BID_OFF('ntovs') || !ctx.oppSuits.includes(s)) && (h.L[s] >= 6 && h.H >= (ctx.cheap(s) >= 3 ? 10 : 7) || (h.L[s] >= 5 && goodSuit(h, s) && h.H >= 9 && ctx.cheap(s) === 2 && h.sh[1] >= 4 && longest(h) === s)), MM(7, 15, { mn: { [s]: 5 } })));
+    for (const s of ['S', 'H', 'D', 'C']) if (ctx.cheap(s) <= 3) T.push(T_(ctx.cheap(s) + s, h => (!ctx.oppSuits.includes(s)) && (h.L[s] >= 6 && h.H >= (ctx.cheap(s) >= 3 ? 10 : 7) || (h.L[s] >= 5 && goodSuit(h, s) && h.H >= 9 && ctx.cheap(s) === 2 && h.sh[1] >= 4 && longest(h) === s)), MM(7, 15, { mn: { [s]: 5 } })));
     T.push(T_('P', () => true, ANY()));
     return T;
   }
@@ -1395,7 +1313,7 @@ function compDirect(ctx) { // they opened; our side has only passed so far
   if (ctx.cheap('N') === 3 && lv >= 3) T.push(T_('3N', h => h.H >= 16 && stopper(h, st), MM(16, 37, { nt: true })));
   for (const s of unbid) {
     const l = lvl(s);
-    if (l <= 2 && lv <= 2 && ctx.ok((l + 1) + s) && l + 1 <= 3) T.push(T_((l + 1) + s, h => h.L[s] >= (l + 1 === 3 && !(!BID_OFF('wj6') && MIN(s) && vw <= 0 && h.sp[s] >= 4) ? 7 : 6) && h.H >= (vw < 0 ? 4 : 5) && h.H <= 10 && longest(h, their) === s && hon(h, s, 'AKQJ') >= 2, MM(5, 10, { mn: { [s]: 6 }, a: 'Weak jump overcall', t: 'wjo' })));
+    if (l <= 2 && lv <= 2 && ctx.ok((l + 1) + s) && l + 1 <= 3) T.push(T_((l + 1) + s, h => h.L[s] >= (l + 1 === 3 && !(MIN(s) && vw <= 0 && h.sp[s] >= 4) ? 7 : 6) && h.H >= (vw < 0 ? 4 : 5) && h.H <= 10 && longest(h, their) === s && hon(h, s, 'AKQJ') >= 2, MM(5, 10, { mn: { [s]: 6 }, a: 'Weak jump overcall', t: 'wjo' })));
     if (l === 1) T.push(T_('1' + s, h => h.L[s] >= 5 && h.H >= (vk >= 2 ? 9 : vk < 0 ? 7 : 8) && h.H <= 17 && longest(h, their) === s && (vk >= 1 ? h.H >= 11 || goodSuit(h, s) : h.H >= 10 || hon(h, s, 'AKQJT') >= 2), MM(8, 17, { mn: { [s]: 5 }, t: 'ovc' })));
     if (l === 2) T.push(T_('2' + s, h => h.L[s] >= 5 && h.H >= (vk >= 1 ? 11 : 10) && h.H <= 17 && longest(h, their) === s && (vk >= 1 ? goodSuit(h, s) || (h.L[s] >= 6 && hon(h, s, 'AKQJT') >= 2) : h.L[s] >= 6 || goodSuit(h, s)), MM(10, 17, { mn: { [s]: 5 }, t: 'ovc' })));
     if (l === 3) T.push(T_('3' + s, h => h.L[s] >= 6 && h.H >= 12 && goodSuit(h, s) && longest(h, their) === s, MM(12, 18, { mn: { [s]: 6 }, t: 'ovc' })));
@@ -1409,7 +1327,7 @@ function advanceX(ctx) { // partner's takeout double, my first call
   const their = ctx.oppSuits.slice(); if (!their.includes(st)) their.push(st);
   const unbid = SUITS.filter(s => !their.includes(s));
   const rhoBid = ctx.rhoCall !== 'P';
-  const order = h => unbid.slice().sort((a, b) => (h.L[b] + (MAJ(b) ? 0.5 : 0)) - (h.L[a] + (MAJ(a) ? 0.5 : 0)));
+  const order = h => byLen(h, unbid);
   const best = h => order(h)[0];
   if (!rhoBid && +lb.call[0] === 1) T.push(T_('P', h => h.L[st] >= 5 && hon(h, st, 'AKQJT') >= 3, MM(6, 37, { mn: { [st]: 5 }, a: 'Converts the double to penalties' })));
   if (!rhoBid) T.push(T_(ctx.cheap(st) + st, h => h.H >= 12, MM(12, 37, { art: true, f: 1, a: 'Cue bid: 12+ points, asks partner to describe', t: 'cue' })));
@@ -1490,7 +1408,7 @@ function advanceOvc(ctx) { // partner overcalled (or made a two-suited bid); my 
 }
 // HCP read from a cue-bid raise. The rule is 10+ support points at the two level (read 8+) and 13+ at the three level:
 // round 19 (fix19) reads the three-level one as 10+ (90% of 3-card hands with 13+ support points hold 10+ HCP).
-const crlLo = lvl => lvl >= 3 && !BID_OFF('crl3') ? (BID_K('crl3') ?? 10) : (BID_K('crl') ?? 8);
+const crlLo = lvl => lvl >= 3 ? (BID_K('crl3') ?? 10) : (BID_K('crl') ?? 8);
 function respComp(ctx) { // partner opened one of a suit, RHO came in; my first call
   const op = ctx.first.call, t = op[1], rc = ctx.rhoCall, T = [];
   const lb = ctx.lb;
@@ -1541,7 +1459,6 @@ function respComp(ctx) { // partner opened one of a suit, RHO came in; my first 
     T.push(T_(ctx.cheap(t) + t, h => h.L[t] >= 5 && h.H >= 6 && h.H <= 10, MM(6, 10, { mn: { [t]: 4 }, agree: t })));
     if (ctx.cheap(os) <= 3) T.push(T_(ctx.cheap(os) + os, h => h.L[t] >= 4 && h.H >= 11, MM(11, 37, { mn: { [t]: 4 }, agree: t, art: true, f: 1, a: `Cue bid: ${SNAME[t]} support, limit raise or better`, t: 'cueraise' })));
   }
-  if (nt === 2) T.push(T_('2N', h => h.H >= 11 && h.H <= 12 && stopper(h, os), MM(11, 12, { nt: true, inv: true, stop: [os] })));
   if (nt === 1) T.push(T_('1N', h => h.H >= 6 && h.H <= 10 && stopper(h, os), MM(6, 10, { nt: true, stop: [os] })));
   if (nt === 1) T.push(T_('2N', h => h.H >= 11 && h.H <= 12 && stopper(h, os) && h.semi, MM(11, 12, { nt: true, inv: true, stop: [os] })));
   // round 29 (xneg4): when the double would promise a major the hand lacks, raise opener's minor with four (8-10 HCP); the
@@ -1565,11 +1482,11 @@ function afterNegX(ctx) { // opener after 1x (overcall) X (pass)
   const nt = ctx.cheap('N');
   if (nt <= 2) T.push(T_(nt + 'N', h => h.semi && stopper(h, os) && (nt === 1 ? h.H <= 14 : h.H >= 15 && h.H <= 17), MM(nt === 1 ? 11 : 15, nt === 1 ? 14 : 17, { nt: true })));
   if (nt <= 3) T.push(T_('3N', h => h.semi && stopper(h, os) && h.H >= 18, MM(18, 19, { nt: true })));
-  if (!BID_OFF('nxj')) { // extras with a long suit of my own: the cheap rebid had no upper limit
+  { // extras with a long suit of my own: the cheap rebid had no upper limit
     const lt = ctx.cheap(t), lc = ctx.cheap(os);
     if (lc <= 3) T.push(T_(lc + os, h => h.H >= (BID_K('nxc') ?? 19) && !(h.semi && stopper(h, os)), MM(BID_K('nxc') ?? 19, 37, { art: true, f: 2, a: 'Cue bid: 19+ points, game forcing', t: 'cue19' })));
     if (lt + 1 <= 3) T.push(T_((lt + 1) + t, h => h.L[t] >= 6 && h.H >= 16, MM(16, 18, { mn: { [t]: 6 }, inv: true })));
-    if (lt === 3 && MAJ(t) && !BID_OFF('nxj4')) T.push(T_('4' + t, h => h.L[t] >= 6 && h.H >= (BID_K('nxj4') ?? 15), MM(BID_K('nxj4') ?? 15, 18, { mn: { [t]: 6 } }))); // no room to jump: game
+    if (lt === 3 && MAJ(t)) T.push(T_('4' + t, h => h.L[t] >= 6 && h.H >= (BID_K('nxj4') ?? 15), MM(BID_K('nxj4') ?? 15, 18, { mn: { [t]: 6 } }))); // no room to jump: game
   }
   T.push(T_(ctx.cheap(t) + t, h => h.L[t] >= 6 || h.L[t] >= 5 && shown.every(s => h.L[s] <= 2), MM(11, 15, { mn: { [t]: 5 } })));
   for (const s of SUITS) if (s !== t && s !== os && !shown.includes(s) && ctx.cheap(s) <= 2) T.push(T_(ctx.cheap(s) + s, h => h.L[s] >= 4, MM(11, 17, { mn: { [s]: 4 } })));
@@ -1622,7 +1539,7 @@ function askMinorAnswer(ctx) {
 // ---- Competition: lebensohl after partner doubles their weak two ----
 function lebAdvX(ctx) {
   const st = ctx.lb.call[1], unbid = SUITS.filter(s => s !== st), T = [];
-  const best = h => unbid.slice().sort((a, b) => (h.L[b] + (MAJ(b) ? 0.5 : 0)) - (h.L[a] + (MAJ(a) ? 0.5 : 0)))[0];
+  const best = h => byLen(h, unbid)[0];
   const ums = unbid.filter(MAJ);
   T.push(T_('P', h => h.L[st] >= 5 && hon(h, st, 'AKQJT') >= 3, MM(6, 37, { mn: { [st]: 5 }, a: 'Converts the double to penalties' })));
   const x4 = BID_K('lx4m') ?? 13; // round 23: 14+ cue-bids instead of jumping to game (the jump killed slams)
@@ -1664,7 +1581,7 @@ function seeThrough(ctx) {
     if (b.length < 2 || !gfBy(y.i)) return null;
     const last = b[b.length - 1];
     if (last.m && ASKS.includes(last.m.tag) && !(strong && b.length === 2 && last.m.tag !== 'rkcb')) return null;
-    if (last.m && last.m.tag === 'kback' && !BID_OFF('kcis') && !BID_OFF('kci')) return null; // r32 depo37 (kcis): a bid over Kickback is not seen through, so DEPO answers it as over 4NT (before, under five the answerer gave the steps or a penalty double)
+    if (last.m && last.m.tag === 'kback' && !BID_OFF('kci')) return null; // r32 depo37: a bid over Kickback is not seen through, so DEPO answers it as over 4NT (before, under five the answerer gave the steps or a penalty double)
     if (+y.call[0] >= 5) return null;
   }
   // partner (or I) doubled their bid for penalty: leave it in; if they run, bid naturally
@@ -1697,11 +1614,11 @@ function compMore(ctx) {
   // ... and the doubler, when it comes back to him in their contract redoubled
   if (!ctx.weOpened && ctx.rhoCall === 'P' && n >= 2 && ctx.prefix[n - 2].call === 'P' && nonP.length && nonP[nonP.length - 1].call === 'XX' && ctx.myLast && ctx.myLast.call === 'X' && ctx.myLast.m && ctx.myLast.m.tag === 'xto' && ctx.lb.call[0] === '1') return runFromXX(ctx, false);
   // Lebensohl advancing a takeout double of a weak two: 2NT = weak relay to 3♣, a direct 3-level suit = 6-11
-  if (!BID_OFF('lebx') && !ctx.weOpened && ctx.rhoCall === 'P' && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xto' && ctx.pards.length === 1 && !ctx.mine.some(x => x.call !== 'P')
+  if (!ctx.weOpened && ctx.rhoCall === 'P' && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xto' && ctx.pards.length === 1 && !ctx.mine.some(x => x.call !== 'P')
     && ctx.lb === ctx.theirs[0] && ctx.theirs.length === 1 && /^2[DHS]$/.test(ctx.lb.call) && ctx.lb.m && ctx.lb.m.tag === 'weak2') return lebAdvX(ctx);
-  if (!BID_OFF('lebx') && pl && pl.m && pl.m.tag === 'lebx' && (ctx.rhoCall === 'P' || (ctx.rhoCall === 'X' && !BID_OFF('lebxx'))) && ctx.lb === pl) {
+  if (pl?.m?.tag === 'lebx' && (ctx.rhoCall === 'P' || (ctx.rhoCall === 'X' && !BID_OFF('lebxx'))) && ctx.lb === pl) {
     const T = [], st = ctx.theirs[0].call[1];
-    if (!BID_OFF('lebb') && st !== 'N') { // a doubler too strong to stop in partner's suit breaks the relay, naturally (lebb)
+    if (st !== 'N') { // a doubler too strong to stop in partner's suit breaks the relay, naturally (lebb)
       const n3 = BID_K('lb3n') ?? 20, m3 = BID_K('lbM') ?? 20, m4 = BID_K('lb4') ?? 19; // round 23: was 22/22/21 (DD +500 / 300k)
       for (const M of ['S', 'H']) if (M !== st && ctx.ok('4' + M)) T.push(T_('4' + M, h => h.L[M] >= 6 && h.H >= m4, MM(m4, 37, { mn: { [M]: 6 } })));
       for (const M of ['S', 'H']) if (M !== st && ctx.ok('3' + M)) T.push(T_('3' + M, h => h.L[M] >= 5 && h.H >= m3 && longest(h, [st]) === M, MM(m3, 37, { mn: { [M]: 5 } })));
@@ -1709,17 +1626,17 @@ function compMore(ctx) {
     }
     return [...T, T_('3C', () => true, MM(0, 37, { art: true, a: 'Forced reply to lebensohl' }))];
   }
-  if (!BID_OFF('lebx') && ctx.myLast && ctx.myLast.m && ctx.myLast.m.tag === 'lebx' && ctx.mine.length === 1 && (ctx.rhoCall === 'P' || (ctx.rhoCall === 'X' && !BID_OFF('lebxx'))) && ctx.lb.call === '3C' && ctx.lb.by === ctx.p) {
+  if (ctx.myLast?.m?.tag === 'lebx' && ctx.mine.length === 1 && (ctx.rhoCall === 'P' || (ctx.rhoCall === 'X' && !BID_OFF('lebxx'))) && ctx.lb.call === '3C' && ctx.lb.by === ctx.p) {
     const st = ctx.theirs[0].call[1], T = [T_('P', h => h.L.C >= 4 && h.L.C >= Math.max(...['S', 'H', 'D'].filter(s => s !== st).map(s => h.L[s])), MM(0, BID_K('lxw') ?? 5, { mn: { C: 4 } }))];
     for (const s of ['S', 'H', 'D']) if (s !== st && ctx.ok('3' + s)) T.push(T_('3' + s, h => longest(h, [st, 'C']) === s, MM(0, BID_K('lxw') ?? 5, { mn: { [s]: 4 }, t: 'signoff' })));
     T.push(T_('P', () => true, ANY()));
     return T;
   }
   // partner's responsive double: bid a suit (or notrump), don't defend
-  if (!BID_OFF('resp2') && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xresp' && ctx.rhoCall === 'P' && ctx.lb && !sameSide(ctx.lb.by, ctx.seat) && ctx.mine.length === 1) {
+  if (pl && pl.call === 'X' && pl.m && pl.m.tag === 'xresp' && ctx.rhoCall === 'P' && ctx.lb && !sameSide(ctx.lb.by, ctx.seat) && ctx.mine.length === 1) {
     const st = ctx.lb.call[1], mine1 = ctx.myLast.call !== 'X' && bidValue(ctx.myLast.call) >= 0 ? ctx.myLast.call[1] : null, T = [];
     const cand = SUITS.filter(s => s !== st && s !== mine1 && !ctx.oppSuits.includes(s));
-    const best = h => cand.slice().sort((a, b) => (h.L[b] + (MAJ(b) ? 0.5 : 0)) - (h.L[a] + (MAJ(a) ? 0.5 : 0)))[0];
+    const best = h => byLen(h, cand)[0];
     if (mine1 && ctx.cheap(mine1) <= 3) T.push(T_(ctx.cheap(mine1) + mine1, h => h.L[mine1] >= 6, MM(0, 37, { mn: { [mine1]: 6 } })));
     if (ctx.cheap('N') <= 3) T.push(T_('3N', h => h.H >= 16 && stopper(h, st), MM(16, 37, { nt: true })));
     for (const x of cand) if (ctx.cheap(x) <= 3) T.push(T_(ctx.cheap(x) + x, h => best(h) === x && h.L[x] >= 3, MM(0, 37, { mn: { [x]: 3 } })));
@@ -1736,12 +1653,12 @@ function compMore(ctx) {
     return [T_('P', h => !(h.L[st] <= 1 && h.sh[0] >= 6) && !(h.L[st] === 0 && h.sh[0] >= 5), ANY()), { nat: true }];
   }
   // ... at the two level too, unless I have a void in their suit and a long suit of my own
-  if (!BID_OFF('xpass2') && !ctx.gf && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xpen' && ctx.rhoCall === 'P' && lastNonPass(ctx.prefix) === ctx.prefix[pl.i] && +ctx.lb.call[0] === 2 && ctx.lb.call[1] !== 'N') {
+  if (!ctx.gf && pl && pl.call === 'X' && pl.m && pl.m.tag === 'xpen' && ctx.rhoCall === 'P' && lastNonPass(ctx.prefix) === ctx.prefix[pl.i] && +ctx.lb.call[0] === 2 && ctx.lb.call[1] !== 'N') {
     const st = ctx.lb.call[1];
     return [T_('P', h => !(h.L[st] === 0 && h.sh[0] >= 6) && h.H + ctx.P.lo < 25, ANY()), { nat: true }];
   }
   // they came in over our strong 2♣
-  if (!BID_OFF('int2c') && ctx.weOpened && ctx.first.call === '2C' && ctx.first.m && ctx.first.m.art && ctx.ours.length === 1 && ctx.theirs.length === 1 && bidValue(ctx.theirs[0].call) >= 0 && ctx.lb === ctx.theirs[0]) {
+  if (ctx.weOpened && ctx.first.call === '2C' && ctx.first.m && ctx.first.m.art && ctx.ours.length === 1 && ctx.theirs.length === 1 && bidValue(ctx.theirs[0].call) >= 0 && ctx.lb === ctx.theirs[0]) {
     const st = ctx.lb.call[1], T = [];
     if (ctx.opener === ctx.p && ctx.rhoCall !== 'P' && !ctx.mine.length) { // responder, directly over the overcall
       if (st !== 'N') T.push(T_('X', h => h.L[st] >= 4 && hon(h, st, 'AKQJT') >= 2 && h.H >= 4, MM(4, 37, { mn: { [st]: 4 }, a: 'Penalty', t: 'xpen' })));
@@ -1759,15 +1676,14 @@ function compMore(ctx) {
     }
   }
   // 1x (X) XX and they ran: doubles are for penalty, opener's pass is forcing, the redoubler doubles or bids
-  if (!BID_OFF('xxrun')) { const r = afterXXRun(ctx); if (r) return r; }
-  if (!BID_OFF('xreb')) { const r = doublerRebid(ctx); if (r) return r; }
+  { const r = afterXXRun(ctx) || doublerRebid(ctx); if (r) return r; }
   // I opened, partner passed, RHO came in: strong takeout double, else natural
-  if (!BID_OFF('xstrong') && ctx.weOpened && ctx.opener === ctx.seat && /^1[CDHS]$/.test(ctx.first.call) && ctx.ours.length === 1 && ctx.pards.length === 0 && ctx.theirs.length === 1 && ctx.lb === ctx.theirs[0] && ctx.lb.by === ctx.rho && ctx.ok('X')) {
+  if (ctx.weOpened && ctx.opener === ctx.seat && /^1[CDHS]$/.test(ctx.first.call) && ctx.ours.length === 1 && ctx.pards.length === 0 && ctx.theirs.length === 1 && ctx.lb === ctx.theirs[0] && ctx.lb.by === ctx.rho && ctx.ok('X')) {
     const dm = dblMeaning(ctx), os = ctx.lb.call[1];
     if (dm.tag === 'xreopen' && os !== 'N' && !(ctx.lb.m && ctx.lb.m.art)) return [T_('X', h => h.H >= 16 && h.L[os] <= 2 && !(h.L[ctx.first.call[1]] >= 6 && h.L[os] >= 2), dm), { nat: true }];
   }
   // I opened, they overcalled at the two level, I reopened with a double and partner advanced in a major at the two level: raise with support and extras (rxr)
-  if (!BID_OFF('rxr') && ctx.weOpened && ctx.opener === ctx.seat && ctx.mine.length === 2 && ctx.myLast.call === 'X' && ctx.myLast.m && ctx.myLast.m.tag === 'xreopen' && ctx.pards.length === 1
+  if (ctx.weOpened && ctx.opener === ctx.seat && ctx.mine.length === 2 && ctx.myLast.call === 'X' && ctx.myLast.m && ctx.myLast.m.tag === 'xreopen' && ctx.pards.length === 1
     && ctx.theirs.length === 1 && ctx.theirs[0].call[0] === '2' && ctx.lb === ctx.pLast && ctx.rhoCall === 'P' && /^2[HS]$/.test(ctx.pLast.call) && !(ctx.pLast.m && (ctx.pLast.m.art || ctx.pLast.m.f)) && ctx.pLast.call[1] !== ctx.first.call[1]) {
     const r = ctx.pLast.call[1], k3 = BID_K('rx3') ?? 17, k4 = BID_K('rx4') ?? 20, T = [];
     // (three-card support needs more: these calls are the table's, so natural bidding can't make them)
@@ -1777,7 +1693,7 @@ function compMore(ctx) {
   }
   // Support doubles: 1x - 1M by partner, RHO doubles or bids up to 2♥; X (XX over a double) = exactly 3-card support
   if (!BID_OFF('supx') && supXSpot(ctx)) return supXTable(ctx);
-  if (!BID_OFF('supx') && pl && pl.m && pl.m.tag === 'supx' && ctx.rhoCall === 'P' && ctx.mine.length === 1 && ctx.myLast.i === pl.i - 2) return afterSupX(ctx);
+  if (!BID_OFF('supx') && pl?.m?.tag === 'supx' && ctx.rhoCall === 'P' && ctx.mine.length === 1 && ctx.myLast.i === pl.i - 2) return afterSupX(ctx);
   return null;
 }
 function doublerRebid(ctx) { // I made a takeout double, partner advanced in a suit without jumping, RHO passed
@@ -1798,8 +1714,7 @@ function doublerRebid(ctx) { // I made a takeout double, partner advanced in a s
   if (l + 1 < gl && l + 1 <= 3) T.push(T_((l + 1) + s, h => h.L[s] >= 4 && sp(h) >= 19 - bal, MM(19 - bal, 21, { mn: { [s]: 4 }, agree: s, inv: true, a: 'Invites game: strong double with support' })));
   if (l < gl && l <= 3) T.push(T_(l + s, h => h.L[s] >= 4 && sp(h) >= (BID_K('xr1') ?? 18) - bal, MM((BID_K('xr1') ?? 18) - bal, 18, { mn: { [s]: 4 }, agree: s, inv: true })));
   if (nt <= 2) T.push(T_(nt + 'N', h => h.semi && h.H >= 18 - bal && stops(h), MM(18 - bal, 20, { nt: true, stop: their, a: nt === 1 ? '18-20 points, balanced' : 'Strong, balanced, invites game' })));
-  if (BID_OFF('xown')) { for (const x of ['S', 'H', 'D', 'C']) if (x !== s && !their.includes(x) && ctx.cheap(x) <= 3) T.push(T_(ctx.cheap(x) + x, h => h.L[x] >= 5 && h.H >= 18 - bal && longest(h, their) === x && h.L[s] <= 3, MM(18 - bal, 37, { mn: { [x]: 5 } }))); }
-  else { // my own long suit: counted with its length; a major goes to game when partner was pushed to the four level or I have game on my own
+  { // my own long suit: counted with its length; a major goes to game when partner was pushed to the four level or I have game on my own
     const xp = (h, x) => h.H + Math.max(0, h.L[x] - 5);
     for (const x of ['S', 'H', 'D', 'C']) {
       if (x === s || their.includes(x)) continue;
@@ -1871,9 +1786,9 @@ function afterSupX(ctx) { // partner showed exactly 3 cards in my major
 function runFromXX(ctx, adv) {
   const st = ctx.lb.call[1], their = ctx.oppSuits.slice(); if (!their.includes(st)) their.push(st);
   const unbid = SUITS.filter(s => !their.includes(s));
-  const best = h => unbid.slice().sort((a, b) => (h.L[b] + (MAJ(b) ? 0.5 : 0)) - (h.L[a] + (MAJ(a) ? 0.5 : 0)))[0];
-  const T = [T_('P', h => (h.L[st] >= 5 && hon(h, st, 'AKQJT') >= 3) || (!BID_OFF('xxlong') && h.L[st] >= (BID_K('xxl') ?? 5) && h.L[best(h)] <= (BID_K('xxb') ?? 4)), MM(adv ? 3 : 12, 37, { mn: { [st]: 5 }, a: 'Wants to defend their contract redoubled' }))];
-  for (const s of unbid) if (ctx.cheap(s) <= 2) T.push(T_(ctx.cheap(s) + s, h => best(h) === s, MM(0, adv ? 8 : 37, { mn: { [s]: adv ? 3 : 4 }, a: adv ? null : null })));
+  const best = h => byLen(h, unbid)[0];
+  const T = [T_('P', h => (h.L[st] >= 5 && hon(h, st, 'AKQJT') >= 3) || (h.L[st] >= (BID_K('xxl') ?? 5) && h.L[best(h)] <= (BID_K('xxb') ?? 4)), MM(adv ? 3 : 12, 37, { mn: { [st]: 5 }, a: 'Wants to defend their contract redoubled' }))];
+  for (const s of unbid) if (ctx.cheap(s) <= 2) T.push(T_(ctx.cheap(s) + s, h => best(h) === s, MM(0, adv ? 8 : 37, { mn: { [s]: adv ? 3 : 4 }, a: null })));
   T.push(T_('P', () => true, ANY()));
   return T;
 }
@@ -1899,7 +1814,7 @@ function rkcbTable(ctx) {
   const tr = pl.m.trump || (ml && ml.m && ml.m.trump);
   if (pl.m.tag === 'rkcb' && pl.call === '4N') {
     const A = kcA(tr);
-    if (tr === 'H' && !BID_OFF('kh5')) return [...kcAnswers(tr, ['5C', '5D', '5H'], A).slice(0, 2), // round 30 (kh5): hearts trumps, 2 key cards answer 5H (queen not shown), so the asker with 0-1 key cards can stop in 5H
+    if (tr === 'H') return [...kcAnswers(tr, ['5C', '5D', '5H'], A).slice(0, 2), // round 30: hearts trumps, 2 key cards answer 5H (queen not shown), so the asker with 0-1 key cards can stop in 5H
       T_('5H', () => true, A('2 key cards (the queen not shown)', { kc: [2] })),
       T_('5S', h => h.has[tr].includes('Q'), A(`2 key cards with the ${SNAME[tr]} queen`, { kc: [2], q: true }))]; // (robots answer 5H; a human's standard 5S is still read)
     return kcAnswers(tr, ['5C', '5D', '5H', '5S']); // 5 key cards (all four aces and the trump king) also answer 5♦
@@ -1910,7 +1825,7 @@ function rkcbTable(ctx) {
     return [T_('6' + M, h => h.L[M] >= 3, MM(ctx.Me.lo, ctx.Me.hi, { mn: { [M]: 3 } })), T_('6N', h => h.H >= mid, MM(mid, ctx.Me.hi, { mx: { [M]: 2 } })), T_('P', () => true, ANY())];
   }
   if (pl.m.tag === 'lrask') { const M = pl.m.trump; return [T_(pl.call === '3N' ? '4C' : '4D', h => h.H >= (BID_K('lrm') ?? 11), MM(BID_K('lrm') ?? 11, 37, { art: true, t: 'lrmax', trump: M, a: 'Maximum limit raise' })), T_('4' + M, () => true, MM(0, (BID_K('lrm') ?? 11) - 1, { t: 'signoff', a: 'Minimum limit raise' }))]; }
-  if (ml && ml.m && ml.m.tag === 'lrask' && pl.m.tag === 'lrmax') { const M = ml.m.trump; return [T_('4N', () => true, MM(15, 21, RKO(M)))]; }
+  if (ml?.m?.tag === 'lrask' && pl.m.tag === 'lrmax') { const M = ml.m.trump; return [T_('4N', () => true, MM(15, 21, RKO(M)))]; }
   if (pl.m.tag === 'quant') {
     const mid = ctx.Me.lo + Math.min(2, (Math.min(ctx.Me.hi, ctx.Me.lo + 4) - ctx.Me.lo) / 2);
     return [T_('6N', h => h.H >= mid || (h.H >= ctx.Me.lo && h.sh[0] >= 5), ANY()), T_('P', () => true, ANY())];
@@ -1921,15 +1836,15 @@ function rkcbTable(ctx) {
   }
   if (pl.m.tag === 'qask5') { const t2 = pl.m.trump, hq = h => h.has[t2].includes('Q') || h.L[t2] >= 5, sk = h => SUITS.filter(s => s !== t2 && h.has[s].includes('K')).length;
     return [...((BID_K('q5k') ?? 1) === 1 ? [T_('7' + t2, h => hq(h) && (sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5)), MM(0, 37, { t: 'place', a: `Has the ${SNAME[t2]} queen (or 5+ trumps) and two side kings, or one side king and 5+ trumps` }))] : []), T_('5N', hq, MM(0, 37, { art: true, t: 'qr5', trump: t2, a: `Has the ${SNAME[t2]} queen` })), T_('6' + t2, () => true, MM(0, 37, { t: 'place', a: `No ${SNAME[t2]} queen` }))]; } // (r30 kh5: the queen answer; q5k=1: seven at once with the queen and the grand try's kings)
-  if (ml && ml.m && ml.m.tag === 'qask5' && pl.m.tag === 'qr5') return [T_('7' + tr, h => supPts(h, tr) + ctx.P.lo >= G7(ctx, h, tr), MM(0, 37, { t: 'place' })), T_('6' + tr, () => true, MM(0, 37, { t: 'place' }))];
-  if (pl.m.tag === 'place' && !BID_OFF('k1h') && ml && ml.m && ml.m.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.kc && ml.m.kc[0] === 1 && ml.m.kc[1] === 4 && ml.m.trump && (pl.call === '5' + ml.m.trump || (pl.call === '4N' && !BID_OFF('kb4n'))) && ctx.ok('6' + ml.m.trump)) // round 32 (k1h): partner signed off over my 1-or-4 answer (read 1): with 4 key cards bid the slam
+  if (ml?.m?.tag === 'qask5' && pl.m.tag === 'qr5') return [T_('7' + tr, h => supPts(h, tr) + ctx.P.lo >= G7(ctx, h, tr), MM(0, 37, { t: 'place' })), T_('6' + tr, () => true, MM(0, 37, { t: 'place' }))];
+  if (pl.m.tag === 'place' && ml?.m?.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.kc && ml.m.kc[0] === 1 && ml.m.kc[1] === 4 && ml.m.trump && (pl.call === '5' + ml.m.trump || (pl.call === '4N' && !BID_OFF('kb4n'))) && ctx.ok('6' + ml.m.trump)) // round 32 (k1h): partner signed off over my 1-or-4 answer (read 1): with 4 key cards bid the slam
     return Object.assign([T_('6' + ml.m.trump, h => keycards(h, ml.m.trump) >= 4, MM(0, 37, { t: 'place', a: '4 key cards (the 1-or-4 answer was 4)' })), T_('P', () => true, ANY())], { k1h: true });
-  if (pl.m.tag === 'place' && !BID_OFF('kb5x') && ml && ml.m && ml.m.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.trump && ml.m.trump !== 'N' && SUITS.includes(pl.call[1]) && pl.call[1] !== ml.m.trump && bidValue(pl.call) < bidValue('5' + ml.m.trump) && ctx.ok('5' + ml.m.trump)) { // round 34 (kb5x): partner's suit bid below five of our trump suit after my key-card answer is to play: pass with 3+ cards in it, else back to five of the trump suit; with 4 key cards over my 1-or-4 answer bid six
-    const t2 = ml.m.trump, s = pl.call[1], k4 = !BID_OFF('k1h') && ml.m.kc && ml.m.kc[0] === 1 && ml.m.kc[1] === 4 && ctx.ok('6' + t2);
+  if (pl.m.tag === 'place' && !BID_OFF('kb5x') && ml?.m?.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.trump && ml.m.trump !== 'N' && SUITS.includes(pl.call[1]) && pl.call[1] !== ml.m.trump && bidValue(pl.call) < bidValue('5' + ml.m.trump) && ctx.ok('5' + ml.m.trump)) { // round 34 (kb5x): partner's suit bid below five of our trump suit after my key-card answer is to play: pass with 3+ cards in it, else back to five of the trump suit; with 4 key cards over my 1-or-4 answer bid six
+    const t2 = ml.m.trump, s = pl.call[1], k4 = ml.m.kc && ml.m.kc[0] === 1 && ml.m.kc[1] === 4 && ctx.ok('6' + t2);
     return Object.assign([...(k4 ? [T_('6' + t2, h => keycards(h, t2) >= 4, MM(0, 37, { t: 'place', a: '4 key cards (the 1-or-4 answer was 4)' }))] : []),
       T_('P', h => h.L[s] >= 3, MM(0, 37, { t: 'place', mn: { [s]: 3 } })), T_('5' + t2, () => true, MM(0, 37, { t: 'place', mx: { [s]: 2 }, a: `Back to ${SNAME[t2]}: at most two ${SNAME[s]}` }))], { k1h: true }); // (k1h: kcPlaced lets this table's call through)
   }
-  if (pl.m.tag === 'place' && !BID_OFF('kb6x') && ml && ml.m && ml.m.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.trump && ml.m.trump !== 'N' && pl.call[0] === '6' && SUITS.includes(pl.call[1]) && pl.call[1] !== ml.m.trump && bidValue(pl.call) < bidValue('6' + ml.m.trump) && ctx.ok('6' + ml.m.trump)) { // round 34 (kb6x): partner's six of a lower suit after my key-card answer is to play: pass with 3+ cards in it, else six of the trump suit
+  if (pl.m.tag === 'place' && !BID_OFF('kb6x') && ml?.m?.tag === 'rkr' && ml.i === ctx.prefix.length - 4 && ml.m.trump && ml.m.trump !== 'N' && pl.call[0] === '6' && SUITS.includes(pl.call[1]) && pl.call[1] !== ml.m.trump && bidValue(pl.call) < bidValue('6' + ml.m.trump) && ctx.ok('6' + ml.m.trump)) { // round 34 (kb6x): partner's six of a lower suit after my key-card answer is to play: pass with 3+ cards in it, else six of the trump suit
     const t2 = ml.m.trump, s = pl.call[1];
     return Object.assign([T_('P', h => h.L[s] >= 3, MM(0, 37, { t: 'place', mn: { [s]: 3 } })), T_('6' + t2, () => true, MM(0, 37, { t: 'place', mx: { [s]: 2 }, a: `Back to ${SNAME[t2]}: at most two ${SNAME[s]}` }))], { k1h: true }); // (k1h: kcPlaced lets this table's call through)
   }
@@ -1938,28 +1853,27 @@ function rkcbTable(ctx) {
   if (pl.m.tag === 'place') return [T_('P', () => true, ANY())];
   if (pl.m.tag === 'kcask') { // answer the control ask: 4NT key cards with the control, else sign off
     const t2 = pl.m.trump, s = pl.m.askS, so = kcAskSignoff(pl.call, t2), c = h => h.has[s].includes('A') || h.has[s].includes('K') || h.L[s] <= 1;
-    const step = BID_OFF('kcstep') ? null : kcAskStep(pl.call, t2), dir = step ? null : kcAskDirect(pl.call, t2);
+    const no = T_(so, () => true, MM(0, 37, { t: 'signoff', agree: t2, a: `No control in ${SNAME[s]} (no ace, king, singleton or void): signoff` }));
+    const step = kcAskStep(pl.call, t2), dir = step ? null : kcAskDirect(pl.call, t2);
     if (dir) { // round 29 (kcdir): no step below 4NT: show key cards at once, the asker keeps asking and places the contract
       const A = (a, m) => MM(0, 37, Object.assign({ art: true, t: 'rkr', trump: t2, a: `Control in ${SNAME[s]} (ace, king, singleton or void) and ${a}` }, m));
-      return [...kcAnswers(t2, dir, A, c),
-        T_(so, () => true, MM(0, 37, { t: 'signoff', agree: t2, a: `No control in ${SNAME[s]} (no ace, king, singleton or void): signoff` }))];
+      return [...kcAnswers(t2, dir, A, c), no];
     }
     return [step ? T_(step, c, MM(0, 37, { t: 'kcok', trump: t2, art: true, f: 1, a: `Control in ${SNAME[s]} (ace, king, singleton or void); partner asks for key cards next` }))
-      : T_('4N', c, MM(0, 37, { t: 'rkcb', trump: t2, art: true, f: 1, a: `Control in ${SNAME[s]} (ace, king, singleton or void); Roman Key Card Blackwood (1430) for ${SNAME[t2]}: asks for key cards` })),
-      T_(so, () => true, MM(0, 37, { t: 'signoff', agree: t2, a: `No control in ${SNAME[s]} (no ace, king, singleton or void): signoff` }))];
+      : T_('4N', c, MM(0, 37, { t: 'rkcb', trump: t2, art: true, f: 1, a: `Control in ${SNAME[s]} (ace, king, singleton or void); Roman Key Card Blackwood (1430) for ${SNAME[t2]}: asks for key cards` })), no];
   }
-  if (ml && ml.m && ml.m.tag === 'kcask' && pl.m.tag === 'signoff') return [T_('P', () => true, ANY())];
-  if (ml && ml.m && ml.m.tag === 'kcask' && pl.m.tag === 'kcok') return [T_('4N', () => true, MM(0, 37, RKO(tr)))];
+  if (ml?.m?.tag === 'kcask' && pl.m.tag === 'signoff') return [T_('P', () => true, ANY())];
+  if (ml?.m?.tag === 'kcask' && pl.m.tag === 'kcok') return [T_('4N', () => true, MM(0, 37, RKO(tr)))];
   if (pl.m.tag === 'kask') { // answer the grand slam try
     const t2 = pl.m.trump, sk = h => SUITS.filter(s => s !== t2 && h.has[s].includes('K')).length;
     return [T_('7' + t2, h => sk(h) >= 2 || (sk(h) >= 1 && h.L[t2] >= 5), MM(0, 37, { t: 'place', a: 'Accepts the grand slam try: two side kings, or one side king and 5+ trumps' })), T_('6' + t2, () => true, MM(0, 37, { t: 'place', a: 'Declines the grand slam try: at most one side king (none with 5+ trumps)' }))]; // (r32 text37: the answers' text)
   }
   if (ml && ml.m && (ml.m.tag === 'rkcb' || ml.m.tag === 'kcask' || ml.m.tag === 'kback') && pl.m.tag === 'rkr') return rkcbPlace(ctx, pl, tr);
-  if (ml && ml.m && ml.m.tag === 'qask' && pl.m.tag === 'qr') {
+  if (ml?.m?.tag === 'qask' && pl.m.tag === 'qr') {
     const hasQ = +pl.call[0] === 6;
     return [
       T_('7' + tr, h => ctx.rk && hasQ && false, MM(0, 37, { t: 'place' })),
-      T_('6' + tr, h => hasQ || (ctx.cheap(tr) === 6 && BID_OFF('qfix')), MM(0, 37, { t: 'place' })),
+      T_('6' + tr, h => hasQ, MM(0, 37, { t: 'place' })),
       T_('P', () => true, MM(0, 37, { t: 'place' }))];
   }
   return null;
@@ -2006,18 +1920,17 @@ const G5 = (ctx, h, tr) => (BID_K('g5') ?? 31);
 const G7 = (ctx, h, tr) => (BID_K('g7') ?? 35) - (h.L[tr] + ctx.P.mn[tr] >= 9 ? (BID_K('g7f') ?? 2) : 0); // the grand slam points (r32 g7f: fewer with a known 9-card fit)
 function rkcbPlace(ctx, pl, tr) {
   const opts = pl.m.kc;
-  const q5 = pl.m.q !== undefined || pl.m.kc.length !== 1 ? null : tr === 'H' && pl.call === '5H' && !BID_OFF('kh5') ? '5S' : tr === 'D' && pl.call === '5D' && (BID_K('kbs') ?? 1) === 1 ? '5H' : null; // (r30: the 2 key card answer without the queen, the next call asks for it)
-  const k1h = !BID_OFF('k1h') && opts[0] === 1 && opts[1] === 4 && ctx.cheap(tr) === 5 && ctx.myLast && ctx.myLast.m && (ctx.myLast.m.tag === 'rkcb' || ctx.myLast.m.tag === 'kback');
+  const q5 = pl.m.q !== undefined || pl.m.kc.length !== 1 ? null : tr === 'H' && pl.call === '5H' ? '5S' : tr === 'D' && pl.call === '5D' && (BID_K('kbs') ?? 1) === 1 ? '5H' : null; // (r30: the 2 key card answer without the queen, the next call asks for it)
+  const k1h = opts[0] === 1 && opts[1] === 4 && ctx.cheap(tr) === 5 && ctx.myLast && ctx.myLast.m && (ctx.myLast.m.tag === 'rkcb' || ctx.myLast.m.tag === 'kback');
   const decide = h => {
     const mine = keycards(h, tr);
     let theirs = opts[0];
     // round 29 (rki): 5C (1 or 4) opposite my one key card is read as 4 from 12 points shown, not 9; the higher answer needs the points for it
-    const rki = !BID_OFF('rki'), lo9 = BID_OFF('rkinfer') ? 12 : rki && opts[0] === 1 ? (BID_K('rk1') ?? 12) : 9;
-    if (opts.length > 1 && mine + opts[1] <= 5 && (mine + opts[0] <= 2 && ctx.P.lo >= lo9 || mine + opts[0] < 2) && (!rki || ctx.P.hi >= 4 * opts[1] - 1) && !(k1h && mine === 1 && opts[0] === 1)) theirs = opts[1]; // (r32 k1h: with one key card read 1 and sign off; partner with 4 bids the slam)
-    if (!BID_OFF('rkhcp')) { // round 26: the opponents cannot hold the key cards the lower answer leaves them (2C 2D 2N 3C 3H 4N 5D: 0 opposite 22+ is 3 or 5)
-      const oppMax = 40 - h.H - ctx.P.lo, hasK = h.has[tr].includes('K'), cost = n => n <= 0 ? 0 : hasK ? 4 * n : 3 + 4 * (n - 1);
-      for (const o of opts) if (o >= theirs && mine + o <= 5) { theirs = o; if (cost(5 - mine - o) <= oppMax - (BID_K('rkm') ?? 2)) break; }
-    }
+    const lo9 = opts[0] === 1 ? (BID_K('rk1') ?? 12) : 9;
+    if (opts.length > 1 && mine + opts[1] <= 5 && (mine + opts[0] <= 2 && ctx.P.lo >= lo9 || mine + opts[0] < 2) && ctx.P.hi >= 4 * opts[1] - 1 && !(k1h && mine === 1 && opts[0] === 1)) theirs = opts[1]; // (r32 k1h: with one key card read 1 and sign off; partner with 4 bids the slam)
+    // round 26: the opponents cannot hold the key cards the lower answer leaves them (2C 2D 2N 3C 3H 4N 5D: 0 opposite 22+ is 3 or 5)
+    const oppMax = 40 - h.H - ctx.P.lo, hasK = h.has[tr].includes('K'), cost = n => n <= 0 ? 0 : hasK ? 4 * n : 3 + 4 * (n - 1);
+    for (const o of opts) if (o >= theirs && mine + o <= 5) { theirs = o; if (cost(5 - mine - o) <= oppMax - (BID_K('rkm') ?? 2)) break; }
     const missing = 5 - mine - theirs;
     const qKnown = pl.m.q === true || h.has[tr].includes('Q') || (h.L[tr] + ctx.P.mn[tr] >= 10);
     const tot = supPts(h, tr) + ctx.P.lo;
@@ -2031,7 +1944,7 @@ function rkcbPlace(ctx, pl, tr) {
     }
     if (!qKnown && q5 && tot >= G5(ctx, h, tr)) return q5; // (r30 kh5: all key cards, ask for the queen)
     if (qKnown && tot >= G7(ctx, h, tr)) return '7' + tr;
-    if (qKnown && tot >= G5(ctx, h, tr) && ctx.ok('5N') && !BID_OFF('kask')) return '5N';
+    if (qKnown && tot >= G5(ctx, h, tr) && ctx.ok('5N')) return '5N';
     return '6' + tr;
   };
   const T = [];
@@ -2058,7 +1971,7 @@ function rkcbPlace(ctx, pl, tr) {
 }
 // round 29 (kcx): once the key-card asker has placed the contract (or the queen answer / grand try was answered), our side
 // bids no more, even when they double the signoff (before: 4N 5C 5S P P X 6S X, natural() raising to a slam two key cards short)
-function kcPlaced(ctx, call) { return !BID_OFF('kcx') && bidValue(call) >= 0 && ctx.items.some(x => x.m && x.m.tag === 'place' && sameSide(x.by, ctx.seat)); }
+function kcPlaced(ctx, call) { return bidValue(call) >= 0 && ctx.items.some(x => x.m && x.m.tag === 'place' && sameSide(x.by, ctx.seat)); }
 function qaskCall(resp, tr) { // the cheapest bid other than the trump suit, if it is still below five of trumps
   if (resp[0] === '4' && MIN(tr) && !BID_OFF('kback')) { const c = nextCall(resp); return bidValue(c) < bidValue('5' + tr) ? c : null; } // (r30 kback: a four-level answer; 4NT may be the ask)
   if (resp !== '5C' && resp !== '5D') return null;
@@ -2075,7 +1988,7 @@ function slamVal(ctx, h, tr) { // { pts, tricks } for a slam in tr, my hand plus
   const pe = pExp(ctx);
   if (tr === 'N') return { pts: h.H + pe, tricks: 0 };
   // kings, queens and jacks opposite partner's singleton or void are worth little
-  const waste = BID_OFF('waste') ? 0 : SUITS.filter(s => s !== tr && ctx.P.mx[s] <= 1).reduce((t, s) => t + h.sp[s] - (h.has[s].includes('A') ? 4 : 0), 0);
+  const waste = SUITS.filter(s => s !== tr && ctx.P.mx[s] <= 1).reduce((t, s) => t + h.sp[s] - (h.has[s].includes('A') ? 4 : 0), 0);
   const mine = (h.L[tr] >= Math.max(5, ctx.P.mn[tr]) ? ownPts(h, tr) : supPts(h, tr)) - waste;
   const pL = Math.max(3, Math.min(10, 7.5 - (pe - 12) / 3));
   return { pts: mine + pe, tricks: 24 - ltc(h) - pL };
@@ -2087,16 +2000,17 @@ function agreedMajor(ctx) {
   for (const x of ctx.ours) if (x.m && x.m.agree) tr = x.m.agree;
   return tr && MAJ(tr) && ctx.Me.mn[tr] + ctx.P.mn[tr] >= 8 ? tr : null;
 }
+const ourTalk = ctx => ctx.quiet && ctx.weOpened && ctx.pards.length && ctx.mine.length; // an uncontested auction we opened, both of us have bid
 function ctlBidMeaning(ctx, call) {
-  if (BID_OFF('ctl2') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || bidValue(call) < 0 || !ctx.ok(call)) return null; // (r30: only above the last bid, as kcAskMeaning)
+  if (BID_OFF('ctl2') || !ourTalk(ctx) || bidValue(call) < 0 || !ctx.ok(call)) return null; // (r30: only above the last bid, as kcAskMeaning)
   if (humanMean(ctx, call)) return null; // e.g. a help-suit game try after 1M-2M
   const tr = agreedMajor(ctx), st = call[1], lb = ctx.lb;
   if (!tr || st === tr || st === 'N' || !lb || !sameSide(lb.by, ctx.seat) || bidValue(call) >= bidValue('4' + tr) || +call[0] < 3) return null;
-  if (ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art))) return null;
+  if (natIn(ctx.ours, st)) return null;
   return Object.assign(MM(Math.max(ctx.Me.lo + 2, BID_OFF('ctl2lo') ? 0 : 29 - SD() - Math.round(pExp(ctx))), 37, { art: true, f: 2, agree: tr, a: `Control bid: ace, king, singleton or void in ${SNAME[st]}; slam interest in ${SNAME[tr]}`, t: 'ctl' }), { ctlS: st });
 }
 function slamCtl(ctx, h, T, call) {
-  if (BID_OFF('ctl2') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || ctlTrump(ctx) || rkcbTable(ctx)) return null;
+  if (BID_OFF('ctl2') || !ourTalk(ctx) || ctlTrump(ctx) || rkcbTable(ctx)) return null;
   if (call === '4N' || (bidValue(call) >= 0 && +call[0] >= 6) || (ctx.pLast.m && /^(signoff|csign|stfit)$/.test(ctx.pLast.m.tag))) return null; // (stfit: 4 of the major, then partner asks)
   if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|rkr|qask|place|ctl)$/.test(x.m.tag)))) return null;
   const tr = agreedMajor(ctx);
@@ -2117,23 +2031,22 @@ function kcAskStep(call, tr) { // partner's answer with the control: the cheapes
   return null;
 }
 function kcAskDirect(call, tr) { // round 29 (kcdir): with no step, three key-card answers below the signoff (only 4S with hearts trumps: 4NT 5C 5D), else null
-  if (BID_OFF('kcdir')) return null;
   const so = kcAskSignoff(call, tr), r = [];
   for (let v = bidValue(call) + 1; v < bidValue(so) && r.length < 3; v++) r.push(`${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`);
   return r.length === 3 ? r : null;
 }
 const cSym = c => c[0] + SSYM[c[1]]; // polish31: "4♥", "4NT" in the explanation, as the other key-card texts
 function kcAskMeaning(ctx, call) {
-  if (BID_OFF('kcask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || call[1] === 'N' || !ctx.ok(call)) return null; // (fixes29b: only above the last bid)
+  if (BID_OFF('kcask') || !ourTalk(ctx) || call[0] !== '4' || call[1] === 'N' || !ctx.ok(call)) return null; // (fixes29b: only above the last bid)
   const st = call[1];
   if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|quant5|rkr|qask|place|ctl|kcask|kback|gerber)$/.test(x.m.tag)))) return null;
-  if (ctx.P.mn[st] >= 4 || ctx.Me.mn[st] >= 4 || ctx.P.mx[st] <= 1 || ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art))) return null;
+  if (ctx.P.mn[st] >= 4 || ctx.Me.mn[st] >= 4 || ctx.P.mx[st] <= 1 || natIn(ctx.ours, st)) return null;
   const m4 = meaningIn(ctx, tablesFor(ctx), '4N');
   if (!m4 || m4.tag !== 'rkcb' || !m4.trump || m4.trump === 'N' || m4.trump === st) return null;
   const tr = m4.trump;
   if (Math.max(ctx.Me.mn[tr], ctx.Me.bal ? 2 : 0) + Math.max(ctx.P.mn[tr], ctx.P.bal ? 2 : 0) < 8) return null; // (a balanced hand has 2+)
   const so = kcAskSignoff(call, tr);
-  const step = BID_OFF('kcstep') ? null : kcAskStep(call, tr), dir = step ? null : kcAskDirect(call, tr), lo = BID_OFF('kclo') ? ctx.Me.lo : Math.max(ctx.Me.lo, SP_() - Math.round(pExp(ctx)));
+  const step = kcAskStep(call, tr), dir = step ? null : kcAskDirect(call, tr), lo = Math.max(ctx.Me.lo, SP_() - Math.round(pExp(ctx)));
   return Object.assign(MM(lo, 37, { art: true, f: 1, trump: tr, a: `Asks for a control in ${SNAME[st]} (ace, king, singleton or void) for a slam in ${SNAME[tr]}: with one partner bids ${step ? cSym(step) : dir ? `key cards (${cSym(dir[0])} 1/4, ${cSym(dir[1])} 0/3/5, ${cSym(dir[2])} 2)` : '4NT (key cards)'}, without one ${cSym(so)} (signoff)`, t: 'kcask' }), { askS: st });
 }
 function kcAsk(ctx, h, T, call) {
@@ -2154,11 +2067,11 @@ function kcAsk(ctx, h, T, call) {
 const kbSuit = tr => tr === 'C' ? 'D' : tr === 'D' ? 'H' : null;
 const nextCall = c => { const v = bidValue(c) + 1; return `${Math.floor(v / 5) + 1}${STRAINS[v % 5]}`; };
 function kbMeaning(ctx, call) {
-  if (BID_OFF('kback') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || call[0] !== '4' || !ctx.ok(call)) return null;
+  if (BID_OFF('kback') || !ourTalk(ctx) || call[0] !== '4' || !ctx.ok(call)) return null;
   if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|quant5|rkr|qask|place|kcask|kback|gerber)$/.test(x.m.tag)))) return null;
   const m4 = meaningIn(ctx, tablesFor(ctx), '4N');
   if (!m4 || m4.tag !== 'rkcb' || !MIN(m4.trump || 'N')) return null;
-  const tr = m4.trump, ks = call[1], ours = s => ctx.P.mn[s] >= 4 || ctx.Me.mn[s] >= 4 || ctx.ours.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art));
+  const tr = m4.trump, ks = call[1], ours = s => ctx.P.mn[s] >= 4 || ctx.Me.mn[s] >= 4 || natIn(ctx.ours, s);
   const s3 = (BID_K('kbs') ?? 1) === 1 && tr === 'D' && ks === 'S' && (ours('H') || !ctx.ok('4H')) && !ours('S'); // (r30 kbs: diamonds, 4H not available: 4S asks, three steps)
   if (ks !== kbSuit(tr) && !s3) return null;
   if (ks === 'H' && ours(ks)) return null; // never over a natural suit of ours (1H 2D 3D 4H is a game)
@@ -2180,7 +2093,7 @@ function kbAsk(ctx, h, T, call) {
   return null;
 }
 function slamAsk(ctx, h, T, call) { // the call chosen stops below slam, but a fit and slam values say: ask for key cards
-  if (BID_OFF('slamask') || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || !ctx.mine.length || !ctx.ok('4N')) return null;
+  if (!ourTalk(ctx) || !ctx.ok('4N')) return null;
   if (call === '4N' || (bidValue(call) >= 0 && +call[0] >= 6) || rkcbTable(ctx) || (ctx.pLast.m && ctx.pLast.m.tag === 'signoff')) return null;
   if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|rkr|qask|place|kback)$/.test(x.m.tag)))) return null;
   const ds = T ? T.filter(d => d.c === '4N') : [];
@@ -2196,9 +2109,7 @@ function slamAsk(ctx, h, T, call) { // the call chosen stops below slam, but a f
 // side suit controlled between the two hands, ask for key cards; without interest, sign off in four of the major.
 function ctlTrump(ctx) {
   if (BID_OFF('ctl') || !ctx.quiet || !ctx.weOpened || !ctx.gf || !ctx.mine.length || !ctx.pards.length) return null;
-  let tr = null;
-  for (const x of ctx.ours) if (x.m && x.m.agree) tr = x.m.agree;
-  if (!tr || !MAJ(tr) || ctx.Me.mn[tr] + ctx.P.mn[tr] < 8) return null;
+  const tr = agreedMajor(ctx); if (!tr) return null;
   const lb = ctx.lb;
   if (!lb || !sameSide(lb.by, ctx.seat) || bidValue(lb.call) >= bidValue('4' + tr)) return null;
   if (ctx.ours.some(x => x.call === '4N' || (x.m && /^(rkcb|quant|jacoby|splinter)$/.test(x.m.tag) && x === ctx.pLast))) return null;
@@ -2222,7 +2133,7 @@ function ctlTable(ctx) {
     T.push(T_(c, h => interest(h) && ctl(h, s) && !(myCtl.has(s)), Object.assign(MM(ctx.Me.lo, 37, { art: true, f: 1, agree: tr, a: `Control bid: ace, king, singleton or void in ${SNAME[s]}; slam interest in ${SNAME[tr]}`, t: 'ctl' }), { ctlS: s })));
   }
   // over partner's slow raise (slam interest) four of the major only says "no interest": partner may still go on
-  const pSlow = ctx.pLast && ctx.pLast.m && ctx.pLast.m.tag === 'slow' && !BID_OFF('csign');
+  const pSlow = ctx.pLast?.m?.tag === 'slow';
   T.push(T_('4' + tr, () => true, MM(ctx.Me.lo, pSlow ? ctx.Me.lo + 4 : 37, { agree: tr, t: pSlow ? 'csign' : 'signoff' })));
   return T;
 }
@@ -2235,10 +2146,9 @@ function ctlTable(ctx) {
 // not lighter (nts=30 -408 ± 155, ntq=30 card play -1541). BID_OFF 'sl19' restores the old values.
 const SP_ = () => BID_K('sp') ?? 30, ST_ = () => BID_K('st') ?? 10; // slam values: points, or points less 2 with tricks (test knobs sp, st)
 function slamZone(ctx, h, tr) { // worth a slam try: values, and no side suit where we may have two fast losers
-  if (BID_OFF('slamzone')) return false;
   const v = slamVal(ctx, h, tr);
   if (tr === 'N') return v.pts >= (BID_K('nts') ?? 31);
-  return slamValues(ctx, h, tr) && (openSuits(ctx, h, tr) === 0 || (!BID_OFF('szo') && v.pts >= (BID_K('szo') ?? 32)));
+  return slamValues(ctx, h, tr) && (openSuits(ctx, h, tr) === 0 || (v.pts >= (BID_K('szo') ?? 32)));
 }
 function slamValues(ctx, h, tr) { const v = slamVal(ctx, h, tr); return v.pts >= SP_() + 2 || (v.pts >= SP_() && v.tricks >= ST_()); }
 
@@ -2311,7 +2221,7 @@ function tablesFor0(ctx) {
         const t = c0[1];
         if (c1 === '1N') return reb1M1N(ctx);
         if (c1 === '2' + t) return reb1M2M(ctx);
-        if (c1 === '3' + t && m1.tag === 'limit') return [T_('4N', h => h.H >= 20 - SD() && openSuits(ctx, h, t) === 0, MM(20, 21, RKO(t))), ...(!BID_OFF('lrk') && ctx.ok('4C') && !(m1.mn && m1.mn[t] < 4) ? [T_('4C', h => h.H >= 15 && ownPts(h, t) >= (BID_K('lrk') ?? 18) && openSuits(ctx, h, t) === 0, MM(15, 21, { t: 'lrask', trump: t, art: true, f: 1, a: `Slam try: asks whether the limit raise is a maximum (4♦ yes, 4${SSYM[t]} no)` }))] : []), T_('4' + t, h => ownPts(h, t) >= (BID_K('lra') ?? 14) || (m1.lo <= 3 && false), MM(13, 21)), T_('P', () => true, MM(11, 13))];
+        if (c1 === '3' + t && m1.tag === 'limit') return [T_('4N', h => h.H >= 20 - SD() && openSuits(ctx, h, t) === 0, MM(20, 21, RKO(t))), ...(ctx.ok('4C') && !(m1.mn && m1.mn[t] < 4) ? [T_('4C', h => h.H >= 15 && ownPts(h, t) >= (BID_K('lrk') ?? 18) && openSuits(ctx, h, t) === 0, MM(15, 21, { t: 'lrask', trump: t, art: true, f: 1, a: `Slam try: asks whether the limit raise is a maximum (4♦ yes, 4${SSYM[t]} no)` }))] : []), T_('4' + t, h => ownPts(h, t) >= (BID_K('lra') ?? 14) || (m1.lo <= 3 && false), MM(13, 21)), T_('P', () => true, MM(11, 13))];
         if (m1.tag === 'jacoby') return reb1MJ(ctx);
         if (m1.tag === 'splinter') return rebSplinter(ctx);
         if (m1.tag === '21') return reb21(ctx);
@@ -2333,7 +2243,7 @@ function tablesFor0(ctx) {
       if (/^1[HS]$/.test(c0) && m0.tag === 'splinter') return [T_('P', () => true, ANY())];
       if (pl.m && pl.m.inv && pl.m.agree && !pl.m.art) { const s = pl.m.agree; return acceptInv(ctx, gameLevel(s) + s, ctx.Me.lo + Math.min(2, (ctx.Me.hi - ctx.Me.lo) / 2)); }
       if (/^1[CDH]$/.test(c0) && /^1[DHS]$/.test(c1)) return resp1mReb(ctx);
-      if (c0 === '2C' && c1 === '2D' && seq[2] === '3N' && !BID_OFF('2c3n')) return resp2C3N(ctx);
+      if (c0 === '2C' && c1 === '2D' && seq[2] === '3N') return resp2C3N(ctx);
       if (c0 === '2C' && c1 === '2D') return resp2C2(ctx);
       if (/^2[DHS]$/.test(c0) && m0.tag === 'feature') return featCont(ctx);
       return null;
@@ -2343,7 +2253,7 @@ function tablesFor0(ctx) {
       if (m3.tag === 'nmf') return nmfAnswer(ctx);
       if (m3.tag === 'texas' && seq[0] === '2C') { const s = seq[3] === '4D' ? 'H' : 'S'; return [T_('4' + s, () => true, MM(25, 27, { art: true, a: 'Completes the transfer' }))]; }
       if (m3.tag === 'fsf') return fsfAnswer(ctx);
-      if (seq[0] === '2C' && seq[1] === '2D' && /^[23][CDHS]$/.test(seq[2]) && /^[23]N$/.test(seq[3]) && !ctx.see && !BID_OFF('2cnt')) return reb2CNT(ctx);
+      if (seq[0] === '2C' && seq[1] === '2D' && /^[23][CDHS]$/.test(seq[2]) && /^[23]N$/.test(seq[3]) && !ctx.see) return reb2CNT(ctx);
       if (m3.inv && m3.agree && !m3.art && !ctx.gf) { const s = m3.agree; return acceptInv(ctx, gameLevel(s) + s, ctx.Me.lo + Math.min(2, (ctx.Me.hi - ctx.Me.lo) / 2)); }
       if (seq[2] === '2N' && /^1[HS]$/.test(seq[1]) && seq[3] === '3' + seq[1][1]) { const r = seq[1][1]; return [T_('4' + r, h => h.L[r] >= 3, ANY()), T_('3N', () => true, ANY())]; }
       if (m3.inv && ctx.lb.call === '2N' && ctx.lb.by === ctx.p) return [T_('3N', h => h.H >= ctx.Me.lo + Math.min(2, (ctx.Me.hi - ctx.Me.lo) / 2) + (BID_K('acc2') ?? -1), ANY()), T_('P', () => true, ANY())];
@@ -2352,7 +2262,7 @@ function tablesFor0(ctx) {
       const m3 = ctx.items[ctx.ours[3].i].m || ANY();
       if (m3.tag === 'nmf') return nmfCont(ctx);
     }
-    if (pl && pl.m && pl.m.tag === 'signoff' && ctx.rhoCall === 'P') return [T_('P', () => true, ANY())];
+    if (pl?.m?.tag === 'signoff' && ctx.rhoCall === 'P') return [T_('P', () => true, ANY())];
     return null;
   }
   // competitive auctions
@@ -2394,7 +2304,7 @@ function natural(ctx, h, reserved) {
     const tot = h.L[s] + P.mn[s];
     // round 18 (nfo): no fit in a suit of theirs that partner has not bid himself (the length came from a penalty double):
     // bidding it raised their suit (1N 2S X P 4S). Card play (tests/bidsim18.js) +237 ± 80 IMPs over 400,000 trials on top of xpn.
-    if (!BID_OFF('nfo') && ctx.oppSuits.includes(s) && !ctx.pards.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art))) continue;
+    if (ctx.oppSuits.includes(s) && !natIn(ctx.pards, s)) continue;
     if (P.mn[s] >= 2 && tot >= 8 && (tot > fitLen + (MAJ(s) ? -1 : 1) || !fit)) { if (!fit || MAJ(s) && !MAJ(fit) || tot > fitLen && MAJ(s) === MAJ(fit)) { fit = s; fitLen = tot; } }
   }
   const myV = fit ? (h.L[fit] >= P.mn[fit] ? ownPts(h, fit) : supPts(h, fit)) : h.H + Math.max(0, h.sh[0] - 5);
@@ -2403,7 +2313,7 @@ function natural(ctx, h, reserved) {
   const ntOK = opp.every(s => stopper(h, s) || P.mn[s] >= 4 || P.nt) && (h.semi || P.nt || P.bal);
   let strain;
   if (fit && MAJ(fit)) strain = fit;
-  else if (fit && !(ntOK && !ctx.quiet && !BID_OFF('mnt') && total >= 25 && total < 33 && !(h.L[fit] >= 6 && h.sh[3] <= 1))) strain = fit;
+  else if (fit && !(ntOK && !ctx.quiet && total >= 25 && total < 33 && !(h.L[fit] >= 6 && h.sh[3] <= 1))) strain = fit;
   else if (fit) strain = 'N'; // in competition, a minor fit, game values and their suits stopped: 3NT rather than the minor
   else if (h.L[longest(h, opp)] >= 6 && !(ntOK && h.semi && P.nt)) strain = longest(h, opp);
   else if (ntOK && (pBid || h.semi)) strain = 'N';
@@ -2413,7 +2323,7 @@ function natural(ctx, h, reserved) {
     if (h.L[myLong] >= 6 || !pS || h.L[pS] < 2) strain = myLong; else strain = pS;
   }
   const gl = gameLevel(strain);
-  const lvlFor = t => t >= 37 ? 7 : t >= (BID_K('n6') ?? 30) ? 6 : t >= (strain === 'N' || MAJ(strain) ? ((ctx.quiet || !BID_OFF('game24c')) && !BID_OFF('game24') ? (BID_K('g4') ?? 24) : 25) : (BID_K('g5m') ?? 27)) ? gl : t >= 23 ? Math.min(gl - 1, 3) : t >= 20 ? (strain === 'N' && !BID_OFF('nt2') ? 1 : 2) : t >= 17 ? 1 : 0;
+  const lvlFor = t => t >= 37 ? 7 : t >= (BID_K('n6') ?? 30) ? 6 : t >= (strain === 'N' || MAJ(strain) ? (BID_K('g4') ?? 24) : (BID_K('g5m') ?? 27)) ? gl : t >= 23 ? Math.min(gl - 1, 3) : t >= 20 ? (strain === 'N' ? 1 : 2) : t >= 17 ? 1 : 0;
   let target = lvlFor((total + totLo) / 2 >= (BID_K('n6') ?? 30) ? total : Math.min(total, (BID_K('n6') ?? 30) - 0.5));
   if (!pBid && !fit && !(h.L[strain] >= 6 && myV >= 12)) target = Math.min(target, 0);
   const oppNT = ctx.theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === 'N' && x.m && x.m.nt);
@@ -2431,11 +2341,11 @@ function natural(ctx, h, reserved) {
   if (target < 6 && pBid && ctx.quiet && (fit || strain === 'N') && (ctx.gf || ourGame(ctx) || total >= 28) && (ok('4N') || slamVal(ctx, h, strain).pts >= 34) && slamZone(ctx, h, strain)) target = 6;
   // game forcing with a major fit partner does not know about, and slam values: raise slowly (slam interest), so that
   // control bids and 4NT can follow in that suit
-  if (!BID_OFF('slow') && fit && (MAJ(strain) || (cheapS >= 3 && !BID_OFF('slowm'))) && pBid && ctx.quiet && ctx.gf && !ourGame(ctx) && cheapS < gl && ok(cheapS + strain) && (target >= 6 || slamValues(ctx, h, strain))) {
+  if (!BID_OFF('slow') && fit && (MAJ(strain) || (cheapS >= 3)) && pBid && ctx.quiet && ctx.gf && !ourGame(ctx) && cheapS < gl && ok(cheapS + strain) && (target >= 6 || slamValues(ctx, h, strain))) {
     const m = natMean(ctx, cheapS + strain);
     if (m.tag === 'slow' && (openSuits(ctx, h, strain) > 0 || fourNTMeaning(ctx).trump !== strain)) return cheapS + strain;
   }
-  const bigSlam = strain !== 'N' && !BID_OFF('szo2') && slamVal(ctx, h, strain).pts >= (BID_K('szo2') ?? 34); // enough to risk an open side suit
+  const bigSlam = strain !== 'N' && slamVal(ctx, h, strain).pts >= (BID_K('szo2') ?? 34); // enough to risk an open side suit
   if (target >= 6 && strain !== 'N' && openSuits(ctx, h, strain) > 0 && !bigSlam) target = gl;
   if (target >= 6 && pBid) {
     if (strain !== 'N' && fit && ok('4N') && !ctx.ours.some(x => x.call === '4N') && (openSuits(ctx, h, strain) === 0 || bigSlam)) {
@@ -2445,7 +2355,7 @@ function natural(ctx, h, reserved) {
     if (strain === 'N' && totLo >= 33 - SD() && ok('6N')) return '6N';
     if (strain === 'N' && ok('4N') && cheapS <= 4 && P.nt) return '4N';
     const c6 = (target === 7 && totLo >= 37 ? 7 : 6) + strain;
-    if (ok(c6) && (totLo >= 32 - SD() || fitLen >= 9) && !(strain !== 'N' && openSuits(ctx, h, strain) > 0 && !BID_OFF('szo2k'))) return c6; // szo2k: with an open side suit only via key cards
+    if (ok(c6) && (totLo >= 32 - SD() || fitLen >= 9) && !(strain !== 'N' && openSuits(ctx, h, strain) > 0)) return c6; // szo2k: with an open side suit only via key cards
     target = gl;
   }
   if (ours) {
@@ -2456,6 +2366,7 @@ function natural(ctx, h, reserved) {
     }
     if (lb.call[1] === strain && +lb.call[0] >= target) return forcedGF && +lb.call[0] < gl ? (ok(gl + strain) ? gl + strain : 'P') : (ctx.forced ? forcedBid(ctx, h, ok, fit) : 'P');
   }
+  // forced without a fit: describe the hand cheaply rather than guess a contract
   if ((forcedGF || ctx.forced) && !fit && strain !== 'N' && cheapS < gl && !(h.L[strain] >= 6 && target >= gl)) return forcedBid(ctx, h, ok, fit);
   // invitations: partner's range decides
   if (target < gl && pBid && (fit || strain === 'N') && !MIN(strain) && total >= 23 && myV + P.lo < (MIN(strain) ? 28 : 25) && P.hi - P.lo >= 3 && cheapS <= gl - 1 && !forcedGF && !ctx.mine.some(x => x.m && x.m.inv)) {
@@ -2463,8 +2374,6 @@ function natural(ctx, h, reserved) {
     if (ok(c) && !(lb && sameSide(lb.by, ctx.seat) && lb.call === c)) return c;
   }
   if (forcedGF && target < gl) target = gl;
-  // forced without a fit: describe the hand cheaply rather than guess a contract
-  if ((forcedGF || ctx.forced) && !fit && strain !== 'N' && cheapS < gl && !(h.L[strain] >= 6 && target >= gl)) return forcedBid(ctx, h, ok, fit);
   if (cheapS <= target) {
     const lvl = target >= gl ? target : cheapS;
     const c = lvl + strain;
@@ -2483,12 +2392,12 @@ function natural(ctx, h, reserved) {
         const tricksThere = their === 'N' ? h.H >= 12 : (h.L[their] >= 4 && hon(h, their, 'AKQJT') >= 2) || (h.L[their] >= 3 && hon(h, their) >= 2);
         const theyAreSac = ctx.ours.some(x => bidValue(x.call) >= 0 && +x.call[0] >= gameLevel(x.call[1]) && !(x.m && x.m.art)) && lv >= 5;
         if (theyAreSac && totLo >= 24 && !(fit && fitLen >= 10 && total >= 30)) return 'X';
-        if (totLo >= (ctx.theyVul && !BID_OFF('vpen') ? 21 : 22) && tricksThere && lv >= 2 && !(fit && fitLen >= 9 && lv <= 3)) return 'X';
+        if (totLo >= (ctx.theyVul ? 21 : 22) && tricksThere && lv >= 2 && !(fit && fitLen >= 9 && lv <= 3)) return 'X';
       }
     }
     // sacrifice against their game with a long fit and little defence, by vulnerability (not when vulnerable against not)
     // (r30 sacn: not against their notrump game; sacm: nor against four of a minor (not game): card play lost there)
-    if (fit && pBid && !BID_OFF('sac') && (BID_OFF('sacn') || their !== 'N') && (BID_OFF('sacm') || !MIN(their) || lv >= 5) && lv >= Math.min(4, gameLevel(their)) && !ctx.ours.some(x => bidValue(x.call) >= 0 && +x.call[0] >= Math.min(4, gameLevel(x.call[1]))) && lnp && lnp.call !== 'X') {
+    if (fit && pBid && their !== 'N' && (!MIN(their) || lv >= 5) && lv >= Math.min(4, gameLevel(their)) && !ctx.ours.some(x => bidValue(x.call) >= 0 && +x.call[0] >= Math.min(4, gameLevel(x.call[1]))) && lnp && lnp.call !== 'X') {
       const vk = vulK(ctx, 'vsac'), cf = ctx.cheap(fit), need = vk <= 0 ? (cf <= 4 ? 9 : 10) : vk === 1 ? 11 : 99;
       const def = h => SUITS.filter(s => s !== fit).reduce((t, s) => t + (h.has[s].includes('A') ? 1 : 0) + (h.has[s].includes('K') && h.L[s] >= 2 && s !== their ? 0.5 : 0), 0);
       if (cf <= 5 && fitLen >= need && totLo <= 22 && def(h) <= 1 && ok(cf + fit)) return cf + fit;
@@ -2502,7 +2411,7 @@ function natural(ctx, h, reserved) {
     }
     // a long suit of my own: compete once at a low level
     const ls = longest(h, opp);
-    if (!fit && h.L[ls] >= 6 && hon(h, ls, 'AKQJ') >= 2 && myV >= 11 && (ctx.cheap(ls) <= 2 || (ctx.cheap(ls) === 3 && myV >= (BID_K('ls3') ?? 13) && !BID_OFF('ls3'))) && ok(ctx.cheap(ls) + ls) && !ctx.mine.some(x => x.call[1] === ls && +x.call[0] >= 2)) return ctx.cheap(ls) + ls;
+    if (!fit && h.L[ls] >= 6 && hon(h, ls, 'AKQJ') >= 2 && myV >= 11 && (ctx.cheap(ls) <= 2 || (ctx.cheap(ls) === 3 && myV >= (BID_K('ls3') ?? 13))) && ok(ctx.cheap(ls) + ls) && !ctx.mine.some(x => x.call[1] === ls && +x.call[0] >= 2)) return ctx.cheap(ls) + ls;
   }
   if (forcedGF || ctx.forced) return forcedBid(ctx, h, ok, fit);
   return 'P';
@@ -2528,7 +2437,7 @@ function forcedBid(ctx, h, ok, fit) { // something that keeps the auction going,
 
 function natRescue(ctx, h, T, call) { // a table with no fitting call fell back to natural bidding, which passed below game
   // only because the natural call is listed in the table with a different hand: bid it if it means nothing artificial
-  if (BID_OFF('rescue') || call !== 'P' || !T || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || ourGame(ctx)) return null;
+  if (call !== 'P' || !T || !ctx.quiet || !ctx.weOpened || !ctx.pards.length || ourGame(ctx)) return null;
   if (T.some(d => d.c === 'P' && !d.nat && d.w(h))) return null;
   const c = natural(ctx, h, new Set());
   if (c === 'P' || !ctx.ok(c)) return null;
@@ -2563,7 +2472,7 @@ function theirDeclarer(ctx) {
 }
 function defTricks(ctx, h, pPts) { // defensive tricks my side can expect against their contract
   const st = ctx.lb.call[1], over = theirDeclarer(ctx) === ctx.rho;
-  const theirSuit = s => ctx.theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === s && !(x.m && x.m.art)) || ctx.O.mn[s] >= 4;
+  const theirSuit = s => natIn(ctx.theirs, s) || ctx.O.mn[s] >= 4;
   const K = (k, d) => BID_K(k) ?? d;
   let t = 0, trT = 0;
   for (const s of SUITS) {
@@ -2670,7 +2579,7 @@ function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty 
   if (!BID_OFF('xfln') && st === 'N' && h.H < (BID_K('xfln') ?? 6)) return false; // round 17: no penalty double of notrump with 0-5 HCP (card play +0.0011 ± 0.0004 a board over 1.1M trials; double dummy -0.002: perfect defence rewards these doubles)
   const [pPts] = pointShares(ctx, h);
   let D = defTricks(ctx, h, pPts);
-  if (!BID_OFF('dtfit')) D = defFit(ctx, h, D);
+  D = defFit(ctx, h, D);
   const fs = globalThis.BID_PENLOG ? fitsShown(ctx, h) : null, f0 = Object.assign({}, defTricks.f);
   const g = penaltyGain(ctx, D);
   judgeX.last = { D, lv, st };
@@ -2784,14 +2693,14 @@ function chooseCall(hand, seat, auction, vul) {
   if (kcPlaced(ctx, call) && !(T && T.k1h && callSrc === 'table')) call = 'P';
   let why = null; // a judgement double says why: the defence it expects
   const jx = extra => { if (!judgeX(ctx, h, extra)) return false; why = penaltyWhy(judgeX.last); return true; };
-  if (call === 'P' && !(callSrc === 'table' && T.some(d => d.c === 'P' && isDepo(d.m))) && jx(0) && !BID_OFF('pjx')) call = 'X'; // (r32 kci: not over the DEPO pass, which shows key cards)
+  if (call === 'P' && !(callSrc === 'table' && T.some(d => d.c === 'P' && isDepo(d.m))) && jx(0)) call = 'X'; // (r32 kci: not over the DEPO pass, which shows key cards)
   // partner's takeout double of their suit contract, RHO passed: convert it to penalties with their trumps stacked
   // behind them (a trap pass, or just a trump stack) when the defence should beat it by a trick and a half
-  else if (!BID_OFF('xconv') && call !== 'P' && convertX(ctx, h)) call = 'P';
+  else if (call !== 'P' && convertX(ctx, h)) call = 'P';
   // competing or sacrificing over their contract when it is going down anyway: double instead
   // (r30 pxbg: not instead of our own bid of 4H or higher: bidding the game measured better by card play)
-  else if (!BID_OFF('pxb') && bidValue(call) >= 0 && (BID_OFF('pxbg') || bidValue(call) < bidValue('4H')) && (!ctx.gf || !BID_OFF('pxf')) && !ctx.forced && ctx.lb && !sameSide(ctx.lb.by, seat) && !ctx.mine.some(x => x.m && x.m.f) && jx((BID_K('pxb') ?? 2) + (ctx.gf ? BID_K('pxf') ?? 1.5 : 0))) call = 'X';
-  if (call === 'P' && !BID_OFF('nopassf')) { // never pass partner's forcing call (a human's, read by its natural meaning) below game
+  else if (bidValue(call) >= 0 && bidValue(call) < bidValue('4H') && !ctx.forced && ctx.lb && !sameSide(ctx.lb.by, seat) && !ctx.mine.some(x => x.m && x.m.f) && jx((BID_K('pxb') ?? 2) + (ctx.gf ? BID_K('pxf') ?? 1.5 : 0))) call = 'X';
+  if (call === 'P') { // never pass partner's forcing call (a human's, read by its natural meaning) below game
     const pl = ctx.pLast;
     if (pl && pl === ctx.lb && ctx.rhoCall === 'P' && pl.m && pl.m.f >= 1 && !ourGame(ctx) && !ctx.items.some(x => x.by === ctx.seat && x.i > pl.i)) {
       let fit = null; for (const s of ['S', 'H', 'D', 'C']) if (!fit && ctx.P.mn[s] >= 3 && h.L[s] + ctx.P.mn[s] >= 8) fit = s;
@@ -2940,16 +2849,12 @@ function describeLens(m) { // [{suit, text}] for what the call shows about suit 
   if (!mn.H && !mn.S && mx.H !== undefined && mx.H === mx.S && mx.H <= 4) { out.push({ suit: 'majors', text: `no ${mx.H + 1}-card major` }); done.add('H'); done.add('S'); }
   for (const s of ['S', 'H', 'D', 'C']) {
     const a = mn[s] || 0, b = mx[s] === undefined ? 13 : mx[s];
-    if (a && b <= a) out.push({ suit: SNAME[s], text: `exactly ${a} ${SNAME[s]}`, k: a });
-    else if (a) out.push({ suit: SNAME[s], text: `${a}+ ${SNAME[s]}`, k: a });
+    if (a) out.push({ suit: SNAME[s], text: b <= a ? `exactly ${a} ${SNAME[s]}` : `${a}+ ${SNAME[s]}`, k: a });
   }
   for (const s of ['S', 'H', 'D', 'C']) {
     if (done.has(s) || mn[s]) continue;
     const b = mx[s] === undefined ? 13 : mx[s];
-    if (b === 0) out.push({ suit: SNAME[s], text: `void in ${SNAME[s]}`, k: -1 });
-    else if (b === 1) out.push({ suit: SNAME[s], text: `singleton or void in ${SNAME[s]}`, k: -1 });
-    else if (b === 2) out.push({ suit: SNAME[s], text: `short in ${SNAME[s]}`, k: -1 });
-    else if (b === 3) out.push({ suit: SNAME[s], text: `at most 3 ${SNAME[s]}`, k: -1 });
+    if (b >= 0 && b <= 3) out.push({ suit: SNAME[s], text: `${['void in', 'singleton or void in', 'short in', 'at most 3'][b]} ${SNAME[s]}`, k: -1 });
   }
   return out.sort((x, y) => (y.k || 0) - (x.k || 0));
 }
@@ -2962,8 +2867,7 @@ function describePass(auction, i, vul, metas, m) {
   if (lnp.call === 'X' && lnp.by === partnerOf(seat)) { // (speed: mkCtx only where its game force is needed, below)
     const lb = lastBid(prefix);
     const their = lb ? ` ${lb.call[0]}${SSYM[lb.call[1]]}` : '';
-    if (lm && lm.tag === 'xpen') return `Leaves partner's penalty double of${their} in`;
-    if (lm && lm.tag === 'xlead') return `Leaves partner's lead-directing double of${their} in`;
+    const kind = lm && { xpen: 'penalty ', xlead: 'lead-directing ' }[lm.tag]; if (kind) return `Leaves partner's ${kind}double of${their} in`;
     return `Leaves partner's double of${their} in, for penalties: length and strength in their suit`;
   }
   // their bid straight after ours in a game-forcing auction: a pass hands the decision to partner

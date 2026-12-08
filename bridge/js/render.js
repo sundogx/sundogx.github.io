@@ -99,7 +99,8 @@ async function act(fn) {
 function stopRobot() { clearTimeout(robotTimer); robotTimer = null; }
 function scheduleRobot() {
   // practice: start the solver workers during the auction so the opening lead and first cards aren't cold
-  if (T && T.local && T.phase === 'auction' && typeof robotDDWarm === 'function') robotDDWarm();
+  // (after the frame is painted: starting the workers costs the first table's tap ~4 ms at 4x CPU; tap41)
+  if (T && T.local && T.phase === 'auction' && typeof robotDDWarm === 'function') afterPaint(() => { if (T && T.local && T.phase === 'auction') robotDDWarm(); });
   if (robotTimer || !T || (practiceStale && isPractice(T))) return; // (a practice that went on in another tab: app.js)
   const ts = turnSeat(T); if (!ts || T.claim) return;
   const o = occupant(T, controllerOf(T, ts));
