@@ -302,8 +302,31 @@ let links = [];
 const openedRaw = store.get('gowild-opened', []);
 const opened = new Set(Array.isArray(openedRaw) ? openedRaw.filter(x => typeof x === 'string') : []);
 const helperTabs = new Set();
+const FRONTIER_ORIGIN = 'https://booking.flyfrontier.com';
 const trackHelper = w => { if (w && !w.closed) helperTabs.add(w); return w; };
 const markOpened = L => { L.opened = true; opened.add(L.href); store.set('gowild-opened', [...opened].slice(-300)); };
+// Open a Frontier tab without leaving window.opener set: blank first (same-origin),
+// clear opener, then navigate. Parent keeps the WindowProxy to bind the helper.
+function bindHelper(w) {
+  if (!w || w.closed) return;
+  let n = 0;
+  const tick = () => {
+    if (!w || w.closed || n >= 24) return;
+    try { w.postMessage({ type: 'gowild-bind', v: 1 }, FRONTIER_ORIGIN); } catch (e) { }
+    n++; setTimeout(tick, 500);
+  };
+  tick();
+}
+function openHelper(href) {
+  let w;
+  try { w = window.open('about:blank', '_blank'); } catch (e) { w = null; }
+  if (!w) return null;
+  try { w.opener = null; } catch (e) { }
+  trackHelper(w);
+  try { w.location.href = href; } catch (e) { try { w.close(); } catch (e2) { } return null; }
+  bindHelper(w);
+  return w;
+}
 
 function parseSeatsText(v) {
   if (v == null) return null;
@@ -417,7 +440,10 @@ $('search').addEventListener('click', async () => {
   const reserveN = Math.min(8, snapshot.length);
   const reserved = [];
   for (let r = 0; r < reserveN; r++) {
-    try { reserved.push(trackHelper(window.open('about:blank', '_blank'))); } catch (e) { reserved.push(null); }
+    let w = null;
+    try { w = window.open('about:blank', '_blank'); } catch (e) { w = null; }
+    if (w) { try { w.opener = null; } catch (e) { } trackHelper(w); }
+    reserved.push(w);
   }
   let ok = 0, failed = 0;
   const fallback = [];
@@ -466,11 +492,11 @@ $('search').addEventListener('click', async () => {
       if (openedN >= 8) break;
       let w = takeReserved();
       if (w) {
-        try { w.location.href = L.href; markOpened(L); openedN++; }
+        try { w.location.href = L.href; bindHelper(w); markOpened(L); openedN++; }
         catch (e) { try { w.close(); } catch (e2) { } w = null; }
       }
       if (!w) {
-        w = trackHelper(window.open(L.href, '_blank'));
+        w = openHelper(L.href);
         if (w) { markOpened(L); openedN++; }
         else { popBlocked++; failed++; }
       }
@@ -519,9 +545,13 @@ function renderLinks() {
     const pills = el('div', 'pills');
     for (const L of ls) {
       const a = el('a', 'pill' + (L.opened ? ' seen' : ''), nice(L.day));
-      a.href = L.href; a.target = '_blank'; a.rel = 'opener';
+      a.href = L.href; a.target = '_blank'; a.rel = 'noopener noreferrer';
       const b = seatBadge(L.o, L.d, L.day); if (b) a.append(b);
-      a.addEventListener('click', () => { markOpened(L); a.classList.add('seen'); updCount(); });
+      a.addEventListener('click', e => {
+        e.preventDefault();
+        markOpened(L); a.classList.add('seen'); updCount();
+        openHelper(L.href);
+      });
       pills.append(a);
     }
     g.append(h, pills); box.append(g);
@@ -538,7 +568,7 @@ $('openAll').addEventListener('click', async () => {
   let blocked = 0, openedN = 0;
   $('msg').textContent = '';
   for (const L of todo) {
-    const w = trackHelper(window.open(L.href, '_blank'));
+    const w = openHelper(L.href);
     if (w) { markOpened(L); openedN++; }
     else blocked++;
     renderLinks();
@@ -551,7 +581,7 @@ $('openAll').addEventListener('click', async () => {
 $('openNext').addEventListener('click', () => {
   if (searching) return;
   const L = links.find(l => !l.opened); if (!L) return;
-  if (trackHelper(window.open(L.href, '_blank'))) markOpened(L); renderLinks();
+  if (openHelper(L.href)) markOpened(L); renderLinks();
 });
 
 const MODES = new Set(['today', 'tomorrow', 'tt', 'week', 'custom']);
@@ -616,7 +646,8 @@ function resCard(r) {
     row.append(f.seats == null ? el('span', 'badge b-ok', 'available') : el('span', 'badge ' + (f.seats <= 3 ? 'b-warn' : 'b-ok'), `${f.seats} left`));
     c.append(row);
   }
-  const a = el('a', 'mut', 'Open on Frontier'); a.href = frUrl(r.o, r.d, r.date); a.target = '_blank'; a.rel = 'opener';
+  const a = el('a', 'mut', 'Open on Frontier'); a.href = frUrl(r.o, r.d, r.date); a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.addEventListener('click', e => { e.preventDefault(); openHelper(a.href); });
   const p = el('div'); p.style.marginTop = '6px'; p.append(a); c.append(p);
   return c;
 }

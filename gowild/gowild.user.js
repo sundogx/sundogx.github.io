@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GoWild Seat Reader
 // @namespace    https://gowild.apps.grok.bot/
-// @version      0.3.5
+// @version      0.3.6
 // @description  Reads GoWild fares and seats left from a Frontier flight-select page you already have open, and hands them to the GoWild Finder.
 // @match        https://booking.flyfrontier.com/Flight/*
 // @grant        none
@@ -18,6 +18,14 @@
     'https://gowild.apps.grok.bot': 1
   };
   var finderOrigin = null;
+  var finderWin = null;
+  function captureFinder(w) {
+    if (!w || w.closed) return false;
+    finderWin = w;
+    try { if (window.opener) window.opener = null; } catch (e) { }
+    return true;
+  }
+  if (window.opener && !window.opener.closed) captureFinder(window.opener);
   var OID = 'gowild-reader-overlay';
   var TIME = /\b(\d{1,2}):(\d{2})\s?([AP])\.?M\.?/i;
   var GW = /go\s*-?\s*wild/i;
@@ -413,7 +421,8 @@
         else if (f.seats < 4) s = badge(f.seats + ' left', '#fdf0d5', '#8a5a00');
         else s = badge(f.seats + ' left', '#e3f1e8', '#1f6f43');
         var fare = (ok && f.fare != null ? '<span style="color:#1f6f43;font-size:12px;font-weight:600;margin-right:4px" title="GoWild fare">GW $' + esc(f.fare) + '</span>' : '') + (f.stdFare != null ? '<span style="color:#888;font-size:12px;margin-right:6px" title="Regular fare">std $' + esc(f.stdFare) + '</span>' : '');
-        var stops = (f.stops === 0 ? 'nonstop' : f.stops != null ? f.stops + ' stop' + (f.stops > 1 ? 's' : '') : '') + (f.via ? (f.stops == null ? '' : ' ') + 'via ' + esc(f.via) : '');
+        var stopN = (typeof f.stops === 'number' && isFinite(f.stops)) ? f.stops : null;
+        var stops = (stopN === 0 ? 'nonstop' : stopN != null ? esc(String(stopN)) + ' stop' + (stopN > 1 ? 's' : '') : '') + (f.via ? (stopN == null ? '' : ' ') + 'via ' + esc(f.via) : '');
         return '<tr style="border-top:1px solid #eef0ef;' + (ok ? '' : 'color:#999') + '"><td style="padding:5px 6px 5px 0;white-space:nowrap;font-variant-numeric:tabular-nums">' + esc((f.dep || '?') + ' \u2013 ' + (f.arr || '?')) + '</td><td style="padding:5px 6px 5px 0;font-size:12px;color:#777">' + stops + '</td><td style="padding:5px 0;text-align:right;white-space:nowrap">' + fare + s + '</td></tr>';
       }).join('') + '</table>';
       if (!routeOk(r)) h += '<div style="color:#8a5a00;font-size:12px;margin-top:6px">Route or date not found on this page, so the Finder will not accept these results. Open the search from the Finder.</div>';
@@ -429,7 +438,7 @@
   function cancelClose() { clearTimeout(closeT); closeT = null; }
   function closeSoon() { cancelClose(); closeT = setTimeout(function () { if (getAutoClose() && lastSent) window.close(); }, 1500); }
   function pingFinder() {
-    var w = window.opener;
+    var w = finderWin;
     if (!w || w.closed) return;
     var origins = Object.keys(FINDER_ALLOW);
     for (var i = 0; i < origins.length; i++) {
@@ -437,7 +446,7 @@
     }
   }
   function send(result) {
-    var w = window.opener;
+    var w = finderWin;
     if (!w || w.closed || !finderOrigin) return false;
     try { w.postMessage(result, finderOrigin); return true; } catch (e) { return false; }
   }
@@ -452,13 +461,21 @@
     if (accepted && getAutoClose()) closeSoon(); else cancelClose();
     return accepted;
   }
-  window.addEventListener('message', function (e) {
-    if (!e.data || e.data.type !== 'gowild-hello-ack' || e.data.v !== 1) return;
-    if (!FINDER_ALLOW[e.origin]) return;
-    if (!window.opener || e.source !== window.opener) return;
-    finderOrigin = e.origin;
+  function onFinderLinked(origin) {
+    finderOrigin = origin;
     if (scanning || !last || lastSent || lastPosted) return;
     deliver(last, lastSource);
+  }
+  window.addEventListener('message', function (e) {
+    if (!e.data || e.data.v !== 1 || !FINDER_ALLOW[e.origin]) return;
+    if (e.data.type === 'gowild-bind') {
+      if (!captureFinder(e.source)) return;
+      onFinderLinked(e.origin);
+      return;
+    }
+    if (e.data.type !== 'gowild-hello-ack') return;
+    if (!finderWin || e.source !== finderWin) return;
+    onFinderLinked(e.origin);
   });
   var obs = null, timer = null, deadline = 0, prevKey = '', sendRetry = null, lastSource = 'none', pingN = 0;
   function finish() {
@@ -470,7 +487,7 @@
     last = info.result;
     lastSource = info.source || 'none';
     if (deliver(last, lastSource)) return;
-    if (lastPosted || !window.opener || window.opener.closed) return;
+    if (lastPosted || !finderWin || finderWin.closed) return;
     pingFinder();
     pingN = 0;
     (function retry() {
