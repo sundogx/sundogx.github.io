@@ -92,10 +92,11 @@ const ROLL_PRIOR = { N: 1, S: 1 };
 // end of the heuristic's suit (not when the two are equals), s = the fourth suit's card.
 const ROLL_CX = 'hs', ROLL_CXK = 8;
 const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
-// (round 30 play30) Second-hand follows at 8-12 cards: the heuristic's card, the lowest, the cheapest winner, the highest
-// (one card of each run of equals; ROLL_NF 3 in all), ROLL_KF layouts within ROLL_CARDSF, margin ROLL_MF. ROLL_FPOS /
-// ROLL_FSIDE ('d' declarer, 'f' defenders): test knobs.
-const ROLL_CARDSF = 300, ROLL_KF = 5, ROLL_MF = 0.5;
+// (round 30 play30, round 48) Second-hand follows at 8-12 cards: the heuristic's card, the lowest, the cheapest winner, the highest
+// (one card of each run of equals; ROLL_NF 3 in all): declarer ROLL_KF layouts within ROLL_CARDSF (margin ROLL_MF);
+// defenders ROLL_KFD layouts within ROLL_CARDSFD (margin ROLL_MFD, matching third-hand rollouts).
+// ROLL_FPOS / ROLL_FSIDE ('d' declarer, 'f' defenders): test knobs.
+const ROLL_CARDSF = 300, ROLL_KF = 5, ROLL_MF = 0.5, ROLL_CARDSFD = 600, ROLL_KFD = 8, ROLL_MFD = 1.5;
 // (round 32 dec32) Dummy's card at trick 1 the same way, within ROLL_CARDS1 cards (ROLL_MAXLEFT 12: off).
 const ROLL_CARDS1 = 600;
 // (round 30 play30) A layout whose hidden opening leader would not have led that card (js/leads.js leadCards) costs ROLL_LPEN
@@ -225,11 +226,11 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
-  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (vd && (+globalThis.ROLL_CARDSV || ROLL_CARDSV)) || (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
+  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (vd && (+globalThis.ROLL_CARDSV || ROLL_CARDSV)) || (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (!onDecl ? (+globalThis.ROLL_CARDSFD || ROLL_CARDSFD) : (+globalThis.ROLL_CARDSF || ROLL_CARDSF))) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
   const E = rollE(onDecl);
   let per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
-  let K = warm ? 1 : Math.min((vd && (+globalThis.ROLL_KV || ROLL_KV)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
+  let K = warm ? 1 : Math.min((vd && (+globalThis.ROLL_KV || ROLL_KV)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (!onDecl ? (+globalThis.ROLL_KFD || ROLL_KFD) : (+globalThis.ROLL_KF || ROLL_KF))) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (xc.length && !warm) { // ROLL_CX: the extra candidates while the budget still pays for ROLL_CXK layouts
     const pc = per / cands.length, kx = Math.min(K, +globalThis.ROLL_CXK || ROLL_CXK); // (pc: cards a candidate's play-out)
     for (const x of xc) { const k2 = Math.floor(budget / ((cands.length + 1) * pc + lay)); if (!cands.includes(x) && k2 >= kx) { cands.push(x); if (prior) prior.push(0); per = pc * cands.length; K = Math.min(K, k2); } }
@@ -259,7 +260,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     const ks = r.lays.length > K ? r.lays.slice(0, K) : r.lays;
     for (let i = 0; i < ks.length; i++) lays.push(r.hands(ks[i]));
   } else { const h = bpDealer(pool, out, hidden, n0, n1, rand)(); if (!h) return null; lays.push(h); } // (warm-up: one random layout)
-  const M = vd ? (globalThis.ROLL_MV != null ? +globalThis.ROLL_MV : ROLL_MV) : rollThird(onDecl, pos) ? (globalThis.ROLL_M3 != null ? +globalThis.ROLL_M3 : ROLL_M3) : pos ? (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
+  const M = vd ? (globalThis.ROLL_MV != null ? +globalThis.ROLL_MV : ROLL_MV) : rollThird(onDecl, pos) ? (globalThis.ROLL_M3 != null ? +globalThis.ROLL_M3 : ROLL_M3) : pos ? (!onDecl ? (globalThis.ROLL_MFD != null ? +globalThis.ROLL_MFD : ROLL_MFD) : (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF)) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
   if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
   return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior);
 }
