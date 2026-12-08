@@ -128,6 +128,15 @@ function statsTrendSVG(rs) {
 const statsLead = h => h.contract && h.tricks && h.tricks[0] && h.tricks[0].cards[0] ? h.tricks[0].cards[0].card : null;
 let statsDateFmtC = null; // the same text as toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), which builds a formatter per call
 const statsDateFmt = () => statsDateFmtC || (statsDateFmtC = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }));
+// hist46: History opens with the newest rows and adds the rest in chunks after the first paint (300 rows at once
+// were one ~65 ms layout at 4x CPU). The rows, their order and the table are the same once all are in (a few frames).
+const STATS_FIRST_ROWS = 40, STATS_CHUNK_ROWS = 65;
+function statsAddRows(m, all) {
+  const t = m.querySelector('table.hist'), rest = Stats.restRows;
+  if (!t || !rest || !rest.length || Stats.restOf !== m) return;
+  t.tBodies[t.tBodies.length - 1].insertAdjacentHTML('beforeend', redSym(rest.splice(0, all ? rest.length : STATS_CHUNK_ROWS).join('')));
+  if (rest.length) setTimeout(() => requestAnimationFrame(() => statsAddRows(m)), 0);
+}
 function statsRowsHTML(rs) {
   const roleWord = { declarer: 'Declarer', dummy: 'Dummy', defender: 'Defence', passed: '' };
   const fmt = d => statsDateFmt().format(new Date(d)); // rev42: one formatter (as progress.js perf28): 300 rows took ~40 ms at 4x CPU
@@ -137,13 +146,16 @@ function statsRowsHTML(rs) {
   /* feature: history */ // a star to flag the board, the opening lead, a note under the row, a tick box while selecting
   const star = r => `<button class="hstar" data-histflag="${esc(r.id)}" aria-pressed="${r.flag ? 'true' : 'false'}" aria-label="Flag board ${r.h.board}" title="Flag">${r.flag ? '★' : '☆'}</button>`;
   const tick = r => pick ? `<td><input type="checkbox" data-histpick="${esc(r.id)}" ${pick.has(r.id) ? 'checked' : ''} aria-label="Select board ${r.h.board}"></td>` : '';
+  const row = r => `<tr class="click${r.note ? ' hasnote' : ''}" data-histrec="${esc(r.id)}" tabindex="0">${tick(r)}<td>${star(r)}</td><td class="hd">${fmt(r.date)}</td><td>${r.h.board}</td><td>${cShort(r.h.contract)}${r.h.contract ? ' ' + resultText(r.h.contract, r.h.declTricks) : ''}${r.h.aided ? '<span class="aided" title="Played with learning aids (all hands or tricks per card shown)">aided</span>' : '' /* feature: learn */}</td><td>${lead(r)}</td><td>${roleWord[r.role]}</td><td class="num">${r.score}</td><td class="num">${imp(r)}</td></tr>${r.note ? `<tr class="hnote"><td colspan="${pick ? 9 : 8}">${esc(r.note)}</td></tr>` : ''}`;
+  Stats.restRows = shown.slice(STATS_FIRST_ROWS).map(row); // hist46: added after the first paint, see statsAddRows
   return `<table class="reslist hist"><tr>${pick ? '<th><input type="checkbox" data-histpick="*" aria-label="Select all"></th>' : ''}<th><span class="sr">Flag</span></th><th class="hd">Date</th><th>Bd</th><th>Contract</th><th>Lead</th><th>You</th><th class="num">Score</th><th class="num">IMPs</th></tr>
-    ${shown.map(r => `<tr class="click${r.note ? ' hasnote' : ''}" data-histrec="${esc(r.id)}" tabindex="0">${tick(r)}<td>${star(r)}</td><td class="hd">${fmt(r.date)}</td><td>${r.h.board}</td><td>${cShort(r.h.contract)}${r.h.contract ? ' ' + resultText(r.h.contract, r.h.declTricks) : ''}${r.h.aided ? '<span class="aided" title="Played with learning aids (all hands or tricks per card shown)">aided</span>' : '' /* feature: learn */}</td><td>${lead(r)}</td><td>${roleWord[r.role]}</td><td class="num">${r.score}</td><td class="num">${imp(r)}</td></tr>${r.note ? `<tr class="hnote"><td colspan="${pick ? 9 : 8}">${esc(r.note)}</td></tr>` : ''}`).join('')}</table>
+    ${shown.slice(0, STATS_FIRST_ROWS).map(row).join('')}</table>
     ${rs.length > shown.length ? `<p class="note">Showing the newest ${shown.length} of ${rs.length}.</p>` : ''}`;
 }
 
 Stats.show = async function () {
   await Stats.open();
+  Stats.restRows = null;
   for (const r of Stats.list) {
     const parChanged = Stats.fillPar(r), comparisonChanged = statsFillComparison(r);
     if (parChanged || comparisonChanged) Stats.put(r);
@@ -158,6 +170,7 @@ Stats.show = async function () {
     <p class="note">Kept in this browser only, newest ${Stats.MAX}. Practice IMPs compare with the robot table when available. MiniBridge uses the best double-dummy result. Other IMPs use par.</p>
     <div class="row"><button class="btn small" id="histPBN" ${any}>PBN file</button><button class="btn small" id="histPrint" ${any}>Print recap</button><button class="btn small" id="histPick" ${any} aria-pressed="${Stats.picked ? 'true' : 'false'}">${Stats.picked ? 'Done selecting' : 'Select'}</button>${'' /* feature: history */}<button class="btn small" id="histExport" ${has ? '' : 'disabled'}>Export</button><button class="btn small" id="histClear" ${has ? '' : 'disabled'}>Clear all</button></div>
     <p class="note" id="histTarget">${statsTargetText(rs)}</p>`);
+  Stats.restOf = m; if (Stats.restRows && Stats.restRows.length) requestAnimationFrame(() => setTimeout(() => statsAddRows(m), 0));
   m.querySelectorAll('[data-histf]').forEach(s => s.addEventListener('change', () => { Stats.filter[s.dataset.histf] = s.value; Stats.show().then(() => { const n = $('modalRoot').querySelector(`[data-histf="${s.dataset.histf}"]`); if (n) n.focus(); }); })); /* feature: a11y */
   m.querySelector('[data-histflagf]').addEventListener('change', e => { Stats.filter.flag = e.target.checked; Stats.show().then(() => { const n = $('modalRoot').querySelector('[data-histflagf]'); if (n) n.focus(); }); });
   $('histPBN').addEventListener('click', () => { const t = statsTargets(rs); if (t.length) downloadText(`bridge-boards-${new Date().toISOString().slice(0, 10)}.pbn`, statsPBN(t)); });
@@ -165,6 +178,7 @@ Stats.show = async function () {
   $('histPick').addEventListener('click', () => { Stats.picked = Stats.picked ? null : new Set(); Stats.show().then(() => $('histPick') && $('histPick').focus()); });
   m.addEventListener('change', e => { // tick boxes: kept in Stats.picked without redrawing the window
     const id = e.target.dataset && e.target.dataset.histpick; if (!id || !Stats.picked) return;
+    if (id === '*') statsAddRows(m, true);
     const boxes = [...m.querySelectorAll('[data-histpick]:not([data-histpick="*"])')];
     if (id === '*') boxes.forEach(b => { b.checked = e.target.checked; if (b.checked) Stats.picked.add(b.dataset.histpick); else Stats.picked.delete(b.dataset.histpick); });
     else if (e.target.checked) Stats.picked.add(id); else Stats.picked.delete(id);

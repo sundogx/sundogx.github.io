@@ -241,3 +241,5 @@ BRIDGE_URL=http://localhost:8787 node tests/online.test.mjs
 - Round 44 deployed 07:27: main 3ccd5d9, CACHE v213, startup 212 ms.
 - Round 45 (deployed ~08:10, CACHE v214): fold45 bots.js -203 lines (refits folded into the weight tables, ROLL_PRD/ROLL_POOLOLD/DISC_KEEP g,G,b removed; play hashes identical, perfsim p 60 8003c17f2cc7). lazy45: leaks.js, challenge.js, share.js on the first-tap loader (-33 KB startup JS); Copy link before share.js loads copies outside the tap (Safari may block; rare).
 - Next ideas: card-play headroom at server CPU is small (pol44); playfrom.js/dealgen.js could load only when their setting is on; History open ~100 ms with 300 boards (row layout).
+- pfl46 (branch r46-pfl46, not merged at 08:20: adds waits to startPractice; needs a full test pass incl. online/drills before shipping): playfrom.js/dealgen.js load only when their setting is on (-31 KB startup), lazyNeed(), lazyload 155 checks.
+- Round 46 deployed ~08:35 (CACHE v215): hist46 History adds rows in chunks after first paint (300 boards: 70 ms task -> none over 50 ms).
