@@ -1,6 +1,6 @@
 // rend36: plays practice boards as a person on a 390x844 phone at --rate x CPU (default 4), seeded Math.random. Prints, per
 // board, calls and ms per card of render() and its parts, and long tasks; --out=<file> also saves a Chrome trace of board 1
-// (with stacks: forced layouts show the JS that caused them).
+// (with stacks: forced layouts show the JS that caused them). end: the render that first shows the result (js ms, and ms to the frame after it).
 //   NODE_PATH=<dir with playwright-core> node tests/playperf36.pw.mjs [--rate=6] [--boards=2] [--out=trace.json]
 import fs from 'node:fs';
 import { chromium, args, serve, sleep } from './lib/pw.mjs';
@@ -13,11 +13,16 @@ await ctx.addInitScript(() => {
   window.__P = { long: [], calls: {}, ms: {} };
   new PerformanceObserver(l => { for (const e of l.getEntries()) __P.long.push(e.duration); }).observe({ type: 'longtask', buffered: true });
   window.__wrap = () => {
-    for (const n of ['render', 'renderFelt', 'renderHand', 'renderTop', 'renderBidBox', 'renderPlayInfo', 'fitTrick', 'renderSide', 'renderOnline', 'showWatchers', 'tick', 'srAnnounce', 'claimFeedback', 'chatUnread', 'refreshSeats', 'updateTitle', 'preparePracticeComparison', 'scheduleRobot', 'autoNext', 'savePractice', 'autoTab', 'requestDD', 'seatBlock', 'colsHTML', 'rowsHTML', 'patchHTML', 'undoBanner', 'awayBanner', 'boardBoxHTML', 'patchBacks', 'setHTML', 'robotDDCard', 'handSuits', 'myLegal']) {
+    for (const n of ['render', 'renderFelt', 'renderHand', 'renderTop', 'renderBidBox', 'renderPlayInfo', 'fitTrick', 'renderSide', 'renderOnline', 'showWatchers', 'tick', 'srAnnounce', 'claimFeedback', 'chatUnread', 'refreshSeats', 'updateTitle', 'preparePracticeComparison', 'scheduleRobot', 'autoNext', 'savePractice', 'autoTab', 'requestDD', 'seatBlock', 'colsHTML', 'rowsHTML', 'patchHTML', 'undoBanner', 'awayBanner', 'boardBoxHTML', 'patchBacks', 'setHTML', 'robotDDCard', 'handSuits', 'myLegal', 'finishBoard', 'simulateBoard']) {
       const f = window[n]; if (typeof f !== 'function' || f.__w) continue;
       const g = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { __P.calls[n] = (__P.calls[n] || 0) + 1; __P.ms[n] = (__P.ms[n] || 0) + performance.now() - t; } };
       g.__w = 1; window[n] = g;
     }
+    // end38: the render that first shows a board's result: its own time (js) and the time to the frame after it (frame)
+    if (!window.render.__e) { const f = window.render; window.render = function (...a) {
+      const k = T && T.phase === 'done' && T.id + ':' + T.board, first = k && __P.endKey !== k, t = performance.now();
+      try { return f.apply(this, a); } finally { if (first) { __P.endKey = k; const js = performance.now() - t; requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => { __P.end = { js: +js.toFixed(1), frame: +(performance.now() - t).toFixed(1) }; }; c.port2.postMessage(0); }); } }
+    }; window.render.__e = 1; window.render.__w = 1; }
     for (const n of ['midHTML', 'html', 'announce']) { const o = typeof ClaimRest !== 'undefined' && ClaimRest; if (!o || o[n].__w) continue; const f = o[n], k = 'CR.' + n; o[n] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { __P.calls[k] = (__P.calls[k] || 0) + 1; __P.ms[k] = (__P.ms[k] || 0) + performance.now() - t; } }; o[n].__w = 1;
     }
   };
@@ -35,7 +40,7 @@ await tap('#practiceBtn'); await sleep(1500);
 await page.evaluate(() => __wrap());
 const chunks = []; cdp.on('Tracing.dataCollected', d => chunks.push(...d.value));
 let traced = false, tracing = false, boards = 0; const t0 = Date.now();
-const reset = () => page.evaluate(() => { __P.long = []; __P.calls = {}; __P.ms = {}; });
+const reset = () => page.evaluate(() => { __P.long = []; __P.calls = {}; __P.ms = {}; __P.end = null; });
 while (boards < BOARDS && Date.now() - t0 < 900000) {
   const s = await st(); if (!s) { await sleep(300); continue; }
   // the trace starts during the auction: starting V8's profiler blocks the page's thread for 100-200 ms at 4x, which
@@ -48,7 +53,7 @@ while (boards < BOARDS && Date.now() - t0 < 900000) {
       const p = await page.evaluate(() => ({ ...__P, played: T.play.tricks.length * 4 })); const played = p.played || 52;
       boards++;
       const per = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, +(v / played).toFixed(2)]));
-      console.log(JSON.stringify({ board: boards, played, callsPerCard: per(p.calls), msPerCard: per(p.ms), long: p.long.length, longMs: Math.round(p.long.reduce((a, b) => a + b, 0)), longMax: Math.round(Math.max(0, ...p.long)) }));
+      console.log(JSON.stringify({ board: boards, played, callsPerCard: per(p.calls), msPerCard: per(p.ms), end: p.end, long: p.long.length, longMs: Math.round(p.long.reduce((a, b) => a + b, 0)), longMax: Math.round(Math.max(0, ...p.long)) }));
       if (boards === 1 && OUT) { const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; fs.writeFileSync(OUT, JSON.stringify({ traceEvents: chunks })); }
       traced = false;
     }

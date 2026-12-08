@@ -1118,5 +1118,21 @@ window.addEventListener('hashchange', async () => {
   startLobby();
   // modal28: the dialogs' ✕ is not in the page's font, so the first dialog's layout looked for a font that has it
   // (about 20 ms at 4x CPU in the first hand record or Your progress of each visit). Lay a ✕ out once when idle instead.
-  (window.requestIdleCallback || setTimeout)(() => { const x = document.createElement('span'); x.className = 'sr'; x.setAttribute('aria-hidden', 'true'); x.textContent = '✕'; document.body.appendChild(x); x.offsetWidth; x.remove(); }, { timeout: 4000 });
+  // perf40: in the close button itself (.btn.small: weight 600, its own size): the font lookup is per weight and size,
+  // so a plain ✕ in the body text warmed the wrong one and the first dialog still paid 25-45 ms at 4x. The hand
+  // record's suit symbols (the diagram's rows, the play table) and the replay's ‹ › are laid out too (about 15 ms more
+  // in the first Review). Taken out in the same task, so never painted.
+  (window.requestIdleCallback || setTimeout)(() => {
+    const x = document.createElement('span'); x.className = 'sr'; x.setAttribute('aria-hidden', 'true'); x.inert = true;
+    const cards = ['SA', 'HK', 'DQ', 'CJ'], cell = c => `<td class="${isRed(c[0]) ? 'red' : ''} s-${c[0]}">${SYM[c[0]]}${rankLabel(c[1])}</td>`;
+    x.innerHTML = `<div class="modal"><div class="box"><div class="mtop"><button class="btn small mclose">✕</button></div><h2>1</h2><div class="replay"><div class="diagram"><div>${rowsHTML(cards)}</div></div><div class="row ctl"><button class="btn small">‹ ›</button></div></div><table class="ttable"><tr>${cards.map(cell).join('')}</tr></table></div></div>`;
+    document.body.appendChild(x); x.offsetWidth; x.remove();
+    // then, in a second idle slot, the table's: cards in the hand, the auction, the bidding box, the name plates, the
+    // board box (the first table's layout about 11 ms less at 4x)
+    (window.requestIdleCallback || setTimeout)(() => {
+      const y = document.createElement('span'); y.className = 'sr'; y.setAttribute('aria-hidden', 'true'); y.inert = true;
+      y.innerHTML = `<div class="hand">${cards.map(c => cardHTML(c)).join('')}</div><div class="agrid"><div class="h">N</div>${cards.map((c, i) => `<div>${i + 1}${SYM[c[0]]}</div>`).join('')}</div><div>${cards.map(c => `<button class="bcard">${SYM[c[0]]}</button>`).join('')}</div><span class="plate"><span class="sl">${SYM.S}</span></span><div class="bbx"><b>1</b></div>`;
+      document.body.appendChild(y); y.offsetWidth; y.remove();
+    }, { timeout: 4000 });
+  }, { timeout: 4000 });
 })();

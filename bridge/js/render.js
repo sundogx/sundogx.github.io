@@ -991,6 +991,21 @@ let bidInView = false;
 if (typeof IntersectionObserver === 'function') new IntersectionObserver(es => {
   for (const e of es) { const b = e.boundingClientRect, r = e.intersectionRect; bidInView = e.isIntersecting && b.height > 0 && r.height >= b.height - 0.5 && r.width >= b.width - 0.5; }
 }, { threshold: [0, 0.5, 0.9, 0.95, 0.98, ...Array.from({ length: 20 }, (_, i) => 0.981 + i / 1000), 1] }).observe($('bidArea'));
+/* feature: perf */ // end38: work the person doesn't see at once (the board's analysis, the history record) waits until the
+// frame with the result is painted, so the tap that ends a board draws at once. pagehide and a hidden page run it at once.
+const afterQ = []; let afterRaf = 0, afterTimer = 0;
+function afterPaint(fn) {
+  afterQ.push(fn);
+  if (afterRaf || afterTimer) return;
+  if (document.hidden) afterTimer = setTimeout(runAfterPaint, 0); // no frames while hidden
+  else afterRaf = requestAnimationFrame(() => { afterRaf = 0; afterTimer = setTimeout(runAfterPaint, 0); });
+}
+function runAfterPaint() {
+  cancelAnimationFrame(afterRaf); clearTimeout(afterTimer); afterRaf = afterTimer = 0;
+  for (const fn of afterQ.splice(0)) try { fn(); } catch (e) { console.error(e); }
+}
+window.addEventListener('pagehide', runAfterPaint);
+document.addEventListener('visibilitychange', () => { if (document.hidden) runAfterPaint(); });
 function render() {
   if (!T) return;
   autoTab(T);
@@ -1017,7 +1032,7 @@ function render() {
   if (T.daily) Daily.onRender(T); /* feature: daily */
   if (T.challenge && typeof Chal !== 'undefined') Chal.onRender(T); /* feature: challenge */
   if (typeof Mini !== 'undefined') Mini.onRender(T); /* feature: minibridge */
-  if (T.hands && T.phase === 'done' && SEATS.every(s => T.hands[s].every(c => c[0] !== '?'))) requestDD(T.hands, true, T.contract ? T.contract.strain : null);
+  if (T.hands && T.phase === 'done' && SEATS.every(s => T.hands[s].every(c => c[0] !== '?'))) { const h = T.hands, st = T.contract ? T.contract.strain : null; afterPaint(() => requestDD(h, true, st)); }
   const mt = isMyTurn(T);
   if (mt && !wasMyTurn) {
     beep();
@@ -1034,7 +1049,7 @@ function render() {
   scheduleRobot();
   autoNext(T); savePractice();
   if (typeof Learn !== 'undefined') Learn.onRender(T); /* feature: learn (before Stats.note: marks aided boards) */
-  if (typeof Stats !== 'undefined' && !T.whatIf) Stats.note(T); /* feature: stats; playfrom: what-if boards aren't kept */
+  if (typeof Stats !== 'undefined' && !T.whatIf && T.phase === 'done') { const t = T; afterPaint(() => Stats.note(t)); } /* feature: stats; playfrom: what-if boards aren't kept */
   if (typeof Skip !== 'undefined') Skip.render(T); /* feature: skip */
   if (typeof LeadTrainer !== 'undefined') LeadTrainer.render(T); /* feature: leadtrainer */
 }

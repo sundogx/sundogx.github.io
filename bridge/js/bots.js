@@ -204,6 +204,16 @@ const ROLL_LPEN = 3, ROLL_ELPEN = 3;
 // r3g +0.020 +- 0.015, r3h +0.024 +- 0.016 (pooled +0.022 +- 0.006; without r3c, where the margin was picked, +0.019 +- 0.007); tricks +0.004 +- 0.001. Margin 0.5 (the follows'): flat (K 5: -0.006 / -0.012, K 8:
 // +0.008 / +0.013 / -0.020, +- 0.020). CPU (tests/r32-alarmcpu.mjs): no invocation over 8 ms.
 const ROLL_THIRD = 1, ROLL_CARDS3 = 600, ROLL_K3 = 8, ROLL_M3 = 1.5;
+// (round 40 dsr40) Declarer's discards and ruffs at 8-12 cards left (no rollout covered them; tests/r39-leakmap.js: ~0.07
+// tricks/board lost against DD, ~0.03 SD-visible) by the same follow rollouts: candidates the heuristic's card, the
+// cheapest winning ruff, the lowest trump and the lowest card of each other suit (ROLL_NV 4 in all), within ROLL_CARDSV
+// cards, up to ROLL_KV layouts, margin ROLL_MV IMPs a layout. ROLL_VSEL: n NT discards, s suit discards, r suit contracts holding a trump.
+// tests/r32-stim.js SIDE=decl NEWEXP=end,rollvoid OLDEXP=end, IMPs a board (tricks): NT discards only, 8 layouts in 600
+// cards: +0.038 +- 0.016 (+0.010 +- 0.004, v40b 4k), +0.030 +- 0.013 (+0.009 +- 0.003, v40c 6k); all three kinds, 5 layouts
+// in 400 cards: +0.011 +- 0.027 (+0.003 +- 0.006, v40a 3k); suit discards added to NT: +0.006 +- 0.005 (18 of 4k boards changed, v40f).
+// tests/r19-vsdd.js decl (DD-sampling defenders), NT discards: +0.051 +- 0.017 (+0.011 +- 0.004, v40e 2k). tests/r32-alarmcpu.mjs: p95 4.26 -> 4.19 ms, max 6.98 -> 7.60, none
+// over 8. ROLL_VOID 0: off (BOT_EXP 'rollvoid': on, tests).
+const ROLL_VOID = 1, ROLL_VSEL = 'n', ROLL_NV = 4, ROLL_CARDSV = 600, ROLL_KV = 8, ROLL_MV = 0.5, ROLL_VMAX = 12;
 const rollThird = (onDecl, pos) => pos === 2 && onDecl && !OFF('rollfol') && !!(globalThis.ROLL_THIRD != null ? +globalThis.ROLL_THIRD : ROLL_THIRD);
 const rollFolOn = (onDecl, pos) => rollThird(onDecl, pos) || !OFF('rollfol') && String(globalThis.ROLL_FPOS || '1').includes(String(pos)) && String(globalThis.ROLL_FSIDE || 'df').includes(onDecl ? 'd' : 'f');
 const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 0, ROLL_RAMP = 0, ROLL_COLD = 150;
@@ -236,7 +246,20 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
   let cands, prior = null;
-  if (pos) { // (round 30) following: the heuristic's card against the lowest, the cheapest winner and the highest
+  const vd = !!pos && onDecl && left <= ROLL_VMAX && !my.some(x => x[0] === tr0.cards[0].card[0]) && !OFF('rollfol') && (EXP('rollvoid') || !!(globalThis.ROLL_VOID != null ? +globalThis.ROLL_VOID : ROLL_VOID))
+    && String(globalThis.ROLL_VSEL || ROLL_VSEL).includes(c.strain === 'N' ? 'n' : my.some(x => x[0] === c.strain) ? 'r' : 's');
+  if (pos && vd) { // (round 40) declarer's discard or ruff: the heuristic's card against the cheapest ruff that wins, the
+    // lowest trump and the lowest card of each other suit (ROLL_NV in all)
+    const tt = tr0.cards, tp = c.strain !== 'N' ? c.strain : null, led = tt[0].card[0];
+    let w = tt[0]; for (const pc of tt) if (pc.card[0] === w.card[0] ? rankOf(pc.card) > rankOf(w.card) : (tp && pc.card[0] === tp)) w = pc;
+    const lo = a => a.reduce((x, y) => rankOf(y) < rankOf(x) ? y : x), tr = tp ? my.filter(x => x[0] === tp) : [];
+    const win = tr.filter(x => w.card[0] !== tp || rankOf(x) > rankOf(w.card)), oc = [];
+    if (win.length) oc.push(lo(win));
+    if (tr.length) oc.push(lo(tr));
+    for (const su of SUITS) if (su !== tp && su !== led) { const xs = my.filter(x => x[0] === su); if (xs.length) oc.push(lo(xs)); }
+    cands = [rc]; const nv = +globalThis.ROLL_NV || ROLL_NV;
+    for (const x of oc) if (!cands.includes(x) && !(x[0] === rc[0] && x[0] !== tp) && cands.length < nv) cands.push(x);
+  } else if (pos) { // (round 30) following: the heuristic's card against the lowest, the cheapest winner and the highest
     const led = tr0.cards[0].card[0], fs = my.filter(x => x[0] === led);
     if (fs.length < 2 || !rollFolOn(onDecl, pos)) return null;
     const gone = new Set(), cl = []; for (const tr of play.tricks) if (tr.cards.length === 4) for (const pc of tr.cards) gone.add(pc.card); // (completed tricks only: a card on the table splits a run)
@@ -278,11 +301,11 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   // play-outs. In a new isolate the code is cold (several times slower): its first ROLL_WARM tries only play out the
   // heuristic's card in one layout (fewer than 48 cards), to warm the code, and keep the heuristic's card.
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
-  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
+  const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (vd && (+globalThis.ROLL_CARDSV || ROLL_CARDSV)) || (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
   const E = rollE(onDecl);
   const per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
-  const K = warm ? 1 : Math.min((rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
+  const K = warm ? 1 : Math.min((vd && (+globalThis.ROLL_KV || ROLL_KV)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (K < (warm ? 1 : 2)) return null;
   // the layouts that fit what each hidden hand's calls showed best first (as botEndgame's eauc), as many as the budget
   // leaves room for (up to ROLL_POOL)
@@ -323,7 +346,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     lays.push(h); pens.push(pn);
   }
   lays = lays.map((h, i) => i).sort((a, b) => pens[a] - pens[b]).slice(0, K).map(i => lays[i]);
-  const M = rollThird(onDecl, pos) ? (globalThis.ROLL_M3 != null ? +globalThis.ROLL_M3 : ROLL_M3) : pos ? (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
+  const M = vd ? (globalThis.ROLL_MV != null ? +globalThis.ROLL_MV : ROLL_MV) : rollThird(onDecl, pos) ? (globalThis.ROLL_M3 != null ? +globalThis.ROLL_M3 : ROLL_M3) : pos ? (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
   if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
   return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior);
 }
