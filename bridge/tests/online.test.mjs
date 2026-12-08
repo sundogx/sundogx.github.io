@@ -98,8 +98,14 @@ check(T().version === v0, 'inherited property names are not treated as actions')
 
 // bid and play it out
 let turn = T().dealer;
-const callWait = async (seat, call) => { const n = T().auction.length; by[seat].act('call', call); await until(() => T().auction.length > n); };
-await callWait(turn, '1C');
+const callWait = async (seat, call, ...args) => { const n = T().auction.length; by[seat].act('call', call, ...args); await until(() => T().auction.length > n); };
+const openingBidder = turn, openingPartner = order[(order.indexOf(turn) + 2) % 4];
+await callWait(turn, '1C', 'Three or more clubs');
+await until(() => cl.every(c => c.t()?.auction.length >= 1));
+check(cl.every(c => c.t().auction[0].robot === false), 'the opening call records that a human made it');
+check(by[openingPartner].t().auction[0].alert === undefined &&
+  seats.filter(s => s !== openingBidder && s !== openingPartner).every(s => by[s].t().auction[0].alert === 'Three or more clubs'),
+  'the live alert goes to opponents and stays out of the bidding partner’s snapshot');
 for (let k = 0; k < 3; k++) { turn = order[(order.indexOf(turn) + 1) % 4]; await callWait(turn, 'P'); }
 await until(() => cl.every(c => c.t().phase === 'play'));
 check(T().phase === 'play', 'auction ends and play begins');
@@ -189,15 +195,19 @@ if (part('friends')) {
     await until(() => b.t().version === a.t().version); // Bob's view of the same position
     const v = th.view, hand = v.known[v.seat], tr = v.tricks[v.tricks.length - 1];
     let legal = hand; if (tr && tr.cards.length && tr.cards.length < 4) { const f = hand.filter(x => x[0] === tr.cards[0].card[0]); if (f.length) legal = f; }
-    const evil = legal.find(x => x !== th.prefer);
+    const accepted = legal.includes(th.prefer) ? th.prefer : legal[0];
+    const rejected = legal.find(x => x !== accepted);
     const t = b.t(), publicKey = `${t.id}:${t.board}:${t.play.tricks.map(x => x.cards.map(c => c.card).join('')).join('|')}`;
     check(th.key !== publicKey, 'the think request carries a key nobody else knows');
     const n = t.play.tricks.reduce((k, x) => k + x.cards.length, 0);
-    b.ws.send(JSON.stringify({ type: 'thought', key: publicKey, card: evil }));
-    b.ws.send(JSON.stringify({ type: 'thought', key: th.key, card: evil })); // even with the key, Bob wasn't asked
+    b.ws.send(JSON.stringify({ type: 'thought', key: publicKey, card: rejected }));
+    b.ws.send(JSON.stringify({ type: 'thought', key: th.key, card: rejected })); // even with the key, Bob wasn't asked
+    // Check against a known reply from the delegated browser. The server's timeout fallback can pick either card.
+    await sleep(Math.max(100, RTT));
+    a.ws.send(JSON.stringify({ type: 'thought', key: th.key, card: accepted }));
     await until(() => b.t().play.tricks.reduce((k, x) => k + x.cards.length, 0) !== n, WAIT + 5000);
     const flat = b.t().play.tricks.flatMap(x => x.cards);
-    check(flat.length > n && flat[n].card !== evil, `a browser that wasn't asked can't choose the robot's card (played ${flat[n] && flat[n].card}, spoofed ${evil})`);
+    check(!!rejected && flat.length > n && flat[n].card === accepted, `only the delegated browser chooses the robot's card (played ${flat[n]?.card}, delegated ${accepted})`);
   } else check(false, 'friends table reached a robot decision (in play ' + inPlay + ', think ' + !!th + ')');
   a.ws.close(); b.ws.close();
 }

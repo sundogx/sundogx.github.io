@@ -429,7 +429,12 @@ document.addEventListener('click', e => {
   if (e.target.closest('#side, #sideBtn, #modalRoot, .toast')) return;
   e.preventDefault(); e.stopPropagation(); setSide(false);
 }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('side').classList.contains('open') && !$('modalRoot').firstChild) setSide(false); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !$('side').classList.contains('open') || $('modalRoot').firstChild) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  setSide(false);
+});
 $('sideBtn').addEventListener('click', () => {
   if (drawerMode.matches) { if (!$('side').classList.contains('open') && $('sideBtn').classList.contains('unread')) { tabAuto = false; selectTab('chat'); } setSide(!$('side').classList.contains('open')); return; }
   // phone held upright: the sidebar is below the table, so the button takes you to the chat
@@ -603,7 +608,7 @@ function showOptions() {
     ${opt('deck4', 'Four-colour deck', 'Clubs green and diamonds orange, so every suit has its own colour.')}
     ${opt('confirm', 'Confirm before playing a card', 'The first tap raises a card, the second tap plays it.')}
     ${opt('autoPlay', 'Play single cards automatically', 'When you or dummy have only one card you can play, it is played for you. With confirm on, it is raised instead.')}${'' /* feature: autoplay */}
-    ${opt('confirmBid', 'Confirm before bidding', 'Pick a call, then press the Bid button (or Enter) to make it.')}
+    ${opt('confirmBid', 'Confirm before bidding', 'Pick a call, then press the Bid button (or Enter) to make it. In practice, the confirmation shows what your 2/1 robot partner reads the call as.')}
     ${opt('hint', 'Hints in practice', 'A Hint button shows what the robot would bid or play in your seat.')}
     ${opt('autoNext', 'Next board automatically in practice', 'The next board starts a few seconds after a board ends, unless a window such as the hand record is open.')}
     ${typeof ShowPoints !== 'undefined' ? ShowPoints.optionsHTML(opt) : '' /* feature: showpoints */}
@@ -641,9 +646,8 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
   const el = e.target.closest && e.target.closest('tr[data-record], .agrid [data-alert]');
   if (!el || el !== e.target) return;
-  if (e.key === 'Enter' && pendingCall && bidActive() && !$('modalRoot').firstChild) return; // Enter confirms the call you picked
   e.preventDefault(); e.stopImmediatePropagation();
-  if (el.dataset.alert) { if ($('explainPop')) hideExplain(); else showExplain(el, el.dataset.alert); }
+  if (el.dataset.alert) toggleExplain(el, el.dataset.alert);
   else showRecord(+el.dataset.record);
 }, true);
 const sortForHand = (cards, o = handSuits(T)) => cards.slice().sort((a, b) => o.indexOf(suitOf(a)) - o.indexOf(suitOf(b)) || rankOf(b) - rankOf(a)); /* feature: suitorder */
@@ -658,19 +662,17 @@ document.addEventListener('keydown', e => {
     if (btn) { btn.click(); e.preventDefault(); }
     return;
   }
-  if (!T) return;
-  const onButton = tag === 'button' && (k === 'Enter' || k === ' ') && (e.target.matches('[data-play]') || (!pendingCall && !selCard));
+  if (!T || (drawerMode.matches && $('side').classList.contains('open'))) return;
   if (T.phase === 'auction' && bidActive()) {
     const legal = legalCalls(T.dealer, T.auction);
-    if (k === 'Enter' && pendingCall && !onButton) { sendCall(pendingCall, true); e.preventDefault(); return; }
-    if (k === 'Escape' && pendingCall) { pendingCall = null; renderBidBox(); e.preventDefault(); return; }
+    if (k === 'Escape' && pendingCall) { cancelPendingBid(); e.preventDefault(); return; }
     if (/^[1-7]$/.test(k)) { if (STRAINS.some(s => legal.includes(k + s))) { selLevel = +k; pendingCall = null; renderBidBox(); } e.preventDefault(); return; }
     const st = { c: 'C', d: 'D', h: 'H', s: 'S', n: 'N' }[k];
     if (st && selLevel && legal.includes(selLevel + st)) { sendCall(selLevel + st); e.preventDefault(); return; }
     if (k === 'p') { sendCall('P'); e.preventDefault(); return; }
     if (k === 'x') { const c = legal.includes('X') ? 'X' : legal.includes('XX') ? 'XX' : null; if (c) sendCall(c); e.preventDefault(); return; }
   }
-  if (T.phase === 'play' && !onButton) {
+  if (T.phase === 'play') {
     const ts = turnSeat(T), legal = ts ? myLegal(T, ts) : [];
     if (legal.length && (k === 'ArrowLeft' || k === 'ArrowRight')) {
       const order = sortForHand(legal);
@@ -680,7 +682,14 @@ document.addEventListener('keydown', e => {
       const cb = document.querySelector(`#tableView [data-play="${selCard}"]`); if (cb) cb.focus({ preventScroll: true }); // a11y25: screen readers hear the card picked
       return;
     }
-    if (legal.length && (k === 'Enter' || k === ' ') && legal.includes(selCard)) { const c = selCard; selCard = null; doAct('card', ts, c); e.preventDefault(); return; }
+    // A focused card uses its button click. Enter on another control belongs to that control.
+    if ((k === 'Enter' || k === ' ') && !e.target.closest?.('button, a[href], summary, [role="button"]') && legal.includes(selCard)) {
+      const c = selCard;
+      selCard = null;
+      doAct('card', ts, c);
+      e.preventDefault();
+      return;
+    }
   }
   if (k === 'Escape' && selCard) { selCard = null; renderHand(); renderFelt(); }
   if (k === 'l' && !$('lastTrickBtn').disabled) showLastTrick();
@@ -760,7 +769,7 @@ let otherRoom = null;
 document.addEventListener('click', e => {
   const b = e.target.closest('button, [data-alert], tr[data-record], [data-cleartrick], [data-lasttrick]'); if (!b) return;
   // no table open: only the home page's buttons, and explained calls in a window (a shared deal, a History board)
-  if (!T && !b.closest('#home')) { if (b.dataset.alert && b.closest('#modalRoot')) showExplain(b, b.dataset.alert); return; }
+  if (!T && !b.closest('#home')) { if (b.dataset.alert && b.closest('#modalRoot')) toggleExplain(b, b.dataset.alert); return; }
   const d = b.dataset;
   if (d.sit) doAct('sit', d.sit);
   else if (d.robot) doAct('robot', d.robot);
@@ -776,7 +785,7 @@ document.addEventListener('click', e => {
   else if (d.lasttrick) { if (!e.target.closest('.bwrap, .announce')) showLastTrick(); }
   else if (d.level) { selLevel = +d.level; pendingCall = null; renderBidBox(); }
   else if (d.confirmcall) { if (pendingCall) sendCall(pendingCall, true); }
-  else if (d.cancelcall) { pendingCall = null; renderBidBox(); }
+  else if (d.cancelcall) cancelPendingBid();
   else if (d.strain) sendCall(selLevel + d.strain);
   else if (d.call) sendCall(d.call);
   else if (d.claim === 'yes') doAct('respond', true);
@@ -785,7 +794,7 @@ document.addEventListener('click', e => {
   else if (d.next) doAct('next');
   else if (d.review !== undefined) showRecord(+d.review, true);
   else if (d.record !== undefined) showRecord(+d.record);
-  else if (d.alert) showExplain(b, d.alert);
+  else if (d.alert) toggleExplain(b, d.alert);
   else if (d.sub) doAct('sub', d.sub);
   else if (d.seats) showSeats();
   else if (d.quick) doAct('chat', d.quick);
@@ -793,9 +802,31 @@ document.addEventListener('click', e => {
   else if (d.undocancel) doAct('undoCancel');
 });
 let cardTapAt = -1e9; // when a tap last played a card (double-tap guard)
-let pendingCall = null; // call picked but not yet confirmed (confirm-bid option)
+let pendingCall = null, pendingAuction = null;
+function cancelPendingBid() {
+  const call = pendingCall;
+  pendingCall = null;
+  renderBidBox();
+  if (!call) return;
+  const selector = bidValue(call) >= 0 ? `[data-strain="${call[1]}"]` : `[data-call="${call}"]`;
+  $('bidArea').querySelector(selector + ':enabled')?.focus({ preventScroll: true });
+}
 function sendCall(call, confirmed) {
-  if (Prefs.confirmBid && !confirmed) { pendingCall = call; renderBidBox(); return; }
+  if (!T) return;
+  if (confirmed && pendingAuction !== bidAuctionKey(T, mySeat(T))) { cancelPendingBid(); return; }
+  if (Prefs.confirmBid && !confirmed) {
+    pendingCall = call;
+    pendingAuction = bidAuctionKey(T, mySeat(T));
+    renderBidBox();
+    // Enter activates the focused confirmation button. Other controls keep their ordinary keyboard behavior.
+    const confirm = $('bbConfirm').querySelector('[data-confirmcall]');
+    if (confirm) {
+      confirm.focus({ preventScroll: true });
+      // Bring both the explanation and the confirmation into view if the new row extends below the screen.
+      $('bbChoice').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    return;
+  }
   pendingCall = null;
   const alert = $('alertChk').checked ? ($('alertText').value.trim() || 'Alerted, no explanation given') : null;
   selLevel = null; $('alertChk').checked = false; $('alertText').value = ''; $('alertText').classList.add('hidden');
@@ -830,10 +861,17 @@ function sendChat() { let v = $('chatInput').value.trim(); if (!v) return;
   if (T && !T.local) { const now = Date.now(); chatTimes = chatTimes.filter(x => now - x < 10500); if (chatTimes.length >= 5) { toast('Slow down a little, then try again.'); return; } chatTimes.push(now); }
   $('chatInput').value = ''; if (typeof ChatSym !== 'undefined') v = ChatSym.convert(v); /* feature: chatsym */ doAct('chat', v); }
 function selectTab(name) {
-  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === name));
+  const tabs = [...$('side').querySelectorAll('[role="tab"]')];
+  const hadTabFocus = tabs.includes(document.activeElement);
+  for (const x of tabs) {
+    const selected = x.dataset.tab === name;
+    x.setAttribute('aria-selected', selected);
+    x.tabIndex = selected ? 0 : -1;
+  }
   const show = name === 'chat' && $('pane-chat').classList.contains('hidden');
   ['auction', 'chat', 'results'].forEach(n => $('pane-' + n).classList.toggle('hidden', n !== name));
   if (show) { chatAtBottom = true; chatToBottom(); } /* feature: perf: the chat opens at its latest line */
+  if (hadTabFocus) tabs.find(x => x.dataset.tab === name)?.focus({ preventScroll: true });
   recheckUnread();
 }
 const currentTab = () => (document.querySelector('.tabs button[aria-selected=true]') || {}).dataset?.tab;
@@ -848,9 +886,24 @@ function autoTab(t) {
   if (want && currentTab() !== 'results') selectTab(want);
 }
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { tabAuto = false; selectTab(b.dataset.tab); }));
+$('side').querySelector('[role="tablist"]').addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')], i = tabs.indexOf(e.target);
+  if (i < 0) return;
+  const next = e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length - 1]
+    : tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+  e.preventDefault();
+  e.stopPropagation();
+  tabAuto = false;
+  selectTab(next.dataset.tab);
+});
 let resizeFrame = 0, resizeW = window.innerWidth;
 // turning the phone redraws the table under a call's bubble: close it (not when only the height changes, as when the address bar slides)
 window.addEventListener('resize', () => { if (window.innerWidth !== resizeW) { resizeW = window.innerWidth; hideExplain(); } if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; if (T) { renderFelt(); renderHand(); } }); });
+window.matchMedia('(orientation: portrait)').addEventListener('change', () => {
+  const choice = $('bbChoice');
+  if (pendingCall && choice.contains(document.activeElement)) choice.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('modalRoot').firstChild) closeModal(); });
 
 // ---------- lobby ----------
@@ -973,6 +1026,7 @@ function showTableView() {
 function openTable(t) { // practice
   if (T && T.local && T !== t) flushPractice(); /* feature: share */ // e.g. "Play this deal" from a practice or daily table
   leaveModals(); Net.close(); clearTimeout(robotTimer); robotTimer = null; // a robot move pending on the old table must not land on this one
+  if (T !== t) clearTableSpeech();
   T = t; otherRoom = null; watchers = 0; wasMyTurn = false; clockSkew = 0;
   if (isPractice(t)) practiceStale = false; // (after the flush above, which a stale tab skips)
   showTableView(); render();
@@ -980,9 +1034,11 @@ function openTable(t) { // practice
 }
 function openOnline(code) {
   clearTimeout(robotTimer); robotTimer = null; leaveModals();
+  clearTableSpeech();
   if (T && T.local) flushPractice(); // a debounced practice save would otherwise be dropped
+  selCard = null; pendingCall = null; selLevel = null;
   if (T && !T.local) { // leaving another online table, e.g. switching team-match rooms
-    T = null; selCard = null; pendingCall = null; selLevel = null;
+    T = null;
     $('felt').innerHTML = '<div class="pos-center"><div class="waitmsg">Connecting…</div></div>';
     $('myHand').innerHTML = ''; $('bidArea').classList.add('hidden'); closeModal();
   }
@@ -1008,7 +1064,9 @@ function goHome() {
   releaseWakeLock(); leaveModals();
   hideOtherScreens(); // (round 25: drills, lead and bidding practice stayed up under the home screen)
   Net.close(); clearTimeout(robotTimer); robotTimer = null;
-  T = null; DD.queue.length = 0; // stop analysing the table you left
+  T = null; selCard = null; selLevel = null; pendingCall = null;
+  clearTableSpeech();
+  DD.queue.length = 0; // stop analysing the table you left
   chatTable = null; sideSig.c = ''; // coming back to this same table redraws its chat and opens it at the latest line
   for (const [k, en] of DD.cache) if (!en.done) DD.cache.delete(k); // ...and let it start again if you come back
   wasMyTurn = false; clockSkew = 0;

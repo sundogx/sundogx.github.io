@@ -5,6 +5,13 @@ globalThis.BID_DEBUG = true; // let errors surface instead of turning into a pas
 const B = require('../js/bidding.js');
 const n = +process.argv[2] || 3000, rand = seededRand('bidfuzz');
 let bad = 0, calls = 0;
+// 2NT overcall, spade transfer, then 4H shows both majors. With four spades and two hearts, correct to 4S.
+{
+  const auction = '2D 2N P 3H P 3S P 4H P'.split(' ').map((call, i) => ({ call, by: SEATS[i % 4] }));
+  const hand = 'SA S9 S7 S3 H8 H7 DA DJ D9 CA CK CJ C7'.split(' ');
+  const { call } = B.botCall(hand, 'E', 'N', auction, 'None');
+  if (call !== '4S') { bad++; console.log('expected 4S after responder showed both majors, got', call); }
+}
 // regression auctions that once threw (r19: k===4 branch of tablesFor read pl.m with pl null)
 const rrand = seededRand('bidfuzz-reg');
 for (const a of ['7C X P P 7D X P P 7S X P P 7N X P P XX', '7C X P P 7D X P P 7S X P P 7N X P P XX P']) {

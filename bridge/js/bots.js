@@ -1207,6 +1207,15 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   const follow = of(legal, led);
   if (follow.length) {
     const winners = follow.filter(beats);
+    // With dummy playing last, win as cheaply as possible when we can beat its highest follower.
+    if (!want && !onDeclSide && pos === 2 && nextSeat(seat) === dummy && !OFF('thirdBeatDummy') && !safe()) {
+      const dummySuit = of(dummyCards, led);
+      if (dummySuit.length) {
+        const dummyTop = rankOf(high(dummySuit));
+        const sure = winners.filter(x => rankOf(x) > dummyTop);
+        if (sure.length) return R('thirdBeatDummy', low(sure));
+      }
+    }
     // signal attitude when not trying to win (defender)
     const signal = () => {
       if (onDeclSide) return R('L157', low(follow));
@@ -1269,9 +1278,28 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       // left as well: def26g +0.034, def26k +0.010 (more boards changed, no better). BOT_OFF 'ovt': off.
       if (onDeclSide && (!trump || (!OFF('ovtS') && !oppTrumpsLeft())) && pos >= 2 && !OFF('ovt') && partnerWinning && !ofN(pCards, led)) {
         const mm = follow.filter(x => isMaster(x) && beats(x));
-        if (mm.length && follow.filter(isMaster).length >= 2 && !my.some(x => x[0] !== led && isMaster(x))) return R('ovt', low(mm));
+        if (mm.length && follow.filter(isMaster).length >= 2) {
+          const outsideMasters = my.filter(x => x[0] !== led && isMaster(x));
+          if (!outsideMasters.length) return R('ovt', low(mm));
+          // In notrump, a master opposite a void gives us no entry. Take the lead now if
+          // fourth hand could beat partner's last card in the suit.
+          if (!trump && pos === 2 && !OFF('ovtNoEntry') && !safe() && !voidIn(nextSeat(seat), led) &&
+              !outsideMasters.some(x => ofN(pCards, x[0]))) return R('ovtNoEntry', low(mm));
+        }
       }
-      if (partnerWinning && safe()) return R('L162', signal());
+      if (partnerWinning && safe()) {
+        // Unblock a doubleton when a forced overtake would strand partner's winners.
+        if (onDeclSide && follow.length === 2 && (!trump || !oppTrumpsLeft())) {
+          const top = high(follow), spot = low(follow);
+          const partnerSuit = of(pCards, led);
+          if (partnerSuit.length >= 2 && !beats(top)) {
+            const nextWinner = high(partnerSuit);
+            if (rankOf(spot) < rankOf(nextWinner) && rankOf(nextWinner) < rankOf(top) && nMaster(partnerSuit) >= 2 &&
+                !pCards.some(x => x[0] !== led && isMaster(x) && ofN(my, x[0]))) return R('unblockFollow', top);
+          }
+        }
+        return R('L162', signal());
+      }
       if (!winners.length) return R('L163', signal());
       if ((pos === 3 || pos === 1) && holdUp()) return R('holdUp', low(follow));
       if (pos === 3) return R('L164', low(winners));
@@ -1340,7 +1368,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       return R('L201', seq.length ? low(seq) : top);
     };
     const rc = followRule(), rwhy = botWhy;
-    if (follow.length < 2 || OFF('flfit') || rwhy === 'p2low' || (rwhy === 'L162' && !OFF('fit162'))) return R(rwhy, rc); // partner's card surely wins: no fitted overtake (round 9)
+    // Keep the unblock and entry rules when choosing among follow cards.
+    if (follow.length < 2 || OFF('flfit') || rwhy === 'p2low' || rwhy === 'unblockFollow' || rwhy === 'ovtNoEntry' ||
+        (rwhy === 'L162' && !OFF('fit162'))) return R(rwhy, rc);
     // the fitted choice among a few candidate cards (flF, BOT_FOLLOW_W): the rule's card, low, the cheapest winner,
     // the cheapest sure winner, high; equal cards (no unseen card between them) count once, as the lowest
     const equal = (x, y) => { const lo = Math.min(rankOf(x), rankOf(y)), hi = Math.max(rankOf(x), rankOf(y)); for (let r = lo + 1, b = BP_SUIT_IX[led] * 13; r < hi; r++) { const m = mk[b + r]; if (!(m & 4) || (!onDeclSide && m & 8) || (onDeclSide && m & 32)) return false; } return true; };
@@ -1375,6 +1405,18 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       } else if (f3.length && !OFF('r2part')) {
         const best = [trick.cards[0].card, ...f3].reduce((a, b) => rankOf(b) > rankOf(a) ? b : a);
         if (unseenAboveN(best) && !voidIn(partner, led)) skip = true;
+      }
+    }
+    // Secure the setting trick in third hand when a low ruff can be overruffed by dummy and a top trump can win.
+    if (ruffs.length > 1 && pos === 2 && !onDeclSide && nextSeat(seat) === dummy && !ofN(dummyCards, led)) {
+      const dummyTrumps = of(dummyCards, trump);
+      if (dummyTrumps.length) {
+        const dummyTop = rankOf(high(dummyTrumps));
+        const over = ruffs.filter(x => rankOf(x) > dummyTop);
+        if (over.length && over.length < ruffs.length) {
+          const cheapest = low(over);
+          if (isMaster(cheapest) && bpTricksWon(play, c).def === 13 - (c.level + 6)) return R('ruffOver', cheapest);
+        }
       }
     }
     // dummy led a card that partner may beat, and our trumps may make tricks of their own: don't ruff

@@ -23,6 +23,45 @@ const ok = (c, m) => { if (!c) { if (fails < 20) console.log('FAIL', m); fails++
   const create = require(path.join(wasmDir, 'compiled.js'));
   const mod = await WebAssembly.compile(fs.readFileSync(path.join(wasmDir, 'compiled.wasm')));
   const solve = D.ddSolver(create, mod), check = D.ddSolver(create, mod); // check: a separate instance
+  // South is void in spades on trick five. Dummy plays last and can overruff the H8 or H9 with the HJ.
+  {
+    const hands = E.deal(E.seededRand('defender-third-ruff:1896'));
+    const auction = '1S P 1N P 2S P P X P 3H X P P P'.split(' ').map((call, i) => ({ call, by: E.SEATS[i % 4] }));
+    const contract = E.finalContract(auction);
+    const play = { tricks: [] };
+    const history = ['S4 ST SA S5', 'S2 S7 H2 SQ', 'DA D5 D2 D4', 'D3 D9 H4 DT', 'S3 SK'];
+    for (const cards of history) for (const card of cards.split(' ')) {
+      const seat = E.playTurn(play, contract);
+      ok(E.legalPlays(hands, play, contract, seat).includes(card), 'third-hand ruff fixture: legal ' + card);
+      E.applyPlay(play, contract, seat, card);
+    }
+    const seat = E.playTurn(play, contract);
+    const t = { hands, auction, contract, vul: 'EW', phase: 'play', play };
+    const dd = await solve(F.dfJob(t, seat));
+    const aceOnly = Object.entries(dd).every(([card, tricks]) => card === 'HA' || tricks < dd.HA);
+    ok(seat === 'S' && dd.HA === 3 && dd.H8 === 2 && dd.H9 === 2 && aceOnly, 'third-hand ruff fixture: only the ace gains a trick');
+    const card = B.botPlay(t, seat);
+    ok(card === 'HA', 'third-hand ruff above dummy: expected HA, played ' + card);
+  }
+  // The queen wins over declarer's jack and dummy's seven, leaving the ace to catch declarer's king.
+  {
+    const hands = E.deal(E.seededRand('pass2-def-tune:32'));
+    const auction = '2S X P 3N P P P'.split(' ').map((call, i) => ({ call, by: E.SEATS[i % 4] }));
+    const contract = E.finalContract(auction);
+    const play = { tricks: [] };
+    const history = ['S6 S3 S8 S9', 'HK HJ H3 H4', 'H2 D2 HA H6', 'H7 H9 H5 S2', 'S4 SJ'];
+    for (const cards of history) for (const card of cards.split(' ')) {
+      const seat = E.playTurn(play, contract);
+      ok(E.legalPlays(hands, play, contract, seat).includes(card), 'third hand against dummy: legal ' + card);
+      E.applyPlay(play, contract, seat, card);
+    }
+    const seat = E.playTurn(play, contract);
+    const t = { hands, auction, contract, vul: 'None', phase: 'play', play };
+    const dd = await solve(F.dfJob(t, seat));
+    ok(seat === 'N' && dd.SQ === 4 && dd.SA === 1 && dd.ST === 1 && dd.S5 === 1, 'third hand against dummy: only the queen preserves four tricks');
+    const card = B.botPlay(t, seat);
+    ok(card === 'SQ', 'third hand against dummy: expected SQ, played ' + card);
+  }
   // the turn: a deal West declares, turned a quarter (W -> S), keeps the calls and swaps the vulnerability
   {
     const a = [{ by: 'W', call: '1S' }, { by: 'N', call: 'P' }, { by: 'E', call: '4S' }, { by: 'S', call: 'P' }, { by: 'W', call: 'P' }, { by: 'N', call: 'P' }];

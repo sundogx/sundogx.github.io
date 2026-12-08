@@ -14,6 +14,7 @@
 //   --explain prints, for each kind, how the robots explain the human's off-system call (describeCall) in a few auctions
 //   --human=base: the human bids like the baseline robots when not deviating (default: like the robots under test)
 //   --lazy: solve double-dummy only the deals where one of the --types fires (rare deviations over 100,000s of boards)
+//   --base=current --base-off=name: use the current bidder with the named feature switched off for the baseline
 const fs = require('fs'), path = require('path'), os = require('os');
 Object.assign(globalThis, require('../js/engine.js'));
 const args = process.argv.slice(2), flags = args.filter(a => a.startsWith('--')), pos = args.filter(a => !a.startsWith('--'));
@@ -21,7 +22,8 @@ const N = +pos[0] || 1000, SEED = pos[1] || '1';
 const flag = (k, d) => { const f = flags.find(x => x.startsWith('--' + k + '=')); return f ? f.slice(k.length + 3) : d; };
 globalThis.BID_OFF = (flag('off', '') || '').split(',').filter(Boolean);
 globalThis.BID_K = Object.fromEntries((flag('k', '') || '').split(',').filter(Boolean).map(x => [x.split(':')[0], +x.split(':')[1]]));
-const BASE = require('./fixtures/guard.js')('./' + flag('base', 'basebid5') + '.js'); // knobs: the version under test only
+const base = flag('base', 'basebid5'), baseOff = flag('base-off', '').split(',').filter(Boolean);
+const BASE = require('./fixtures/guard.js')(base === 'current' ? '../../js/bidding.js' : './' + base + '.js', baseOff);
 const SYS = require(flag('sys', '../js/bidding.js'));
 const HUM = flag('human', 'sys') === 'base' ? BASE : SYS; // how the human bids when not deviating (and reads its own calls)
 const LAZY = flags.includes('--lazy'); // (round 27) solve double-dummy only the deals where one of the --types fires (for rare deviations on many boards)
@@ -59,6 +61,18 @@ const unbidBy = (I, st) => !I.theirs.some(a => bidValue(a.call) >= 0 && a.call[1
 
 // ---- the deviations: given the hand, the auction and the call the system makes, a natural human alternative or null ----
 const DEV = {
+  // A direct natural three of an unbid major instead of transferring after partner's 1NT overcall.
+  ntOvercall3M: (h, I, bc) => {
+    if (!I.first || !/^1[CDHS]$/.test(I.first.call) || sameSide(I.first.by, I.p) ||
+        I.theirs.length !== 1 || I.pards.length !== 1 || I.mine.some(a => a.call !== 'P') ||
+        I.rho.call !== 'P' || !/^2[DH]$/.test(bc)) return null;
+    const overcall = I.pards[0];
+    if (overcall.call !== '1N' || I.meta(overcall).tag !== 'nt') return null;
+    for (const M of ['H', 'S']) {
+      if (M !== I.first.call[1] && h.L[M] >= 5 && h.L[otherM(M)] < 4 && h.H >= 10 && h.H <= 14) return '3' + M;
+    }
+    return null;
+  },
   // opener: one of a four-card major (with two top honours) instead of one of a minor
   open4M: (h, I, bc) => {
     if (I.first || !/^1[CD]$/.test(bc)) return null;
@@ -212,7 +226,7 @@ const FOLLOW = {
     return I.cheap(s) <= 3 && I.legal.includes(I.cheap(s) + s) ? I.cheap(s) + s : null;
   },
 };
-const TYPES = (flag('types', '') || Object.keys(DEV).join(',')).split(',').filter(t => DEV[t]);
+const TYPES = (flag('types', '') || Object.keys(DEV).filter(t => t !== 'ntOvercall3M').join(',')).split(',').filter(t => DEV[t]);
 
 // One auction. hum: the human's seat, type: the deviation it makes (or null), partnerSys: the robot partnering it.
 function bidOne(b, hum, type, partnerSys, log) {

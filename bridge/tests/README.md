@@ -138,6 +138,10 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | File | Checks | Time |
 |---|---|---|
 | `stab.pw.mjs` | Targeted stability: reload mid-board, double taps, ... | 82 s |
+| `bidpractice.pw.mjs` | Robot bid previews, confirmation, rotation, keyboard calls, auction announcements, and delayed analysis with stable review focus | |
+| `table-controls.pw.mjs` | Keyboard control isolation, landscape tabs, auction scroll, and announcements | |
+| `syscard.pw.mjs` | Convention search, example worker and fallback, landscape scroll during replacement, and offline generation | |
+| `renderplay-perf.pw.mjs` | Seeded cardplay replay, card-back churn and timing, optional source A/B | |
 | `ui-stab.pw.mjs` | Round 16 checks: API timeout toast, offline, CLS | ~1 min |
 | `soak.pw.mjs` | Long random soak of practice screens (`--mode`, `--vp`) | as long as asked |
 | `monkey.pw.mjs` | Seeded random UI fuzzer over every screen (`--seeds`, `--vp=both`, `--replay`/`--shrink` an action log, `--regress` for the bug repros); table invariants, stuck screens, errors | ~25 s per 150-step run |
@@ -203,6 +207,10 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 
 ## Card play and lead harnesses
 
+Run `node tests/leadruffbench.js 600000 dec-singleton-holdout 4` for the paired opening-lead comparison on voids in trumps. Only changed leads need a double-dummy solve.
+
+`node tests/leadsamplebench.js 350000 lead-void-dec08-c 6 40` compares the sampled opening-lead prior on the audit deal and a seeded holdout. `node tests/ddruffbench.js 300000 sampler-ruff-holdout-b 8` compares the sampled defensive choice with a forced master-trump ruff. Both use fixed samples and score the paired choices with the full deal and double-dummy continuation.
+
 | File | What | Time |
 |---|---|---|
 | `heurstim.js` | **Canonical** heuristic card play vs previous heuristic (cmp / leak) | 2.3 s for `100 cmp heurstim 2` |
@@ -230,6 +238,10 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `r18-hfdump.js`, `r18-fit.js`, `r18-refeat.js` | Round 18 offline refit of BOT_DLEAD_W / BOT_SWITCH_W (dump, fit, recompute features) | keep for the next refit |
 
 ## Benches
+
+The seeded Chrome cardplay replay in `tests/renderplay-perf.pw.mjs` counts card-back insertions, compares rendered states, and times the rendering and synchronous layout work. In the 11-sample A/B, card-back insertions fell from 1,300 to zero per four-deal replay. Median render and layout time per card fell from 0.383 to 0.316 ms on desktop and from 1.721 to 1.507 ms on an emulated phone with 4× CPU throttling. These timings cover the rendering path on one machine. Device timing and end-to-end input latency remain unmeasured.
+
+For System Card examples, a forced 1.5-second search for an impossible auction produced a median longest frame gap of about 1,483 ms when run synchronously and 17 ms with the background worker or chunked fallback in Chrome. Both searches still ran for roughly the same elapsed time. `tests/syscard.pw.mjs` exercises the user interaction, fallback, and offline worker.
 
 | File | What | Time |
 |---|---|---|

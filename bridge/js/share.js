@@ -14,8 +14,9 @@ function shCallIndex(call) {
 }
 function shCallOf(i) { return i === 35 ? 'P' : i === 36 ? 'X' : i === 37 ? 'XX' : (Math.floor(i / 5) + 1) + STRAINS[i % 5]; }
 
-// h: a board as in t.history. Format: board.DV.deal.auction.play[.tricks]
+// h: a board as in t.history. Format: board.DV.deal.auction.play[.tricks[.ben]]
 // deal: each card's holder (2 bits, SEATS order), three cards to a character; auction and play: one character each.
+// Optional BEN metadata is URL-safe base64 JSON containing [auction index, alert, explanation] entries.
 function shareEncode(h) {
   const owner = {}; SEATS.forEach((s, i) => h.hands[s].forEach(c => { owner[c] = i; }));
   let deal = '';
@@ -25,6 +26,12 @@ function shareEncode(h) {
   const parts = [h.board || 1, h.dealer + SH_VUL[h.vul], deal, auc, flat];
   const played = (h.tricks || []).filter(tr => tr.cards.length === 4).length;
   if (h.contract && h.declTricks != null && played < 13) parts.push(h.declTricks); // a claim
+  const ben = (h.auction || []).flatMap((a, i) => a.ben ? [[i, a.alert, a.explain]] : []);
+  if (ben.length) {
+    if (parts.length === 5) parts.push('');
+    const bytes = new TextEncoder().encode(JSON.stringify(ben));
+    parts.push(btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''));
+  }
   return parts.join('.');
 }
 function shareDecode(s) {
@@ -39,7 +46,24 @@ function shareDecode(s) {
   }
   const calls = []; for (const ch of p[3] || '') { const i = SH_B64.indexOf(ch); if (i < 0 || i > 37) break; calls.push(shCallOf(i)); }
   const plays = [...(p[4] || '')].map(ch => SH_DECK[SH_B64.indexOf(ch)]);
-  return buildDeal({ board: +p[0] || 1, dealer, vul, hands, calls, plays, claim: p[5] != null && p[5] !== '' ? +p[5] : null });
+  const h = buildDeal({ board: +p[0] || 1, dealer, vul, hands, calls, plays, claim: p[5] != null && p[5] !== '' ? +p[5] : null });
+  if (p[6]) {
+    let entries;
+    try {
+      const bytes = Uint8Array.from(atob(p[6].replaceAll('-', '+').replaceAll('_', '/')), ch => ch.charCodeAt(0));
+      entries = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) { throw new Error('Invalid BEN explanations in deal link'); }
+    if (!Array.isArray(entries)) throw new Error('Invalid BEN explanations in deal link');
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || !Number.isInteger(entry[0])) continue;
+      const [i, alert, explain] = entry, a = h.auction[i];
+      if (!a) continue;
+      a.ben = true;
+      if (typeof alert === 'string' && alert) a.alert = alert.slice(0, 200);
+      if (typeof explain === 'string' && explain) a.explain = explain.slice(0, 200);
+    }
+  }
+  return h;
 }
 
 // Make a board record (the shape of t.history entries) from parsed parts; checks the deal, stops at the first illegal call or card.

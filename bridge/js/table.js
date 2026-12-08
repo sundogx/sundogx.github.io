@@ -126,10 +126,10 @@ const A = {
     if (t.host !== me.id || t.phase !== 'auction') return false;
     t.board -= 1; startBoard(t); sysMsg(t, `The host redealt board ${t.board}`);
   },
-  call(t, seat, call, alert) {
+  call(t, seat, call, alert, robot = t.seats?.[seat]?.kind === 'robot') {
     if (t.phase !== 'auction' || auctionTurn(t.dealer, t.auction) !== seat) return false;
     if (!isLegalCall(t.dealer, t.auction, call)) return false;
-    t.auction.push(alert ? { call, by: seat, alert } : { call, by: seat });
+    t.auction.push({ call, by: seat, robot, ...(alert ? { alert } : {}) });
     t.lastActAt = Date.now();
     if (auctionOver(t.auction)) {
       t.contract = finalContract(t.auction);

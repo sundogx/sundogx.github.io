@@ -7,6 +7,11 @@ const TESTS = [
   ['match8test.js'],
   ['challengetest.js'],
   ['claimresttest.js', '200'],
+  ['declunblocktest.js'],
+  ['declovertaketest.js'],
+  ['leadrufftest.js'],
+  ['lebfittest.js'],
+  ['lebexplain-edge.js'],
   ['test.js'], ['rubbertest.js'], ['minitest.js', '200'], ['ddtest.js', '200'], ['bidfuzz.js', '1000'], ['describe.js', '500'], ['bidknobs.js'], ['bidsides.js'],
   ['rulesfuzz.js', '600'], ['sharetest.js'], ['dealgentest.js'], ['countingtest.js'], ['progresstest.js'], ['solvertest.js'], ['handevaltest.js'], ['picturetest.js', '120'], ['scoringtest.js'], ['defencetest.js', '15'], ['declarertest.js', '15'], ['missedtest.js'], ['drilltest.js'], ['drillbidtest.js'], ['flashcards.js'], ['convtest.js'], ['alerttest.js'], ['syscardtest.js'], ['bidreviewtest.js'], ['playfromtest.js'], ['claimnote32.js'], ['workerbuild.js'], ['sim.js', { last: true }],
 ];

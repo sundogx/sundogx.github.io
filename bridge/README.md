@@ -292,6 +292,10 @@ The hand analysis runs DDS (Bo Haglund and Soren Hein, Apache-2.0) compiled to W
 
 ## Robot bidding system
 
+In the table's **Auction**, hover over or tap an outlined call to read its meaning. At a practice table with the built-in 2/1 robots or in **Bidding practice**, choose a level and hover over a legal strain to preview its meaning. Turn on **Options → Confirm before bidding** to see the meaning after selecting a call and before submitting it, including on touch and keyboard.
+
+Open **More → System card** to search conventions by name or call. Searches accept forms such as `2♣`, `2C`, `2 clubs`, and `1 no-trump`. **Example** deals a matching hand in the background. **Another** keeps the current example visible while it deals a replacement.
+
 The robots play **2/1 Game Forcing**, close to the ACBL 2/1 card. Conventional calls carry an alert that explains them. Every robot call can be tapped to read what it means (`describeCall` in `js/bidding.js` builds the text from the call's meaning in the system): calls the ACBL rules require to be alerted have a red outline, all other explained calls a gold one, and announced calls (a natural 1NT opening, transfers, a forcing 1NT) show their announcement. Robots explain their calls to everyone, their partner included; a human's own alert is hidden from that human's partner. When your partner is a robot, your own calls are explained to you too (hover or tap: "Your robot partner reads this as: ..."), so you can see how the system takes each call; nobody else sees that text (`tests/ownexpl.pw.mjs`). `node tests/describe.js` checks the explanations. Robots read your calls by the system below whether you alert them or not, and calls the system doesn't use by their usual natural meaning (see *Partnering a human*).
 
 - **Openings.** 1♥/1♠ five-card majors, 11-21 points (lighter in third seat, rule of 15 in fourth). 1♦ usually 4+ (3 only with 4-4-3-2), 1♣ 3+. 1NT 15-17 balanced (may hold a five-card major), 2NT 20-21. 2♣ strong and artificial (22+, or 9+ tricks); 2♦ waiting, 2NT rebid 22-24, 3♣ second negative over a major rebid. Weak twos in ♦/♥/♠ (6 cards, 5-10; 7 cards when the suit is too weak for the three level) with 2NT feature ask; three-level preempts with 7 cards (3♣ also on a good six-card suit when not vulnerable), 4♥/4♠ with 8.
@@ -480,6 +484,8 @@ Home page > **New practice** chooses the game and the scoring for a fresh practi
 # Practice screens
 
 ## Bidding practice
+
+Use **1–7**, then **C D H S N** to bid. **P** passes and **X** doubles or redoubles when available. With bid confirmation enabled, **Enter** submits the selected call and **Esc** cancels it.
 
 `js/bidpractice.js`, from the home page. You bid South with a robot partner and robot opponents; there is no play. **Uncontested** (kept as `bridge-bp-unc`) makes East and West pass. When the auction ends the panel shows your contract's double-dummy result, par, your IMPs against par, and the contract the robots reach with a robot in your seat, with its IMPs; then a table of your calls beside the robot's call at each of your turns (`botCall` on the auction as it really went) and what the robot's call means, the differences marked, and the robots' whole auction. The session keeps a running count of deals and IMPs. The next deal and its double-dummy table are prepared while you read the result. N (or Next deal) deals again. The **Deals** menu in its top bar picks a convention (see below). Each deal is logged for Your progress (right when it loses no IMPs against par, or no more than the robot).
 

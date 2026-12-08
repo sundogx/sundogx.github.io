@@ -191,24 +191,31 @@ function colsHTML(cards, legal = [], seat = '', small = false, budget = 0, maxW 
     }).join('')}</div>`;
   }).join('')}</div>`;
 }
+function playerTurnLabel(t, seat, mine) {
+  if (!seat || !mine || t.claim || t.timeUp || controllerOf(t, seat) !== mine) return '';
+  if (t.phase === 'auction') return 'Your bid';
+  if (t.phase !== 'play') return '';
+  const lead = !currentTrick(t.play)?.cards.length;
+  if (seat !== mine) return lead ? 'Lead from dummy' : 'Play from dummy';
+  return lead ? 'Your lead' : 'Your play';
+}
 function plateHTML(t, seat) {
   const vul = t.board && isVul(t.vul, seat);
   const turn = turnSeat(t) === seat && !t.claim;
   const mine = mySeat(t), you = mine === seat;
   const tag = ''; // dummy is clear from the face-up hand, so no label
-  let yt = '';
-  if (turn && mine && controllerOf(t, seat) === mine && (t.phase === 'auction' || t.phase === 'play')) {
-    const tr = t.phase === 'play' && t.play.tricks[t.play.tricks.length - 1];
-    const lead = t.phase === 'play' && (!tr || tr.cards.length === 0 || tr.cards.length === 4);
-    yt = t.phase === 'auction' ? 'Your bid' : seat !== mine ? (lead ? 'Lead from dummy' : 'Play from dummy') : lead ? 'Your lead' : 'Your play';
-  }
+  const yt = turn ? playerTurnLabel(t, seat, mine) : '';
   return `<span class="plate ${vul ? 'vul' : ''} ${turn ? 'turn' : ''} ${yt ? 'act' : ''}"><span class="sl" title="${SEAT_NAME[seat]}${vul ? ', vulnerable' : ''}">${seat}</span><span class="nm">${esc(you ? 'You' : seatLabel(t, seat))}</span>${tag}${yt ? `<span class="sr">${yt}</span>` : ''}${awayTag(t, seat)}${typeof Mini !== 'undefined' && Mini.on(t) ? Mini.tag(t, seat) /* feature: minibridge */ : typeof ShowPoints !== 'undefined' ? ShowPoints.tag(t, seat) : '' /* feature: showpoints */}${turn && t.phase !== 'done' && (!t.local || t.boardLimit) ? ` <span class="clk" data-since="${t.lastActAt || serverNow()}"></span>` : ''}</span>`;
 }
 /* feature: perf */ // the card size (--cw, --ch) is read once per layout: only the two media queries in style.css that set it can change
 // it. Their change events come before the next frame's layout, and then redraw the felt and your hand at the new size.
 let cssPxC = {};
 const cssPx = (name, dflt) => name in cssPxC ? cssPxC[name] : (cssPxC[name] = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || dflt);
-for (const q of ['(max-width: 560px)', '(orientation: landscape) and (max-height: 520px)']) window.matchMedia(q).addEventListener('change', () => { cssPxC = {}; if (T && !$('tableView').classList.contains('hidden')) { renderFelt(); renderHand(); } });
+for (const q of ['(max-width: 560px)', '(orientation: landscape) and (max-height: 520px)']) window.matchMedia(q).addEventListener('change', () => {
+  cssPxC = {};
+  fitSz = null; // the trick's CSS card sizes can change even if the center keeps the same dimensions
+  if (T && !$('tableView').classList.contains('hidden')) { renderFelt(); renderHand(); }
+});
 // the felt's inner width, height and side-column width as laid out (estimated before the first layout)
 let feltG = null; // feltGeom kept while renderFelt builds the seats (nothing on the page changes meanwhile)
 function feltMeasure() {
@@ -235,17 +242,18 @@ function feltGeom() {
   if (feltG) return feltG;
   return feltG = feltGUsed = feltObs ? feltRO || { innerW: 346, h: 446, colW: 88.4062, topW: 219.60000610351562 } /* a 390x844 phone */ : feltMeasure();
 }
-function seatBlock(t, seat, where) {
+function seatBlock(t, seat, where, seatParts) {
   const o = occupant(t, seat);
   const mine = mySeat(t);
-  let inner = plateHTML(t, seat);
+  const parts = [plateHTML(t, seat)];
+  let backs = null;
   const midBoard = !t.local && !mine && (t.phase === 'auction' || t.phase === 'play') && t.kibSee !== false && !(t.left && t.left[me.id]);
   if (!o && midBoard) {
-    inner += `<div class="sitbtns"><span class="note" style="color:inherit">Sit after this board</span>${isHost(t) ? `<button class="btn small" data-robot="${seat}">Add robot</button>` : ''}</div>`;
+    parts.push(`<div class="sitbtns"><span class="note" style="color:inherit">Sit after this board</span>${isHost(t) ? `<button class="btn small" data-robot="${seat}">Add robot</button>` : ''}</div>`);
   } else if (!o) {
-    inner += `<div class="sitbtns"><button class="btn small" data-sit="${seat}">Sit here</button>${mine || t.local || isHost(t) ? `<button class="btn small" data-robot="${seat}">Add robot</button>` : ''}</div>`;
+    parts.push(`<div class="sitbtns"><button class="btn small" data-sit="${seat}">Sit here</button>${mine || t.local || isHost(t) ? `<button class="btn small" data-robot="${seat}">Add robot</button>` : ''}</div>`);
   } else if (o.kind === 'robot' && !t.local && !mine && !midBoard) {
-    inner += `<div class="sitbtns"><button class="btn small" data-sit="${seat}">Take seat</button></div>`;
+    parts.push(`<div class="sitbtns"><button class="btn small" data-sit="${seat}">Take seat</button></div>`);
   }
   // once the board is over the hands go (the hand record has them; the host may move players before the next board)
   if (where !== 'bottom' && t.hands && t.phase !== 'waiting' && t.phase !== 'done') {
@@ -258,18 +266,25 @@ function seatBlock(t, seat, where) {
       const cards = currentCards(t, seat), longest = Math.max(0, ...UI_SUITS.map(s => cards.filter(c => suitOf(c) === s).length));
       // a short table (phone held sideways) can't fit a long suit as a column across the top: show suit rows instead
       const tooTall = !side && cssPx('--ch', 92) + (longest - 1) * Math.round(cwid * 0.4) > budget + 100;
-      if ((side && room < 4 * cwid + 12) || tooTall) inner += rowsHTML(cards, myLegal(t, seat), seat, handSuits(t)); /* feature: suitorder */
-      else inner += colsHTML(currentCards(t, seat), myLegal(t, seat), seat, side, budget, room, handSuits(t)); /* feature: suitorder */
+      if ((side && room < 4 * cwid + 12) || tooTall) parts.push(rowsHTML(cards, myLegal(t, seat), seat, handSuits(t))); /* feature: suitorder */
+      else parts.push(colsHTML(cards, myLegal(t, seat), seat, side, budget, room, handSuits(t))); /* feature: suitorder */
     }
     else {
       const n = currentCards(t, seat).length;
       // overlap the backs more when the hand would not fit its space (narrow felts, phones)
       const step = n > 1 ? Math.max(2, Math.min(cwid * 0.28, (room - cwid - 2) / (n - 1))) : 0;
-      inner += `<span class="backs" role="img" aria-label="${n} cards" title="${n} cards" style="--bo:${(step - cwid).toFixed(1)}px">${'<i></i>'.repeat(n)}</span>`;
+      const style = `--bo:${(step - cwid).toFixed(1)}px`;
+      if (seatParts) {
+        parts.push('<span class="backs" role="img"></span>');
+        backs = { count: n, style };
+      } else {
+        parts.push(`<span class="backs" role="img" aria-label="${n} cards" title="${n} cards" style="${style}">${'<i></i>'.repeat(n)}</span>`);
+      }
     }
   }
   const topMax = where === 'top' ? ` style="max-width:${Math.max(160, Math.round(feltGeom().topW))}px"` : ''; // clear of the board box
-  return `<div class="seat"${topMax}>${inner}</div>`;
+  if (seatParts) seatParts.push({ parts, backs });
+  return `<div class="pos-${where}"><div class="seat"${topMax}>${seatParts ? '' : parts.join('')}</div></div>`;
 }
 // ACBL Alert Procedure, as the robots' explanations map onto it: natural calls and the common conventions
 // (Stayman, Blackwood/RKCB and replies, strong 2C and 2D waiting, takeout/negative/responsive/penalty doubles,
@@ -288,21 +303,46 @@ function alertKind(a, auction, i) {
   return isRobotText(a) ? null : { kind: 'alert' };
 }
 function isRobotText(a) { return /^(Penalty|Takeout|Responsive double|Reopening double|Two lowest|Quantitative|Redouble|Strong and artificial|20-21|22-24|25-27|Limit raise|Two over one|Invites game|Jump shift|Reverse|4 spades|4 hearts|Minimum, no fit|Maximum, no fit|Stayman: asks|Shows 4|No 4-card major|Completes the transfer|Game forcing|Invitational|To play|Positive|Waiting|Support, |Feature ask|Preemptive|Forcing one round|Natural|Balancing|Michaels|15-18 points|Weak jump overcall|Converts the double|Cue bid|Constructive|Strong hand, takeout|Defends their|Wants to defend|[0-9] (or [0-9] )?key cards|[0-9] key cards|[0-9], [0-9] or [0-9] key cards|Roman Key Card|Asks for the .* queen|Has the|No .* queen|Grand slam try|Control bid|3-card .* support|5 .* and 4 of the other major|Negative double|Unusual 2NT|Weak two|Maximum|Minimum|Lead-directing)/.test(a); }
-// A small bubble right under the tapped call; closes on the next tap anywhere, or after 6 seconds.
-let explainTimer = null;
+// Keep the explanation tied to its call while the reader moves through the auction.
+let explainTimer = null, explanation = null;
+function dismissExplainOnPointer(e) {
+  if (explanation && !explanation.anchor.contains(e.target)) hideExplain();
+}
+function dismissExplainOnScroll(e) {
+  // Document scrolling moves the absolutely positioned bubble with its anchor. Nested scrolling does not.
+  if (!explanation || !(e.target instanceof Element) || !e.target.contains(explanation.anchor)) return;
+  const r = explanation.anchor.getBoundingClientRect();
+  // A focus change may have scrolled the auction before the bubble opened, with its event still queued.
+  if (r.top + window.scrollY !== explanation.top || r.left + window.scrollX !== explanation.left) hideExplain();
+}
 function showExplain(el, text) {
   hideExplain();
   const r = el.getBoundingClientRect(), d = document.createElement('div');
+  explanation = { anchor: el, top: r.top + window.scrollY, left: r.left + window.scrollX };
   d.className = 'explain'; d.id = 'explainPop'; d.setAttribute('role', 'status'); d.innerHTML = redSym(esc(text));
   document.body.appendChild(d);
   const w = d.offsetWidth, x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
-  const below = r.bottom + 6 + d.offsetHeight < window.innerHeight;
-  d.style.left = x + 'px'; d.style.top = (below ? r.bottom + 6 : r.top - d.offsetHeight - 6) + window.scrollY + 'px';
+  const height = d.offsetHeight, maxTop = window.innerHeight - height - 8;
+  const preferred = r.bottom + 6 <= maxTop || r.top < window.innerHeight - r.bottom ? r.bottom + 6 : r.top - height - 6;
+  const y = Math.max(8, Math.min(preferred, maxTop));
+  d.style.left = x + window.scrollX + 'px'; d.style.top = y + window.scrollY + 'px';
   explainTimer = setTimeout(hideExplain, 6000);
-  setTimeout(() => document.addEventListener('pointerdown', hideExplain, { once: true }), 0);
+  document.addEventListener('pointerdown', dismissExplainOnPointer, true);
+  window.addEventListener('scroll', dismissExplainOnScroll, { capture: true, passive: true });
   return d;
 }
-function hideExplain() { clearTimeout(explainTimer); const p = document.getElementById('explainPop'); if (p) p.remove(); }
+function toggleExplain(el, text) {
+  if (explanation?.anchor === el && $('explainPop')) hideExplain();
+  else showExplain(el, text);
+}
+function hideExplain() {
+  if (!explanation) return;
+  clearTimeout(explainTimer);
+  explanation = null;
+  document.removeEventListener('pointerdown', dismissExplainOnPointer, true);
+  window.removeEventListener('scroll', dismissExplainOnScroll, true);
+  $('explainPop')?.remove();
+}
 // What every call means by the robots' system (bidding.js), worked out once per auction and vulnerability:
 // render runs about once a card, so the explanations are cached by the calls made so far.
 const callDescCache = new Map();
@@ -312,39 +352,52 @@ function callDescriptions(auction, vul) {
   if (r) return r;
   r = auction.map(() => ({ text: null, alert: null }));
   try {
-    const metas = auctionMetas(auction, vul);
-    r = auction.map((a, i) => ({ text: describeCall(auction, i, vul, metas), alert: (metas[i] && metas[i].alert) || null }));
+    // Only system readings belong in the cache. Display call-specific alerts on their original calls.
+    const calls = auction.map(({ by, call }) => ({ by, call }));
+    const metas = auctionMetas(calls, vul);
+    r = calls.map((a, i) => ({ text: describeCall(calls, i, vul, metas), alert: (metas[i] && metas[i].alert) || null }));
   } catch (e) { /* no explanations rather than no auction */ }
   if (callDescCache.size > 40) callDescCache.delete(callDescCache.keys().next().value);
   callDescCache.set(key, r);
   return r;
 }
-// Robots explain their calls openly to everyone, partner included. A human's own alert is shown to everyone but
-// their partner. In the live auction only robots' calls are explained by the system; in a finished board's
-// record (another auction than the table's) every call is.
+const auctionRobot = (t, seat) => t.seats?.[seat]?.kind === 'robot' || !!t.subs?.[seat];
+const builtInRobotPartner = (t, seat) => auctionRobot(t, partnerOf(seat)) &&
+  !(typeof BenBridge !== 'undefined' && BenBridge.active(t));
+const partnerBidReading = text => 'Your robot partner reads this as: ' + text;
+
+// Use the same visibility and alert rules for the grid and live announcements.
+function auctionCallPresentation(t, auction, i, viewer, d) {
+  const a = auction[i], live = auction === t.auction;
+  const bySystem = !live || (a.robot ?? auctionRobot(t, a.by));
+  const ownReading = !bySystem && !a.ben && viewer && a.by === viewer && d.text && builtInRobotPartner(t, viewer);
+  if (ownReading) return { text: partnerBidReading(d.text), badge: null };
+  if (a.ben) return { text: a.explain || a.alert, badge: alertKind(a.alert, auction, i) };
+  if (a.alert && (!bySystem || a.robot === false)) {
+    const visible = !live || !viewer || partnerOf(a.by) !== viewer;
+    return visible ? { text: a.alert, badge: { kind: 'alert' } } : { text: null, badge: null };
+  }
+  if (!bySystem) return { text: null, badge: null };
+  if (a.alert && !d.text?.startsWith(a.alert)) return { text: a.alert, badge: alertKind(a.alert, auction, i) };
+  return { text: d.text || a.alert, badge: alertKind(a.alert || d.alert, auction, i) };
+}
+function spokenAuctionCall(t, auction, i, viewer, description) {
+  const a = auction[i], speaker = a.by === viewer ? 'You' : SEAT_NAME[a.by];
+  const { badge } = auctionCallPresentation(t, auction, i, viewer, description);
+  const annotation = badge?.kind === 'announce' ? ` Announced ${badge.say}.` : badge ? ' Alert.' : '';
+  return `${speaker}: ${callWords(a.call)}.${annotation}`;
+}
+
 function auctionGridHTML(t, auction = t.auction, dealer = t.dealer, vul = t.vul, viewer = mySeat(t)) {
   const order = ['W', 'N', 'E', 'S'];
   const cells = order.map(s => `<div class="h ${isVul(vul, s) ? 'vul' : ''}" title="${SEAT_NAME[s]}${isVul(vul, s) ? ', vulnerable' : ''}">${s}</div>`);
   const off = order.indexOf(dealer);
   for (let i = 0; i < off; i++) cells.push('<div></div>');
-  const live = auction === t.auction;
-  const isRobot = s => { const o = t.seats && t.seats[s]; return (!!o && o.kind === 'robot') || !!(t.subs && t.subs[s]); };
   const descs = callDescriptions(auction, vul);
   auction.forEach((a, i) => {
-    const bySystem = !live || isRobot(a.by), d = descs[i] || {};
-    // your own call, with a robot partner: what your partner's 2/1 system reads it as (shown to you only)
-    const mineForRobot = live && !bySystem && !a.ben && viewer && a.by === viewer && isRobot(partnerOf(viewer)) && !!d.text;
+    const { text, badge: ak } = auctionCallPresentation(t, auction, i, viewer, descs[i] || {});
     const isBid = bidValue(a.call) >= 0;
     const red = isBid && isRed(a.call[1]);
-    let text = null, alertText = null;
-    if (a.ben) { text = a.explain || a.alert || null; alertText = a.alert || null; } // BEN's call: only BEN's own explanation, never the 2/1 one
-    else if (bySystem) {
-      // a robot's alert opens its explanation; an alert a human typed (in a board's record) is shown as typed
-      if (a.alert && !(d.text && d.text.startsWith(a.alert))) text = alertText = a.alert;
-      else { text = d.text || a.alert || null; alertText = a.alert || d.alert; }
-    } else if (a.alert && !(viewer && partnerOf(a.by) === viewer)) text = alertText = a.alert;
-    if (mineForRobot && !text) text = 'Your robot partner reads this as: ' + d.text;
-    const ak = text && !mineForRobot ? alertKind(alertText, auction, i) : null;
     const expl = !text ? '' : ak && ak.kind === 'announce' ? `Announced: "${ak.say}". ${text}` : ak ? `Alert: ${text}` : text;
     const kind = a.call === 'X' ? 'cx' : a.call === 'XX' ? 'cxx' : a.call === 'P' ? 'cp' : 'bid';
     // the level is always black; only the suit symbol takes its suit's colour
@@ -389,11 +442,11 @@ let agridEl = null;
 const agridObs = typeof ResizeObserver === 'function' ? new ResizeObserver(es => { for (const e of es) { const g = e.target; agridObs.unobserve(g); if (g === agridEl && g.isConnected) g.scrollTop = g.scrollHeight; } }) : null;
 function renderFelt() {
   const t = T, o = orient(t), mine = mySeat(t);
-  const parts = []; feltG = null;
+  const parts = [], seatParts = t.phase === 'play' && !t.masked ? [] : null; feltG = null;
   if (t.board) parts.push(`<div class="corner tl">${boardBoxHTML(t, o)}${t.match ? `<div class="room">${t.match.room}</div>` : ''}${t.timeUp && t.phase !== 'done' ? '<br><span class="bclk over">Time\'s up: robots are finishing</span>' : t.phase !== 'done' && t.boardStart && t.boardLimit ? `<br><span class="bclk" data-start="${t.boardStart}" data-limit="${t.boardLimit || 0}"></span>` : ''}</div>`);
   try {
-    parts.push(`<div class="pos-top">${seatBlock(t, o.top, 'top')}</div>`, `<div class="pos-left">${seatBlock(t, o.left, 'left')}</div>`,
-      `<div class="pos-right">${seatBlock(t, o.right, 'right')}</div>`, `<div class="pos-bottom">${seatBlock(t, o.bottom, 'bottom')}</div>`);
+    parts.push(seatBlock(t, o.top, 'top', seatParts), seatBlock(t, o.left, 'left', seatParts),
+      seatBlock(t, o.right, 'right', seatParts), seatBlock(t, o.bottom, 'bottom', seatParts));
   } finally { feltG = null; }
 
   let center = '', bn = '';
@@ -444,18 +497,59 @@ function renderFelt() {
     bn += undoBanner(t);
   }
   const lastOK = t.phase === 'play' && completedTricks(t.play).length > 0;
-  parts.push(`<div class="pos-center" ${lastOK ? 'data-lasttrick="1" title="Tap to see the last trick"' : ''}>${center}${bn ? `<div class="bwrap ${t.phase === 'done' ? 'done' : ''}">${bn}</div>` : ''}</div>`);
-  patchHTML($('felt'), parts);
+  const middle = center + (bn ? `<div class="bwrap ${t.phase === 'done' ? 'done' : ''}">${bn}</div>` : '');
+  const felt = $('felt');
+  if (seatParts) {
+    // Keep the observed center in place as cards change so trick sizing only measures when needed.
+    parts.push('<div class="pos-center"></div>');
+    patchHTML(felt, parts);
+    // Updating the plate should not rebuild the cards below it.
+    const firstSeat = t.board ? 1 : 0;
+    seatParts.forEach(({ parts, backs }, i) => {
+      const seat = felt.children[firstSeat + i].firstElementChild;
+      patchHTML(seat, parts);
+      if (backs) patchBacks(seat.lastElementChild, backs);
+    });
+    const pc = felt.lastElementChild;
+    if (lastOK && !pc.hasAttribute('data-lasttrick')) {
+      pc.dataset.lasttrick = '1';
+      pc.title = 'Tap to see the last trick';
+    } else if (!lastOK && pc.hasAttribute('data-lasttrick')) {
+      pc.removeAttribute('data-lasttrick');
+      pc.removeAttribute('title');
+    }
+    setHTML(pc, middle);
+  } else {
+    parts.push(`<div class="pos-center" ${lastOK ? 'data-lasttrick="1" title="Tap to see the last trick"' : ''}>${middle}</div>`);
+    patchHTML(felt, parts);
+  }
   /* feature: perf */ // the board box's width counts in the felt's geometry: a new box (the first deal at a table shown empty) is
   // measured by the observer's first call on it, before the frame is painted, and the seats are redrawn if that changes it
   const bx = feltObs && $('felt').querySelector('.bbx');
   if (bx && bx !== feltBx) { if (feltBx) feltObs.unobserve(feltBx); feltBx = bx; feltObs.observe(bx); }
   renderPlayInfo(t, t.phase === 'done' && drawerMode.matches && !t.masked && t.history.length ? `<div class="bwrap done">${resultBanner(t)}</div>` : '');
   fitTrick();
-  const g = $('felt').querySelector('.agrid'); // a long auction scrolls; show the latest calls
-  /* feature: perf */ // a new grid scrolls once laid out (a ResizeObserver's first call, before the frame is painted), not by forcing a layout now
-  if (g && agridObs) { if (agridEl) agridObs.unobserve(agridEl); agridEl = g; agridObs.observe(g); } else if (g) g.scrollTop = g.scrollHeight; // round 22: the same grid kept (no new call) too
+  const g = felt.querySelector('.agrid');
+  // Scroll to new calls after layout. Leave the reader's scroll position alone on unrelated redraws.
+  if (g !== agridEl) {
+    if (agridEl && agridObs) agridObs.unobserve(agridEl);
+    agridEl = g;
+    if (g && agridObs) agridObs.observe(g);
+    else if (g) g.scrollTop = g.scrollHeight;
+  }
   if (typeof Learn !== 'undefined') Learn.decorate(); /* feature: learn */
+}
+// Card backs are interchangeable. When one is played, keep the rest of the stack in place.
+function patchBacks(el, { count, style }) {
+  const old = el.childElementCount;
+  if (old !== count || !el.hasAttribute('title')) {
+    const label = `${count} cards`;
+    el.setAttribute('aria-label', label);
+    el.title = label;
+    for (let i = count; i < old; i++) el.lastElementChild.remove();
+    if (count > old) el.insertAdjacentHTML('beforeend', '<i></i>'.repeat(count - old));
+  }
+  if (el.getAttribute('style') !== style) el.setAttribute('style', style);
 }
 /* feature: perf */ // Redraw only the parts (one element each) whose HTML changed since the last time: a card played usually
 // changes the trick and a seat or two, so the rest of the table isn't rebuilt and laid out again.
@@ -465,9 +559,13 @@ function patchHTML(el, parts) {
   if (ok) for (let i = 0; i < parts.length && ok; i++) {
     if (parts[i] === prev[i]) continue;
     const tp = document.createElement('template'); tp.innerHTML = parts[i];
-    if (tp.content.childNodes.length === 1 && tp.content.firstChild.nodeType === 1) kids[i].replaceWith(tp.content); else ok = false;
+    if (tp.content.childNodes.length === 1 && tp.content.firstChild.nodeType === 1) {
+      const next = tp.content.firstChild;
+      kids[i].replaceWith(next); kids[i] = next;
+    } else ok = false;
   }
-  if (!ok) el.innerHTML = parts.join('');
+  if (ok) { el._parts = parts; return; }
+  el.innerHTML = parts.join('');
   el._kids = [...el.children]; el._parts = el._kids.length === parts.length ? parts : null;
 }
 // Shrink the trick's cards when the middle of the table is too small for them, so they never cover the hands or plates.
@@ -575,6 +673,32 @@ document.addEventListener('pointerdown', () => { kbdNav = false; }, true);
 const bidSeated = t => !!(t.phase === 'auction' && mySeat(t) && !t.timeUp && !t.masked);
 const focusLost = () => { const a = document.activeElement; return !a || a === document.body || !a.isConnected || !!a.closest('.hidden'); }; // no layout read
 const bidActive = () => !$('bidArea').classList.contains('hidden') && !$('bidArea').classList.contains('idle');
+const bidAuctionKey = (t, seat) => [t.id, t.board, t.boardStart, t.dealer, t.vul, seat,
+  ...t.auction.map(a => a.by + a.call)].join('|');
+let bidPreviewMemo;
+function bidPreview(t, seat, legal) {
+  // Use the practice hint's table restrictions and the public auction only.
+  if (!t.local || t.challenge || !builtInRobotPartner(t, seat)) return () => '';
+  return practiceCallPreview(t.auction, seat, t.vul, legal);
+}
+function practiceCallPreview(calls, seat, vul, legal) {
+  const key = [seat, vul, ...calls.map(a => a.by + a.call)].join('|');
+  if (bidPreviewMemo?.key !== key) {
+    const auction = calls.slice();
+    bidPreviewMemo = { key, auction, metas: auctionMetas(auction, vul), text: new Map() };
+  }
+  const { auction, metas, text: cache } = bidPreviewMemo;
+  return call => {
+    if (!call || !legal.includes(call)) return '';
+    if (!cache.has(call)) {
+      const next = auction.concat({ by: seat, call });
+      const meaning = explainCall(auction, seat, call, metas, vul);
+      const text = describeCall(next, auction.length, vul, metas.concat(meaning));
+      cache.set(call, text ? partnerBidReading(text) : '');
+    }
+    return cache.get(call);
+  };
+}
 function renderBidBox() {
   const t = T, mine = mySeat(t);
   // While you sit in the auction the box stays in place (greyed out between your turns), so the page doesn't jump.
@@ -587,33 +711,48 @@ function renderBidBox() {
   if (keep) bidFocus = keep;
   area.classList.toggle('hidden', !seated);
   area.classList.toggle('idle', !!seated && !show);
-  if (!show) { selLevel = null; pendingCall = null; $('bbConfirm').classList.add('hidden'); }
+  const reading = $('bbMeaning');
+  if (!show) {
+    selLevel = null; pendingCall = null; $('bbConfirm').classList.add('hidden');
+    reading.classList.add('hidden');
+    reading.textContent = '';
+  }
   if (!seated) return;
   const legal = show ? legalCalls(t.dealer, t.auction) : [];
+  if (pendingCall && (pendingAuction !== bidAuctionKey(t, mine) || !legal.includes(pendingCall))) pendingCall = null;
+  const preview = show ? bidPreview(t, mine, legal) : () => '';
+  const title = call => {
+    const text = preview(call);
+    return text ? ` title="${esc(text)}"` : '';
+  };
   const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
   if (selLevel && !STRAINS.some(s => legal.includes(selLevel + s))) selLevel = null;
   const hc = show && hint && hint.call && hint.key === hintKey(t) ? hint.call : null;
-  $('bbLevels').innerHTML = [1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${selLevel === l ? 'sel' : ''} ${hc && hc[0] === String(l) ? 'hint' : ''}" data-level="${l}" aria-pressed="${selLevel === l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('');
-  $('bbStrains').innerHTML = STRAINS.map(s => {
+  setHTML($('bbLevels'), [1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${selLevel === l ? 'sel' : ''} ${hc && hc[0] === String(l) ? 'hint' : ''}" data-level="${l}" aria-pressed="${selLevel === l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join(''));
+  setHTML($('bbStrains'), STRAINS.map(s => {
     const ok = selLevel && legal.includes(selLevel + s);
-    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${strainLabel(selLevel, s)}" ${ok ? '' : 'disabled'}>${SYM[s]}</button>`;
-  }).join('');
+    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${strainLabel(selLevel, s)}"${ok ? title(selLevel + s) : ' disabled'}>${SYM[s]}</button>`;
+  }).join(''));
   const ps = c => (pendingCall === c ? 'sel' : '') + (hc === c ? ' hint' : '');
-  $('bbSpecial').innerHTML = `<button class="bcard pass ${ps('P')}" data-call="P" ${show ? '' : 'disabled'}>Pass</button><button class="bcard dbl ${ps('X')}" data-call="X" aria-label="X, double" ${legal.includes('X') ? '' : 'disabled'}>X</button><button class="bcard rdbl ${ps('XX')}" data-call="XX" aria-label="XX, redouble" ${legal.includes('XX') ? '' : 'disabled'}>XX</button>`;
-  if (show && (bidFocus || kbdNav) && (keep || (kbdNav && focusLost() && !$('modalRoot').firstChild))) {
-    const el = area.querySelector(bidFocus || '[data-level]:not(:disabled)'); // a11y25: the first turn too (the focus was lost when the home screen hid)
-    (el && !el.disabled ? el : area.querySelector('[data-call="P"]')).focus({ preventScroll: true }); // e.g. a strain that is no longer open: Pass
-  }
+  setHTML($('bbSpecial'), `<button class="bcard pass ${ps('P')}" data-call="P"${show ? title('P') : ' disabled'}>Pass</button><button class="bcard dbl ${ps('X')}" data-call="X" aria-label="X, double"${legal.includes('X') ? title('X') : ' disabled'}>X</button><button class="bcard rdbl ${ps('XX')}" data-call="XX" aria-label="XX, redouble"${legal.includes('XX') ? title('XX') : ' disabled'}>XX</button>`);
   if (!show) return;
-  if (pendingCall && !legal.includes(pendingCall)) pendingCall = null;
   const cf = $('bbConfirm');
+  const text = preview(pendingCall);
+  reading.classList.toggle('hidden', !text);
+  if (reading.textContent !== text) reading.textContent = text;
   cf.classList.toggle('hidden', !pendingCall);
-  cf.innerHTML = pendingCall ? `<button class="btn primary" data-confirmcall="1"${bidValue(pendingCall) >= 0 ? ` aria-label="Bid ${callLabel(pendingCall)}"` : ''}>${pendingCall === 'P' ? 'Pass' : pendingCall === 'X' ? 'Double' : pendingCall === 'XX' ? 'Redouble' : 'Bid ' + callText(pendingCall)}</button><button class="btn" data-cancelcall="1">Cancel</button>` : '';
+  setHTML(cf, pendingCall ? `<button class="btn primary" data-confirmcall="1"${text ? ' aria-describedby="bbMeaning"' : ''}${bidValue(pendingCall) >= 0 ? ` aria-label="Bid ${callLabel(pendingCall)}"` : ''}>${pendingCall === 'P' ? 'Pass' : pendingCall === 'X' ? 'Double' : pendingCall === 'XX' ? 'Redouble' : 'Bid ' + callText(pendingCall)}</button><button class="btn" data-cancelcall="1">Cancel</button>` : '');
+  if ((bidFocus || kbdNav) && (keep || (kbdNav && focusLost() && !$('modalRoot').firstChild))) {
+    const el = area.querySelector(bidFocus || '[data-level]:not(:disabled)');
+    (el && !el.disabled ? el : area.querySelector('[data-call="P"]')).focus({ preventScroll: true });
+  }
 }
 let sideSig = { a: '', c: '', r: '' }, ddVersion = 0;
 function renderSide(force) {
   const t = T;
-  const aSig = [t.id, t.board, t.phase, t.auction.length, t.contract ? contractText(t.contract) : '', completedTricks(t.play).length, !!t.masked].join('|');
+  const viewer = mySeat(t);
+  const aSig = JSON.stringify([t.id, t.board, t.phase, t.dealer, t.vul, viewer, SEATS.map(s => auctionRobot(t, s)),
+    viewer && builtInRobotPartner(t, viewer), t.auction, t.contract, completedTricks(t.play).length, !!t.masked]);
   if (force || aSig !== sideSig.a) { sideSig.a = aSig; renderAuctionPane(t); }
   const lc = t.chat[t.chat.length - 1];
   const cSig = [t.id, t.chat.length, lc ? (lc.n || lc.ts) + lc.text : ''].join('|');
@@ -623,8 +762,22 @@ function renderSide(force) {
   if (force || rSig !== sideSig.r) { sideSig.r = rSig; renderResultsPane(t); }
 }
 function renderAuctionPane(t) {
-  if (t.masked) { $('pane-auction').innerHTML = '<p class="empty">In a team match, onlookers see each board once both rooms have played it.</p>'; return; }
-  $('pane-auction').innerHTML = t.board ? (typeof Mini !== 'undefined' && Mini.on(t) ? '' /* feature: minibridge */ : auctionGridHTML(t)) + pinfoHTML(t) + (t.phase === 'auction' ? '<p class="note">Calls with a red outline are alerted; gold-outlined calls are explained. Tap any to read it.</p>' : '') + (typeof Match8 !== 'undefined' ? Match8.stripHTML(t) : '') /* feature: match8 */ : '<p class="empty">The auction appears here once the board is dealt.</p>';
+  const pane = $('pane-auction');
+  if (t.masked) {
+    patchHTML(pane, ['<p class="empty">In a team match, onlookers see each board once both rooms have played it.</p>']);
+    return;
+  }
+  if (!t.board) {
+    patchHTML(pane, ['<p class="empty">The auction appears here once the board is dealt.</p>']);
+    return;
+  }
+  // On each completed trick, replace the score and keep the bid cells and open explanation in place.
+  patchHTML(pane, [
+    typeof Mini !== 'undefined' && Mini.on(t) ? '' : auctionGridHTML(t),
+    pinfoHTML(t),
+    t.phase === 'auction' ? '<p class="note">Hover over or tap an outlined call to read its meaning. Red outlines indicate alerts.</p>' : '',
+    typeof Match8 !== 'undefined' ? Match8.stripHTML(t) : '',
+  ].filter(Boolean));
 }
 /* feature: perf */ // The chat sticks to its latest line while you are at the bottom. "At the bottom" comes from the log's own scroll
 // events, and the scroll to the bottom waits for a ResizeObserver's first call on the newest line (after the browser's
@@ -766,6 +919,7 @@ function render() {
   // the table is shorter while the bidding box is below it (set before drawing, since the felt measures itself)
   $('tableView').classList.toggle('bidding', bidSeated(T));
   renderTop(); showWatchers(); renderOnline(); renderFelt(); renderHand(); renderBidBox(); renderSide(); tick(); srAnnounce(T);
+  if (explanation && !explanation.anchor.isConnected) hideExplain();
   if (keep && (!document.activeElement || document.activeElement === document.body)) { const el = document.querySelector(keep); if (el) el.focus({ preventScroll: true }); }
   // a11y25: keyboard users whose focus was lost (the card they played, the home screen's button) get it back where the next
   // action is: a card to play, or Next board. Only after a key press, so mouse and touch users see no change.
@@ -801,18 +955,36 @@ function render() {
 // a11y25: what changed at the table, for screen readers (#srLive, a polite live region in index.html): each call, each card,
 // who won the trick, the contract and the result. Changes in one short burst (a robot's call and the next turn) are joined
 // into one message, so a fast robot doesn't cut its own words off. A reload or a new table says nothing about the past.
-const srSay = { key: '', calls: 0, cards: 0, phase: '', q: [], timer: 0 };
+const srSay = { key: '', calls: 0, cards: 0, phase: '', turn: '', q: [], timer: 0 };
+function clearTableSpeech() {
+  srSay.key = '';
+  srSay.claim = '';
+  srSay.q.length = 0;
+  clearTimeout(srSay.timer);
+}
 function srAnnounce(t) {
   const el = $('srLive'); if (!el || !t) return;
   const key = t.id + ':' + t.board, nCards = t.play ? t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0) : 0, mine = mySeat(t);
+  const seat = t.masked ? null : turnSeat(t), cue = playerTurnLabel(t, seat, mine);
+  const turn = cue ? `${key}:${t.phase}:${seat}:${t.auction.length}:${nCards}` : '';
   const who = s => s === mine ? 'You' : SEAT_NAME[s];
   const fresh = srSay.key !== key, first = !srSay.key || srSay.tid !== t.id;
   srSay.tid = t.id;
-  if (first || t.masked) { Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase }); return; }
+  if (first || t.masked) {
+    clearTableSpeech();
+    Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase, turn });
+    if (cue) srQueue([cue + '.']);
+    return;
+  }
   const say = [];
   if (fresh) { srSay.calls = 0; srSay.cards = 0; srSay.phase = ''; if (t.board && t.phase !== 'waiting') say.push(`Board ${t.board}. Dealer ${SEAT_NAME[t.dealer]}, ${vulText(t.vul)}.`); }
   if (t.auction.length < srSay.calls) srSay.calls = t.auction.length; // undone
-  for (const a of t.auction.slice(srSay.calls)) say.push(`${who(a.by)}: ${callWords(a.call)}.`);
+  if (t.auction.length > srSay.calls) {
+    const descriptions = callDescriptions(t.auction, t.vul);
+    for (let i = srSay.calls; i < t.auction.length; i++) {
+      say.push(spokenAuctionCall(t, t.auction, i, mine, descriptions[i] || {}));
+    }
+  }
   if ((t.phase === 'play' || t.phase === 'done') && srSay.phase === 'auction') say.push(t.contract ? `The contract is ${contractWords(t.contract)}.${t.phase === 'play' ? ` ${who(nextSeat(t.contract.declarer))} to lead.` : ''}` : 'Passed out.');
   if (nCards < srSay.cards) srSay.cards = nCards;
   if (t.play && nCards > srSay.cards) {
@@ -830,7 +1002,8 @@ function srAnnounce(t) {
     const h = t.history[t.history.length - 1];
     if (h && h.contract) { const sc = !mine ? h.scoreNS : sideOf(mine) === 'NS' ? h.scoreNS : -h.scoreNS; say.push(`${contractWords(h.contract)}: ${h.declTricks} tricks for declarer. ${mine ? 'Your side' : 'North-South'} ${sc > 0 ? '+' : ''}${sc}.`); }
   }
-  Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase });
+  if (turn && turn !== srSay.turn) say.push(cue + '.');
+  Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase, turn });
   srQueue(say);
 }
 // At most one write a second (robots at Fast play a card every ~255 ms): what comes meanwhile is joined into the next message.

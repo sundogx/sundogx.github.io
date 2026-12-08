@@ -199,10 +199,13 @@ const LEAD_WB = {
   S: [-0.066, 0.047, 0.466, 0.192, -0.148, 0.277, 0.056, 0.576, -0.103, -0.581, -0.282, -0.299, -0.001, 0.166, 0.395, -0.033, -0.254, -0.206, -0.038, -0.025, -0.278, -0.02, 0.058, 0.123, -0.114,
     0.032, -0.169, -0.092, -0.06, -0.003, 0.033, 0.031, -0.037, 0.018, -0.007, 0.086, 0.059, 0.015, -0.023, -0.133],
 };
+const LEAD_WB_NO_RUFF = LEAD_WB.S.map((w, i) => ['single', 'singleHigh'].includes(LEAD_FEATURES[i]) ? 0 : w);
 // The heuristic robot's opening lead.
 function botLead(hand, auction, contract, seat, vul) {
   const OFF = typeof globalThis !== 'undefined' && globalThis.BOT_OFF || [], off = OFF.includes('lwb'), off24 = OFF.includes('lw24');
-  const W = off24 ? (contract.strain === 'N' && !off ? LEAD_WB16.N : null) : contract.strain === 'N' ? (off ? null : LEAD_WB.N) : LEAD_WB.S;
+  let W = off24 ? (contract.strain === 'N' && !off ? LEAD_WB16.N : null) : contract.strain === 'N' ? (off ? null : LEAD_WB.N) : LEAD_WB.S;
+  // The singleton bonuses reward the chance to ruff a return of the suit.
+  if (W === LEAD_WB.S && !OFF.includes('lruffvoid') && !hand.some(c => c[0] === contract.strain)) W = LEAD_WB_NO_RUFF;
   const p = leadPrior(hand, auction, contract, seat, W, vul, true);
   let best = null;
   for (const s in p) if (best === null || p[s] > p[best]) best = s;

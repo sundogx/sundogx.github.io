@@ -641,7 +641,7 @@ export class TableRoom extends DurableObject {
         const ts = G.turnSeat(t), o = G.occupant(t, G.controllerOf(t, ts));
         if (o && o.kind === 'robot') return A.robotStep(t, hint);
         // stand-in for an away player (or, when time is up, for a person or an empty seat): same robot logic, played for that seat
-        if (t.phase === 'auction') { const r = G.botCall(t.hands[ts], ts, t.dealer, t.auction, t.vul); return A.call(t, ts, r.call, r.alert); }
+        if (t.phase === 'auction') { const r = G.botCall(t.hands[ts], ts, t.dealer, t.auction, t.vul); return A.call(t, ts, r.call, r.alert, true); }
         const ok = hint && G.legalPlays(t.hands, t.play, t.contract, ts).includes(hint.card);
         return A.card(t, ts, ok ? hint.card : G.botPlay(t, ts));
       });
@@ -677,6 +677,11 @@ export class TableRoom extends DurableObject {
     const hideBoard = !!(t.match && onlooker && t.board && !otherHas(t.board));
     if (hideBoard) {
       v.phase = 'auction'; v.auction = []; v.contract = null; v.play = { tricks: [] }; v.claim = null; v.undoReq = null; v.masked = true;
+    }
+    const viewer = leftSeat || G.mySeat(t);
+    if (live(t) && viewer) for (const a of v.auction) {
+      const robot = a.robot ?? (t.seats[a.by]?.kind === 'robot' || !!t.subs?.[a.by]);
+      if (!robot && G.partnerOf(a.by) === viewer) delete a.alert;
     }
     if (v.hands) {
       for (const s of SEATS) {

@@ -1,28 +1,93 @@
-// Own calls with a robot partner: each of South's calls shows (title / tap) what the robots' 2/1 system reads it as.
+// Own calls with a robot partner: candidate previews and auction explanations use the same 2/1 meaning.
 //   node tests/ownexpl.pw.mjs
 import { chromium, args, serve, checks, sleep } from './lib/pw.mjs';
 const A = args();
-const phone = false;
-const want = n => !A.only || A.only.split(',').includes(String(n));
 const srv = await serve(), BASE = srv.base;
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
 const C = checks(), { check } = C;
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
 const page = await ctx.newPage(); const errs = [];
 page.on('pageerror', e => errs.push(String(e)));
 await page.goto(BASE); await sleep(600);
-await page.click('#practiceBtn'); 
+await page.evaluate(() => { Prefs.confirmBid = true; Prefs.speed = 'fast'; });
+await page.click('#practiceBtn');
 let mine = 0;
+let firstPreview;
 for (let k = 0; k < 120 && mine < 3; k++) {
   await sleep(250);
   const s = await page.evaluate(() => T && { phase: T.phase, turn: turnSeat(T), n: T.auction.length });
   if (!s || s.phase !== 'auction') { if (s && s.phase !== 'auction' && mine) break; continue; }
   if (s.turn !== 'S') continue;
   if (mine === 0) {
-    await page.click('#bbLevels [data-level]:not([disabled])'); await sleep(150);
-    await page.click('#bidArea [data-strain]:not([disabled])'); await sleep(150);
+    await page.locator('#bbLevels [data-level]:enabled').first().tap();
+    const strain = page.locator('#bidArea [data-strain]:enabled').first();
+    firstPreview = await strain.getAttribute('title');
+    check(firstPreview?.startsWith('Your robot partner reads this as:'), 'a legal strain has a hover explanation');
+    const stable = await page.evaluate(() => {
+      const buttons = [...$('bidArea').querySelectorAll('button')];
+      for (let i = 0; i < 50; i++) renderBidBox();
+      return [...$('bidArea').querySelectorAll('button')].every((button, i) => button === buttons[i]);
+    });
+    check(stable, 'unchanged redraws keep the bidding controls in place');
+    const restricted = await page.evaluate(() => {
+      const seat = mySeat(T), partner = partnerOf(seat);
+      const legal = legalCalls(T.dealer, T.auction), bid = legal.find(c => bidValue(c) >= 0);
+      const variants = [
+        { ...T, local: false },
+        { ...T, challenge: {} },
+        { ...T, seats: { ...T.seats, [partner]: { kind: 'human' } } },
+      ];
+      const previews = variants.map(table => bidPreview(table, seat, legal)(bid));
+      localStorage.setItem('bridge-ben', '1');
+      try { previews.push(bidPreview(T, seat, legal)(bid)); }
+      finally { localStorage.removeItem('bridge-ben'); }
+      return previews;
+    });
+    check(restricted.every(text => text === ''), 'preview is disabled online, in challenges, and with human or BEN partners');
+    await strain.tap();
+    check(await page.locator('#bbMeaning').isVisible() &&
+      await page.locator('#bbMeaning').textContent() === firstPreview, 'selected bid shows its meaning at phone width');
+    check(await page.evaluate(() => {
+      const box = $('bbChoice').getBoundingClientRect();
+      return box.top >= -1 && box.bottom <= innerHeight + 1;
+    }), 'the meaning and confirmation buttons are both in the phone viewport after selection');
+    check(await page.evaluate(() => T.auction.length) === s.n, 'preview leaves the auction unchanged');
+    const confirm = page.locator('[data-confirmcall]');
+    check(await confirm.evaluate(el => document.activeElement === el), 'selecting a bid focuses confirmation');
+    await page.setViewportSize({ width: 844, height: 390 });
+    const rotationKeepsChoice = await page.waitForFunction(() => {
+      const box = $('bbChoice').getBoundingClientRect();
+      return box.top >= -1 && box.bottom <= innerHeight + 1 && document.activeElement?.dataset.confirmcall === '1';
+    }, null, { timeout: 2500 }).then(() => true, () => false);
+    check(rotationKeepsChoice, 'phone rotation keeps the pending bid explanation and confirmation in view');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const more = page.locator('#moreBtn');
+    await more.focus();
+    await page.keyboard.press('Enter');
+    check(await more.getAttribute('aria-expanded') === 'true' && await page.evaluate(() => T.auction.length) === s.n,
+      'Enter on More opens its menu without submitting the pending bid');
+    await page.keyboard.press('Enter');
+    const cancel = page.locator('[data-cancelcall]');
+    await cancel.focus();
+    await page.evaluate(() => renderBidBox());
+    check(await cancel.evaluate(el => el === document.activeElement), 'a redraw keeps focus on Cancel');
+    await page.keyboard.press('Enter');
+    check(await page.locator('#bbMeaning').isHidden() && await page.evaluate(() => T.auction.length) === s.n,
+      'keyboard activation of Cancel hides the preview and keeps the bid unsubmitted');
+    check(await strain.evaluate(el => document.activeElement === el), 'Cancel returns focus to the selected strain');
+    await page.keyboard.press('Enter');
+    check(await confirm.isVisible(), 'Enter on the strain selects it again');
+    await page.evaluate(() => {
+      // A replacement deal can have the same board number and auction.
+      T.boardStart += 1;
+      renderBidBox();
+    });
+    check(await confirm.isHidden(), 'a replacement deal invalidates an unsubmitted bid');
+    await strain.tap();
+    await page.locator('#alertChk').check();
+    await page.locator('#alertText').fill('My own alert text');
   } else { await page.click('#bidArea [data-call="P"]').catch(() => { }); await sleep(150); }
-  await page.click('[data-confirmcall]', { timeout: 800 }).catch(() => { });
+  await page.locator('[data-confirmcall]').press('Enter', { timeout: 1500 }).catch(() => { });
   mine++;
 }
 await sleep(400);
@@ -30,7 +95,13 @@ const cells = await page.evaluate(() => { const out = []; T.auction.forEach((a, 
 console.log(JSON.stringify(cells));
 const bid = cells.find(c => /^[1-7]/.test(c.call));
 check(bid && bid.t && bid.t.startsWith('Your robot partner reads this as:'), `South's bid ${bid && bid.call} is explained: ${bid && bid.t}`);
-const opp = await page.evaluate(() => [...document.querySelectorAll('.agrid [title]')].map(e => e.getAttribute('title')).filter(t => /Your robot partner/.test(t)).length);
-check(opp === cells.filter(c => c.t).length, 'only South\'s calls carry the partner reading');
+check(firstPreview && bid?.t === firstPreview, 'the posted call shows the same system meaning even with a self-alert');
+const own = await page.evaluate(() => {
+  const explained = [...document.querySelectorAll('.agrid [data-ai]')].filter(e => e.title.startsWith('Your robot partner reads this as:'));
+  const indices = new Set(explained.map(e => Number(e.dataset.ai)));
+  return { count: indices.size, southOnly: [...indices].every(i => T.auction[i]?.by === 'S') };
+});
+check(own.southOnly && own.count === cells.filter(c => c.t?.startsWith('Your robot partner reads this as:')).length,
+  'only South\'s calls carry the partner reading across both auction grids');
 check(!errs.length, 'no page errors ' + errs.join(' / '));
 await browser.close(); await srv.close(); process.exit(C.done() ? 1 : 0);

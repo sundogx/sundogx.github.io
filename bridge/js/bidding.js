@@ -171,6 +171,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off gerber    -                  ntSystem                   r5 2e2de28 11-18: round 5 (WIP): Gerber answers, 3NT on a minor fit in competition, bidh...
 //   off hum       -                  humanMean,ntSystem         r5 26cc421 11-18: round 5 (WIP): read a human partner's off-system calls naturally (jump...
 //   off humcue    -                  humanMean                  r5 26cc421 11-18: round 5 (WIP): read a human partner's off-system calls naturally (jump...
+//   off humntov   -                  humanMean                  12-07: a human's natural jump to an unbid major over a direct 1NT overcall
 //   off int2c     -                  mkCtx,compMore             4a4abe4 11-18: competitive bidding
 //   off j2n       -                  resp1mReb                  r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
 //   off j3m       -                  resp1mReb                  r3 c166e05 11-18: robot bidding round 3 (redouble runouts, doubler's rebid, strong takeo...
@@ -194,6 +195,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off kh5       -                  rkcbTable,rkcbPlace        r30 slam30 12-03: hearts trumps: RKCB 5H = 2 key cards (queen not shown), 5S queen ask with all key cards (DD +935 ± 185 / 900k; card play +724 ± 144 / 600k)
 //   off leb       -                  ntSystem                   4a4abe4 11-18: competitive bidding
 //   off lebb      -                  compMore                   edf4706 11-20: a strong doubler breaks partner's lebensohl 2NT relay: natural 3M / 3NT (20+) or 4M (19+), not 3♣
+//   off lebdfit   -                  lebensohl                  12-07: show majors below 3NT after slow Stayman over 2D
 //   off lebx      -                  compMore                   4a4abe4 11-18: competitive bidding
 //   off lebxx     -                  compMore                   r23 96cc7ee 12-02: Lebensohl after partner doubles a weak two fixed (2NT relay 0-5, direc...
 //   off lrk       -                  tablesFor0                 1056dbe 11-20: slam routes. After a 1NT transfer, responder with 18-19 and a five-car...
@@ -204,6 +206,7 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   off nfo       -                  natural                    r18 bed5741 12-01: penalty doubles read 8+ HCP with no trump promise, no fit found in the...
 //   off nopassf   -                  chooseCall                 r5 26cc421 11-18: round 5 (WIP): read a human partner's off-system calls naturally (jump...
 //   off nt2       -                  natural                    4a4abe4 11-18: competitive bidding
+//   off ntmajors  -                  natural                    12-07: prefer the known spade fit after 2NT and responder shows both majors
 //   off ntovs     -                  compDirect                 r9 04752ca 11-19: Bidding round 9: no natural overcall in their suit over their 1NT resp...
 //   off nxj       -                  afterNegX                  35f57e1 11-28: nxj (opener after a negative double: GF cue bid 19+, jump rebid 16-18 ...
 //   off nxj4      -                  afterNegX                  34cfb67 11-28: nxj4 (opener after a 3-level negative double: 4M with six and 15-18)
@@ -506,6 +509,14 @@ function humanMean(ctx, call) {
   // their suit, which our side has not bid or shown: a cue bid, strong and forcing (says nothing about the suit)
   if (st !== 'N' && ctx.theirs.some(x => bidValue(x.call) >= 0 && x.call[1] === st && !(x.m && x.m.art)) && !ourSuit && !ctx.Me.mn[st] && !ctx.P.mn[st] && lv < gameLevel(st) && !BID_OFF('humcue'))
     return MM(ctx.mine.length ? Math.max(ctx.Me.lo, 13) : 13, 37, { art: true, f: 1, a: 'Cue bid: a strong hand, forcing', t: 'hcue' });
+  // Also read a natural 3M over partner's direct 1NT overcall, where transfers are already on.
+  const nb = lv === 3 && st !== 'N' ? ntBase(ctx) : null;
+  if (nb && nb.k === 0 && !nb.interfered && nb.x.by === ctx.p && !ctx.mine.length) {
+    const lo = nb.x.m.lo;
+    const directOvercall = nb.x.call === '1N' && nb.x.m.tag === 'nt' && !ctx.oppSuits.includes(st) && !BID_OFF('humntov');
+    if (MAJ(st) && (ctx.quiet || directOvercall)) return MM(Math.max(0, 25 - lo), 37, { mn: { [st]: 5 }, f: 2 });
+    if (ctx.quiet && nb.x.call === '1N') return MM(Math.max(0, 23 - lo), Math.max(0, 24 - lo), { mn: { [st]: 6 }, inv: true });
+  }
   if (!ctx.weOpened) { // partner's overcall, my first call: a jump raise is preemptive
     const pl = ctx.pLast;
     if (pl && ctx.pards.length === 1 && bidValue(pl.call) >= 0 && pl.m && pl.m.tag === 'ovc' && !ctx.mine.length && st === pl.call[1] && jump === 1 && lv < gameLevel(st)) return MM(0, 9, { mn: { [st]: 4 }, agree: st, t: 'pre' });
@@ -522,11 +533,6 @@ function humanMean(ctx, call) {
     if (call === '2N' && MIN(t) && ctx.rhoCall === 'X' && ctx.theirs.length === 1) return MM(10, 37, { mn: { [t]: 4 }, agree: t, art: true, f: 1, a: `Jordan 2NT: 4+ ${SNAME[t]}, limit raise or better`, t: 'jordan' });
   }
   if (!ctx.quiet) return null;
-  const nb = ntBase(ctx);
-  if (nb && nb.k === 0 && !nb.interfered && nb.x.by === ctx.p && !ctx.mine.length && lv === 3 && st !== 'N' && (nb.x.call === '1N' || MAJ(st))) { // natural over our 1NT/2NT
-    const lo = nb.x.m.lo;
-    return MAJ(st) ? MM(Math.max(0, 25 - lo), 37, { mn: { [st]: 5 }, f: 2 }) : MM(Math.max(0, 23 - lo), Math.max(0, 24 - lo), { mn: { [st]: 6 }, inv: true });
-  }
   if (op.by === ctx.seat && /^1[CDHS]$/.test(op.call) && myBids.length === 1 && ctx.pards.length === 1 && bidValue(ctx.pards[0].call) >= 0 && !ctx.gf) { // opener's second call
     const pm = ctx.pards[0].m || ANY();
     if (MAJ(t) && ctx.pards[0].call === '2' + t && pm.tag === 'raise' && bidValue(call) < bidValue('3' + t) && st !== t)
@@ -549,6 +555,11 @@ function natMean(ctx, call) {
   const hm = humanMean(ctx, call); if (hm) return hm;
   if (st === 'N') {
     const lo = myBids.length || pBid ? Me.lo : lv === 1 ? 8 : lv === 2 ? 12 : 13;
+    const pl = ctx.pLast;
+    // After a double of slow 3♦ Stayman, partner has already shown the diamond stopper.
+    if (call === '3N' && ctx.rhoCall === 'X' && pl?.call === '3D' && pl.m?.tag === 'lebcue2' && pl.i === ctx.prefix.length - 2) {
+      return MM(lo, 37, { nt: true, stop: ctx.oppSuits.filter(s => s !== 'D'), t: 'lebpartnerstop' });
+    }
     return MM(lo, 37, { nt: true, stop: ctx.oppSuits });
   }
   const cm = ctlBidMeaning(ctx, call); if (cm) return cm;
@@ -1053,7 +1064,7 @@ function ntSystem(ctx) {
       const sup = +o2[0] === 3 && one;
       if (sup) return [T_('4N', h => h.H + 3 >= quant && h.L[tr] >= 5 && openSuits(ctx, h, tr) === 0, MM(quant - 3, 37, { t: 'rkcb', trump: tr, art: true, f: 1, a: `Roman Key Card Blackwood (1430) for ${SNAME[tr]}: asks for key cards (4 aces and the trump king)` })), T_('4' + tr, h => h.H >= 4 || h.L[tr] >= 6, MM(4, 37)), T_('P', () => true, MM(0, 3))];
       T.push(T_('P', h => h.H < inv, MM(0, inv - 1, { t: 'signoff' })));
-      if (tr === 'S') T.push(T_(lv === 2 ? '3H' : '4H', h => h.L.H >= 5 && h.H >= gf, MM(gf, 37, { mn: { H: 5 }, f: 2 })));
+      if (tr === 'S') T.push(T_(lv === 2 ? '3H' : '4H', h => h.L.H >= 5 && h.H >= gf, MM(gf, 37, { mn: { H: 5 }, f: 2, t: !one && o2 === '3S' ? 'ntmajors' : '' })));
       if (!BID_OFF('six5')) T.push(T_('6N', h => h.H >= six + 1 && h.H <= six + 2 && h.L[tr] === 5, MM(six + 1, six + 2, { mn: { [tr]: 5 } }))); // too strong for the 4NT invite, short of a grand: 6NT (a 5NT pick-a-slam measured no better and a partner who does not know it passes 5NT)
       T.push(T_('4N', h => h.H >= quant && h.L[tr] === 5, MM(quant, six, { mn: { [tr]: 5 }, t: 'quant5', trump: tr, a: 'Quantitative: invites 6NT (5-card suit)' })));
       if (lv === 2) T.push(T_('3' + tr, h => h.L[tr] >= 6 && h.H < gf, MM(inv, gf - 1, { mn: { [tr]: 6 }, inv: true })));
@@ -1164,6 +1175,10 @@ function lebensohl(ctx, b, after) {
   if (ov.length > 1 || ctx.rhoCall !== 'P' && !(k === 1 && !isOpener)) return k === 1 ? false : null;
   const os = ov[0].call[1], lo = x.m.lo, gf = 25 - lo, inv = 23 - lo, cue = '3' + os;
   const ma = ['H', 'S'].filter(s => s !== os);
+  // After a 1NT overcall, the opponents may already have shown another major.
+  const majorShown = ma.some(s => ctx.oppSuits.includes(s))
+    ? (ma.length === 1 ? `4+ ${SNAME[ma[0]]}` : '4+ cards in a major')
+    : '4 cards in an unbid major';
   const four = h => ma.some(s => h.L[s] >= 4);
   const above = s => STRAINS.indexOf(s) > STRAINS.indexOf(os);
   const c = i => after[i] ? after[i].call : null, tg = i => after[i] && after[i].m ? after[i].m.tag : '';
@@ -1171,7 +1186,7 @@ function lebensohl(ctx, b, after) {
     const T = [];
     T.push(T_('X', h => h.H >= inv && h.L[os] >= 4 && hon(h, os, 'AKQJT') >= 2, MM(inv, 37, { mn: { [os]: 4 }, a: 'Penalty', t: 'xpen' })));
     for (const s of ['S', 'H']) if (s !== os) T.push(T_('4' + s, h => h.L[s] >= 6 && h.H >= gf - 2, MM(gf - 2, 37, { mn: { [s]: 6 } })));
-    T.push(T_(cue, h => h.H >= gf && four(h) && !stopper(h, os), MM(gf, 37, { art: true, f: 2, mx: {}, a: `Stayman: 4 cards in an unbid major, game values, no ${SNAME[os]} stopper`, t: 'lebcue' })));
+    T.push(T_(cue, h => h.H >= gf && four(h) && !stopper(h, os), MM(gf, 37, { art: true, f: 2, mx: {}, a: `Stayman: ${majorShown}, game values, no ${SNAME[os]} stopper`, t: 'lebcue' })));
     T.push(T_('2N', h => h.H >= gf && stopper(h, os) && !ma.some(s => h.L[s] >= 5), MM(0, 37, { art: true, f: 1, a: 'Lebensohl: asks for 3♣ (weak with a long suit, an invitation, or game values with a stopper)', t: 'leb' })));
     for (const s of ['S', 'H', 'D', 'C']) if (s !== os) T.push(T_('3' + s, h => h.L[s] >= 5 && h.H >= gf && (MAJ(s) || !four(h)), MM(gf, 37, { mn: { [s]: 5 }, f: 2, a: 'Game forcing' })));
     T.push(T_('3N', h => h.H >= gf && !four(h), MM(gf, 37, { nt: true, a: `To play, no ${SNAME[os]} stopper`, t: 'lebfast' })));
@@ -1189,14 +1204,35 @@ function lebensohl(ctx, b, after) {
   }
   if (!isOpener && k === 3 && tg(1) === 'leb' && c(2) === '3C') {
     const T = [];
-    T.push(T_(cue, h => h.H >= gf && four(h), MM(gf, 37, { art: true, f: 2, a: `Stayman: 4 cards in an unbid major, game values, ${SNAME[os]} stopper`, t: 'lebcue2' })));
+    T.push(T_(cue, h => h.H >= gf && four(h), MM(gf, 37, { art: true, f: 2, stop: [os], a: `Stayman: ${majorShown}, game values, ${SNAME[os]} stopper`, t: 'lebcue2' })));
     T.push(T_('3N', h => h.H >= gf, MM(gf, 37, { nt: true, stop: [os], a: `To play, with a ${SNAME[os]} stopper` })));
-    for (const s of ['S', 'H', 'D']) if (s !== os && above(s)) T.push(T_('3' + s, h => h.L[s] >= 5 && h.H >= inv, MM(inv, gf - 1, { mn: { [s]: 5 }, inv: true, a: 'Invitational' })));
+    // An above-suit bid has both invitational and weak rows. Its merged meaning cannot promise an invitation.
+    for (const s of ['S', 'H', 'D']) if (s !== os && above(s)) T.push(T_('3' + s, h => h.L[s] >= 5 && h.H >= inv, MM(inv, gf - 1, { mn: { [s]: 5 }, inv: true })));
     if (os !== 'C') T.push(T_('P', h => h.L.C >= 6, MM(0, inv - 1, { mn: { C: 6 }, t: 'signoff' })));
-    for (const s of ['S', 'H', 'D']) if (s !== os && !above(s)) T.push(T_('3' + s, h => h.L[s] >= 5, MM(0, inv - 1, { mn: { [s]: 6 }, t: 'signoff', a: 'To play' })));
+    for (const s of ['S', 'H', 'D']) if (s !== os && !above(s)) T.push(T_('3' + s, h => h.L[s] >= 5, MM(0, inv - 1, { mn: { [s]: 5 }, t: 'signoff', a: 'To play' })));
     for (const s of ['S', 'H', 'D']) if (s !== os && above(s)) T.push(T_('3' + s, h => h.L[s] >= 5, MM(0, inv - 1, { mn: { [s]: 6 } })));
     T.push(T_('P', () => true, ANY()));
     return T;
+  }
+  // Over a natural 2D, the slow Stayman cue promises a diamond stopper and at least one major.
+  // Show majors below 3NT so responder can confirm a fit or fall back on the stopped notrump game.
+  if (os === 'D' && tg(1) === 'leb' && tg(3) === 'lebcue2' && !BID_OFF('lebdfit')) {
+    if (isOpener && k === 4) return [
+      T_('3H', h => h.L.H >= 4, MM(lo, x.m.hi, { mn: { H: 4 }, f: 1 })),
+      T_('3S', h => h.L.S >= 4, MM(lo, x.m.hi, { mn: { S: 4 }, mx: { H: 3 }, f: 1 })),
+      T_('3N', () => true, MM(lo, x.m.hi, { nt: true, mx: { H: 3, S: 3 } })),
+    ];
+    if (!isOpener && k === 5 && /^3[HS]$/.test(c(4))) {
+      const s = c(4)[1], T = [T_('4' + s, h => h.L[s] >= 4, MM(gf, 37, { mn: { [s]: 4 }, agree: s }))];
+      if (s === 'H') T.push(T_('3S', h => h.L.S >= 4, MM(gf, 37, { mn: { S: 4 }, mx: { H: 3 }, f: 1 })));
+      // Slow Stayman promised a four-card major. A responder who declines spades showed hearts.
+      T.push(T_('3N', () => true, MM(gf, 37, { nt: true, mn: s === 'S' ? { H: 4 } : {}, mx: { [s]: 3 } })));
+      return T;
+    }
+    if (isOpener && k === 6 && c(4) === '3H' && c(5) === '3S') return [
+      T_('4S', h => h.L.S >= 4, MM(lo, x.m.hi, { mn: { S: 4 }, agree: 'S' })),
+      T_('3N', () => true, MM(lo, x.m.hi, { nt: true, mx: { S: 3 } })),
+    ];
   }
   if (isOpener && k === 4 && tg(1) === 'leb') {
     const m3 = after[3].m || ANY(), r3 = c(3);
@@ -2443,7 +2479,11 @@ function natural(ctx, h, reserved) {
     target = gl;
   }
   if (ours) {
-    if (lb.by === ctx.p && +lb.call[0] >= gameLevel(lb.call[1]) && lb.call[1] !== strain && (lb.call[1] === 'N' || MAJ(lb.call[1]) && P.mn[lb.call[1]] + h.L[lb.call[1]] >= 7)) return 'P';
+    if (lb.by === ctx.p && +lb.call[0] >= gameLevel(lb.call[1]) && lb.call[1] !== strain && (lb.call[1] === 'N' || MAJ(lb.call[1]) && P.mn[lb.call[1]] + h.L[lb.call[1]] >= 7)) {
+      // After 2NT, a spade transfer and then 4H show both majors. Prefer a known spade fit with fewer than three hearts.
+      const preferSpades = !BID_OFF('ntmajors') && lb.m && lb.m.tag === 'ntmajors' && lb.i === ctx.prefix.length - 2 && ctx.rhoCall === 'P' && fit === 'S' && h.L.H < 3;
+      if (!preferSpades) return 'P';
+    }
     if (lb.call[1] === strain && +lb.call[0] >= target) return forcedGF && +lb.call[0] < gl ? (ok(gl + strain) ? gl + strain : 'P') : (ctx.forced ? forcedBid(ctx, h, ok, fit) : 'P');
   }
   if ((forcedGF || ctx.forced) && !fit && strain !== 'N' && cheapS < gl && !(h.L[strain] >= 6 && target >= gl)) return forcedBid(ctx, h, ok, fit);
@@ -2874,7 +2914,8 @@ function describeCall(auction, i, vul, metas) {
     if (m.bal) parts.push('balanced');
     if (pts) parts.push(pts);
     for (const L of lens) parts.push(L.text);
-    if (st === 'N' && m.stop && m.stop.length) parts.push(`${m.stop.map(s => SNAME[s]).join(' and ')} stopped`);
+    if (st === 'N' && m.stop?.length) parts.push(`${m.stop.map(s => SNAME[s]).join(' and ')} stopped`);
+    if (m.tag === 'lebpartnerstop') parts.push('partner showed a diamond stopper');
     if (m.f === 2) parts.push('game forcing'); else if (m.f === 1) parts.push('forcing one round'); else if (m.inv) parts.push('invitational');
     const TAGS = { slow: 'slam interest', raise: 'single raise', reverse: 'reverse', '1NPH': 'passed hand, not forcing', signoff: 'sign-off' };
     const body = parts.join(', '), lv = isBid ? +call[0] : 0, game = isBid && lv >= gameLevel(st);

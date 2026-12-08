@@ -2,6 +2,72 @@
 
 Moved here from `bridge/README.md` (round 28) so the README stays readable. The text is unchanged; the README keeps each feature's description and a summary of these results. Rounds 10-32 are summarised at the end ([Rounds 10-32](#rounds-10-32-bidding-and-card-play)); the full notes (local files, not in the repository) are `HANDOFF.md`, the reviews `REVIEW-r*.md` and the branch notes `HANDOFF-r<round>-<name>.md` in the top folder of the working copy.
 
+## Lebensohl after a diamond overcall
+
+After 1NT (2♦) 2NT – 3♣ – 3♦, responder shows a diamond stopper and a four-card major. Opener now shows a major below 3NT, leaving room to find a fit or settle in notrump. Four fixed auctions run with `node tests/lebfittest.js`.
+
+On 1.2 million seeded deals across two holdouts, the change gained 224 ± 50 IMPs using paired double-dummy scoring. The uncertainty is one estimated standard error. Only 73 auctions changed. Three of the four losses came from choosing a making 3NT over a higher-scoring 5–3 fit. A separate run with the repo's paired harness gained 92 ± 38 IMPs over 750,000 deals with 45 changed auctions. Reproduce it from `bridge/` with `SHOW=6 node tests/bidslam19.js 750000 +lebdfit slow-stayman-diamonds-independent 4 3`. Double dummy assumes perfect cardplay.
+
+When responder chooses 3NT over 3♠, the auction now passes the implied four hearts to the explanation and sampler. On the regression deal, 451 of 4,800 sampled layouts had fewer than four hearts with zero auction penalty before this correction. The same seeded trial produced zero such layouts after the change. The sampler can use penalized layouts when constraints are difficult to satisfy.
+
+After the relay, a slow sign-off in a lower suit can show five cards. The auction now uses that minimum in the tooltip and the sampler. Four seeded cohorts of naturally reached auctions changed 16 of 1,203 continuations and gained 60 ± 36 double-dummy IMPs. With an opponent's pass scripted, 8 of 566 continuations changed for −7 ± 21 IMPs. The estimated standard errors leave the strength effect uncertain. In doubled slow Stayman, 3NT now credits responder with the diamond stopper. The stopper correction preserved decisions in 101,500 paired continuations and left the sampler's limits unchanged. Run `node tests/lebexplain-edge.js` for the auction, explanation, and sampling fixtures.
+
+## Singleton opening leads with a trump void
+
+The heuristic opening lead drops the ruff bonus for a singleton when the leader has no trumps. `node tests/leadrufftest.js` checks the same position with a void and with one small trump. This experiment measures the heuristic. The sampled lead has a separate prior and can choose a different card on the same deal.
+
+Across 1,192,164 contracts in two cohorts, the rule changed 439 leads and gained 139 defender IMPs and seven net sets double dummy. Among the 1,390 eligible contracts, that is +0.100 IMPs per board with a 95% interval of +0.023 to +0.177. The replication interval alone includes zero. The absolute gain across all contracts is small.
+
+From `bridge/`, run `node tests/leadruffbench.js 600000 dec-singleton-holdout 4` and repeat with `dec-singleton-replication` as the seed. Each comparison uses the same auctions and hands and enables the original bonus for the baseline with `BOT_OFF=lruffvoid`.
+
+The browser sampler's prior was tested separately. Removing the bonus changed the audit lead from ♦7 to ♠Q in 39 of 40 seeded batches. On the actual deal, ♠Q holds declarer to nine tricks in 4♥ and ♦7 lets declarer take ten. Across five independent cohorts with 1,317 eligible boards, the change gained 39 defender IMPs and two net sets double dummy. The 95% bootstrap interval was −0.045 to +0.107 IMPs per eligible board. In a separate replay of 419 selected positions with heuristic continuation, the change lost 23 IMPs and three net sets. The sampled prior remains in use.
+
+Run `node tests/leadsamplebench.js 350000 lead-void-dec08-c 6 40` from `bridge/` for the audit and one cohort. The paired runs use the same 48 sampled layouts on both sides. The true-deal evaluation assumes perfect cardplay and the benchmark bypasses the browser's time budget.
+
+A separate timing trial compared the current deadline with a 1.10-second page deadline and a 0.95-second solver budget. Across 104 paired deals in warmed Chrome phone emulation with two lead workers, the visible opening-lead p95 fell from 1.84 to 1.11 seconds. Time through the first follow fell from 2.31 to 1.55 seconds. Seven opening leads changed for a combined gain of four double-dummy IMPs, and neither arm fell back to the heuristic. Doubling one worker's solve time added two fallbacks in a separate 12-deal stress check. The default deadline remains in use. This timing trial had no cold starts or physical phones.
+
+## A human partner’s three of a major after our 1NT overcall
+
+A natural jump to 3♥ or 3♠ in an unbid major shows five or more cards and is game forcing. In 100,000 seeded deals, the scripted human deviation fired 23 times. The old robot passed every forcing bid. The updated partner passed none and gained 137 IMPs double dummy across those 23 auctions. The result is specific to the simulated deviation. Run `node tests/bidhuman.js 100000 human-nt-holdout-1 --base=current --base-off=humntov --human=base --lazy --types=ntOvercall3M --explain` from `bridge/`.
+
+## Declarer overtake in notrump
+
+`node tests/declovertaketest.js` demonstrates a 3NT position where overtaking with dummy's spade queen preserves two double-dummy tricks and an entry to dummy's winners. In 99,376 paired heuristic boards, five scores changed and the mean was +0.00033 ± 0.00022 IMPs per board. With endgame search, 19,877 local boards had identical scores. A warmed server-style trial on 5,954 boards changed one contract's score by −1 IMP. These comparisons leave the broader effect uncertain.
+
+## Winning cheaply in front of dummy
+
+When dummy plays fourth, the defender can win with the cheapest card that beats the current winner and dummy's highest card in the suit. The fixture in `node tests/defencetest.js 30` preserves four defensive tricks with the queen where the ace preserves one, double dummy.
+
+Two server-budget holdouts gained +0.010 ± 0.005 and +0.020 ± 0.005 defensive IMPs per played board, with about 14,900 boards per seed. The heuristic-only trials gained +0.019 ± 0.004 and +0.015 ± 0.004. The trials fixed the auction, the opening lead, and declarer play. Their uncertainty is one estimated standard error and they cover robot playouts.
+
+An independent integration run gained +0.013 ± 0.005 IMPs over 11,920 played boards. The baseline loads a separate copy of the same `bots.js` with this rule switched off. From `bridge/`:
+
+```sh
+ab=$(mktemp -d)
+cp js/bots.js "$ab/bots.js"
+ln -s "$PWD/js/ddplay.js" "$ab/ddplay.js"
+NOCACHE=1 BASE="$ab/bots.js" SIDE=def OLDOFF=trlead,holdup,thirdBeatDummy NEWEXP=end OLDEXP=end \
+  node tests/r32-stim.js 12000 cmp pass2-def-integration-confirm 4
+```
+
+## Major-suit preference after 2NT
+
+After 2NT, a spade transfer and then 4♥ can show both majors. The notrump bidder can now correct to 4♠ with a known spade fit and fewer than three hearts. The fixed-auction regression runs with `node tests/bidfuzz.js 1000` from `bridge/`.
+
+`SHOW=5 node tests/bidslam19.js 300000 +ntmajors bridge-ntmajors-heldout 4 2` changed 10 auctions and measured +26 ± 28 IMPs in total. The paired run used seeded robot auctions and double-dummy tricks. The rarity of the sequence and the uncertainty leave the overall strength effect unresolved.
+
+## Declarer unblock
+
+In the 1NT position in `node tests/declunblocktest.js`, dropping the club king under dummy's ace preserves four club winners in dummy. The double-dummy ceiling is seven tricks after the unblock and five after following low. In a paired simulation with fixed defense, local play had identical scores on 1,989 played boards. Server-style play changed two trick counts on 2,981 boards and averaged −0.001 ± 0.006 IMPs per board. The warmed server rollout already found the unblock in the regression position.
+
+## Third-hand ruff
+
+The defense can take the setting trick immediately with a top trump when dummy would overruff a cheaper card. In the 3♥ doubled regression in `node tests/defencetest.js 15`, the heart ace holds declarer one trick lower than the heart eight. On a 17,881-board double-dummy holdout, the three changed decisions had the same double-dummy trick value. A separate paired heuristic comparison with the pre-change `bots.js` changed the outcome on two of 99,350 played boards and rounded to 0.000 IMPs per board at the harness's precision. Run `BASE=/path/to/baseline/bots.js SIDE=def node tests/r32-stim.js 100000 cmp bridge-defense-independent 4` from `bridge/` using `bridge/js/bots.js` from commit `913ee51` as the baseline. These samples support the specific tactical fix and leave the broader effect uncertain.
+
+For the browser sampler, forcing the master-trump ruff gained one trick in 35 of 40 audit batches. Every line already set the contract. On 368 independent positions with five sampler seeds each, the forced ruff gained tricks in 9 paired trials and lost tricks in 156. A narrower policy that overrode only when the ruff was within 0.1 sampled tricks gained and lost tricks once each on that holdout and lost 5 IMPs. Neither policy gained a set. The sampler keeps its original choice.
+
+Run `node tests/ddruffbench.js 300000 sampler-ruff-holdout-b 8` from `bridge/` for the audit and one holdout cohort. On that cohort, the rule gained tricks in 5 of 230 pairs and lost tricks in 35, with a net loss of 125 IMPs and equal sets. Each five-seed group shares a deal. The evaluation assumes double-dummy continuation and uses a fixed sampling budget with no browser timer.
+
 ## Robot bidding, rounds 1-9
 
 The constructive changes above (slam valuation, control bids, the grand slam try and queen-ask fix, jump shifts, 2NT 18-19 rebids, responder's forcing new suit, no passing below game with values, 24-point games, 2♣-2♦-3NT responses) were tuned on 9,000 boards and measured on 4,000 held-out boards against the 2/1 system before them (`--base=basebid`): **+0.064 ± 0.025 IMPs a board**, with 170 boards bid differently (the gain comes from those). Inverted minor raises, Drury and help-suit game tries measured slightly negative (-0.001 to -0.004 a board on the tuning boards) and were left out; so was fast-arrival meaning for jumps to game.

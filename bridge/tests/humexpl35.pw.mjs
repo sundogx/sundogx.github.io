@@ -39,5 +39,35 @@ for (const [line, re] of CASES) {
   }, line);
   check(r.me === 'S' && re.test(r.title || '') && r.pop === r.title, `${line}: title "${r.title}", bubble "${r.pop}"`);
 }
+const doubles = await page.evaluate(() => {
+  const calls = [{ by: 'N', call: 'P' }, { by: 'E', call: '1H' }, { by: 'S', call: 'X' }];
+  const typed = { ...calls[2], robot: false, alert: 'Penalty: expects to beat 1♥' };
+  const t = { ...T, auction: [...calls.slice(0, 2), typed] };
+  const own = new DOMParser().parseFromString(auctionGridHTML(t, t.auction, 'N', 'None', 'S'), 'text/html');
+  const first = own.querySelector('[data-ai="2"]')?.title;
+  const second = callDescriptions(calls, 'None')[2].text;
+  return { first, second };
+});
+check(doubles.first === 'Your robot partner reads this as: ' + doubles.second && /Takeout double/.test(doubles.second),
+  'a typed penalty alert leaves both own and later system readings intact');
+const duringPlay = await page.evaluate(() => {
+  const auction = [{ by: 'S', call: '1N' }, { by: 'W', call: 'P' }, { by: 'N', call: 'P' }, { by: 'E', call: 'P' }];
+  const t = { ...T, dealer: 'S', phase: 'play', auction, contract: finalContract(auction), play: { tricks: [] } };
+  renderAuctionPane(t);
+  const cell = document.querySelector('#pane-auction [data-ai="0"]');
+  const score = document.querySelector('#pane-auction .pinfo');
+  cell.focus();
+  showExplain(cell, cell.dataset.alert);
+  for (const card of ['SA', 'S2', 'S3', 'S4']) applyPlay(t.play, t.contract, playTurn(t.play, t.contract), card);
+  renderAuctionPane(t);
+  const result = {
+    kept: cell.isConnected && cell === document.activeElement && !!$('explainPop'),
+    scored: !score.isConnected,
+  };
+  hideExplain();
+  renderAuctionPane(T);
+  return result;
+});
+check(duringPlay.kept && duringPlay.scored, 'a new trick updates the score without replacing a focused bid or its explanation');
 check(!errs.length, 'no page errors ' + errs.join(' / '));
 await browser.close(); await srv.close(); process.exit(C.done() ? 1 : 0);

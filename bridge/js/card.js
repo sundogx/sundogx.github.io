@@ -33,6 +33,7 @@ const SYSCARD = [
     ['Texas, then 4NT: Roman Key Card Blackwood in the major (slam values with six or more)', '', '1N P 4H P 4S P 4N'],
     ['The same over 2NT, over 2{C}-2{D}-2NT one level higher (no minor transfer: 3{S} is natural), and over our 1NT overcall (15-18)', ''],
     ['They overcall our 1NT at the two level: lebensohl. 2-level suit to play, 3-level forcing, X penalty, 2NT relays to 3{C}; cue bid and 3NT directly deny a stopper', 'a', '1N 2S 2N'],
+    ['After 1NT (2{D}) 2NT – 3{C} – 3{D}, responder shows a diamond stopper and a four-card major. Opener shows a four-card major below 3NT, hearts first with both', 'a'],
   ]],
   ['Responses', [
     ['1{H} / 1{S}-1NT: forcing one round, 6-12 (not forcing by a passed hand). 1{S}-1NT-3{H}: 4+ hearts, 17+, game forcing', 'n', '1S P 1N'],
@@ -50,6 +51,7 @@ const SYSCARD = [
     ['Overcalls: 1-level 8-17, five cards; 2-level 10-17, a good suit', '', 'P 1C 1S'],
     ['Weak jump overcalls: 5-10, six cards at the two level, seven at the three level (a good six-card minor when not vulnerable)', '', '1C 2S'],
     ['1NT overcall: 15-18 (11-15 balancing)', '', '1D 1N'],
+    ['After our direct 1NT overcall, a human partner’s 3{H} or 3{S} in an unbid suit shows five or more cards and is game forcing', ''],
     ['Michaels cue bid: both majors over a minor; other major and a minor over a major (2NT asks); 5-5, 7-11 or 16+', '', '1C 2C'],
     ['Unusual 2NT: the two lowest unbid suits, 5-5, 7-11 or 16+', '', '1S 2N'],
     ['Takeout doubles; advancer\'s cue bid 12+, jumps 9-12', '', '1D X'],
@@ -94,15 +96,50 @@ const syscardCall = c => c === 'P' ? '<span class="sc-p">Pass</span>' : c === 'X
 
 function syscardHTML() {
   let k = 0;
-  return `<h3>System card</h3><p class="note sc-key">2/1 Game Forcing. <span class="sc-a">Red</span>: alert. <span class="sc-n">Blue</span>: announced.</p><div class="sc">${SYSCARD.map(([title, items]) => `<section><h3>${title}</h3><ul>${items.map(([t, mark, ex]) => {
+  return `<h3>System card</h3><p class="note sc-key">2/1 Game Forcing. <span class="sc-a">Red</span>: alert. <span class="sc-n">Blue</span>: announced.</p>
+    <label class="sc-search">Search calls and conventions <input type="search" id="scSearch" placeholder="Stayman, 2♣" autocomplete="off"></label>
+    <p class="note" id="scMatches" role="status"></p><div class="sc">${SYSCARD.map(([title, items]) => `<section><h3>${title}</h3><ul>${items.map(([t, mark, ex]) => {
     const id = k++;
     const text = syscardSyms(syscardEsc(t));
     return `<li${mark ? ` class="sc-${mark}"` : ''}>${text}${ex ? ` <button class="sc-ex" data-scex="${id}" aria-expanded="false">Example</button><div class="sc-out hidden" id="scout${id}"></div>` : ''}</li>`;
   }).join('')}</ul></section>`).join('')}</div>`;
 }
 
+function syscardSearchText(text) {
+  return text.toLowerCase()
+    .replace(/\{([shdc])\}/g, '$1')
+    .replace(/[♠♥♦♣][\uFE0E\uFE0F]?/g, suit => 'shdc'['♠♥♦♣'.indexOf(suit[0])])
+    .replace(/\b([1-7])\s*(no[\s\-\u2010\u2011]*trump|nt?|spades?|hearts?|diamonds?|clubs?|[shdc])\b/g, (_, level, strain) => level + strain[0])
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function wireSyscardSearch(box) {
+  const field = box.querySelector('#scSearch'), count = box.querySelector('#scMatches');
+  const sections = [...box.querySelectorAll('.sc section')].map((section, i) => {
+    const [title, items] = SYSCARD[i];
+    const rows = [...section.querySelectorAll('li')].map((el, j) => [el, syscardSearchText(title + ' ' + items[j][0]).split(' ')]);
+    return { section, rows };
+  });
+  field.addEventListener('input', () => {
+    const query = syscardSearchText(field.value);
+    const terms = query ? query.split(' ') : [];
+    let matches = 0;
+    for (const { section, rows } of sections) {
+      let found = false;
+      for (const [el, words] of rows) {
+        const match = terms.every(term => words.some(word => word.startsWith(term)));
+        el.hidden = !match;
+        if (match) { found = true; matches++; }
+      }
+      section.hidden = !found;
+    }
+    count.textContent = terms.length ? (matches ? `${matches} matching ${matches === 1 ? 'entry' : 'entries'}` : 'No matching entries') : '';
+  });
+}
+
 // deal until the robot makes the call; returns { hand, seat, auction, alert } or null
-function syscardExample(spec, ms = 1500) {
+const SYSCARD_EXAMPLE_MS = 1500;
+function syscardExample(spec, ms = SYSCARD_EXAMPLE_MS) {
   const calls = spec.split(' '), target = calls.length - 1;
   const seatAt = i => SEATS[i % 4];
   const seat = seatAt(target);
@@ -122,7 +159,46 @@ function syscardExample(spec, ms = 1500) {
   return null;
 }
 
-function syscardExHTML(spec, r) {
+// Worker-backed in browsers. A short-tasks fallback keeps keyboard and scroll responsive when workers are unavailable.
+function findSyscardExample(spec, complete) {
+  let worker, timer, stopped = false;
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    worker?.terminate();
+  };
+  const finish = result => {
+    if (stopped) return;
+    stop();
+    complete(result);
+  };
+  const fallback = () => {
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = null;
+    const deadline = performance.now() + SYSCARD_EXAMPLE_MS;
+    const step = () => {
+      const left = deadline - performance.now();
+      if (left <= 0) { finish(null); return; }
+      let result;
+      try { result = syscardExample(spec, Math.min(left, 6)); }
+      catch (e) { finish(null); return; }
+      if (result) finish(result);
+      else timer = setTimeout(step, 0);
+    };
+    timer = setTimeout(step, 0);
+  };
+  try {
+    worker = new Worker('js/syscard-worker.js');
+    worker.onmessage = e => finish(e.data);
+    worker.onerror = e => { e.preventDefault(); if (!stopped) fallback(); };
+    worker.postMessage(spec);
+    timer = setTimeout(fallback, SYSCARD_EXAMPLE_MS + 1500);
+  } catch (e) { fallback(); }
+  return stop;
+}
+
+function syscardExHTML(r) {
   if (!r) return `<p class="note">No hand found this time. <button class="sc-ex" data-scagain="1">Try again</button></p>`;
   const bySuit = SUITS.map(s => {
     const cs = r.hand.filter(c => c[0] === s).map(c => rankLabel(c[1])).join(' ') || '—';
@@ -139,30 +215,59 @@ function syscardExHTML(spec, r) {
 }
 
 function showSystemCard() {
-  const m = modal(syscardHTML());
-  const box = m;
+  const box = modal(syscardHTML());
   box.querySelector('.box').classList.add('sc-box');
-  const specs = []; SYSCARD.forEach(([, items]) => items.forEach(it => specs.push(it[2])));
-  const run = (id, refocus) => {
-    const out = document.getElementById('scout' + id);
-    out.classList.remove('hidden'); out.innerHTML = '<p class="note">Dealing…</p>';
-    setTimeout(() => { // let "Dealing…" paint first
-      let r = null; try { r = syscardExample(specs[id]); } catch (e) { r = null; }
-      out.innerHTML = syscardExHTML(specs[id], r);
-      const again = out.querySelector('[data-scagain]'); if (again) { again.addEventListener('click', () => run(id, true)); if (refocus) again.focus({ preventScroll: true }); }
-    }, 20);
+  wireSyscardSearch(box);
+  const specs = SYSCARD.flatMap(([, items]) => items.map(([, , spec]) => spec));
+  let active = null;
+  const cancel = () => {
+    if (!active) return;
+    const { stop, button, out, observer } = active;
+    active = null;
+    stop();
+    observer.disconnect();
+    button.setAttribute('aria-expanded', 'false');
+    out.classList.add('hidden');
+    out.textContent = '';
+  };
+  const run = (button, out, previousAgain) => {
+    if (active?.out === out) return;
+    cancel();
+    button.setAttribute('aria-expanded', 'true');
+    out.classList.remove('hidden');
+    if (previousAgain) {
+      // Keep the example's height while dealing so a scrolled dialog keeps its position.
+      previousAgain.setAttribute('aria-disabled', 'true');
+      previousAgain.insertAdjacentHTML('afterend', ' <span class="note" role="status">Dealing…</span>');
+    } else {
+      out.innerHTML = '<p class="note" role="status">Dealing…</p>';
+    }
+    const observer = new MutationObserver(() => { if (!box.isConnected) cancel(); });
+    observer.observe(box.parentNode, { childList: true });
+    const stop = findSyscardExample(specs[+button.dataset.scex], result => {
+      observer.disconnect();
+      active = null;
+      if (!out.isConnected) return;
+      const refocus = previousAgain && document.activeElement === previousAgain;
+      out.innerHTML = syscardExHTML(result);
+      const again = out.querySelector('[data-scagain]');
+      again.addEventListener('click', () => run(button, out, again));
+      if (refocus) again.focus({ preventScroll: true });
+    });
+    active = { button, out, observer, stop };
   };
   box.querySelectorAll('[data-scex]').forEach(b => b.addEventListener('click', () => {
-    const id = +b.dataset.scex, out = document.getElementById('scout' + id);
+    const out = box.querySelector('#scout' + b.dataset.scex);
     const open = b.getAttribute('aria-expanded') === 'true';
+    if (open && active?.button === b) { cancel(); return; }
     b.setAttribute('aria-expanded', open ? 'false' : 'true');
-    if (open) { out.classList.add('hidden'); return; }
-    run(id);
+    if (out.firstElementChild) { out.classList.toggle('hidden', open); return; }
+    run(b, out);
   }));
 }
 
 // Open it from any [data-syscard] control, or by tapping a robot's name plate at the table.
-document.addEventListener('click', e => {
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
   if (e.target.closest('[data-syscard]')) { showSystemCard(); return; }
   const p = e.target.closest('#felt .plate');
   if (!p) return;

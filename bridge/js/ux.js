@@ -21,17 +21,25 @@
   document.addEventListener('click', e => { if (bar.classList.contains('open') && !bar.contains(e.target)) close(); });
   // wide screens: the menu is #toolsBox (a drop-down); phones: the whole More row (#moreBox)
   const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 561px) and (not ((orientation: landscape) and (max-height: 520px)))') : null;
-  const menu = () => document.getElementById(wide && wide.matches ? 'toolsBox' : 'moreBox');
+  const tools = document.getElementById('toolsBox');
+  const menu = () => wide && wide.matches ? tools : document.getElementById('moreBox');
+  const firstTool = () => [...tools.querySelectorAll('button:not(:disabled)')].find(b => b.offsetParent);
   const sync = () => { const m = menu(); if (m) btn.setAttribute('aria-controls', m.id); };
   sync(); if (wide && wide.addEventListener) wide.addEventListener('change', sync);
   // focus leaving the menu (Tab past its last item, or anywhere else) closes it
   document.addEventListener('focusin', e => { if (!bar.classList.contains('open')) return; const m = menu(); if (e.target !== btn && !(m && m.contains(e.target))) close(); });
   // wide screens: More sits at the right end but before the bar's other buttons in the page, so move focus into the menu it opens
   btn.addEventListener('click', () => {
-    const tools = document.getElementById('toolsBox');
     if (!bar.classList.contains('open') || !tools || getComputedStyle(tools).position !== 'absolute') return;
-    const first = [...tools.querySelectorAll('button')].find(b => b.offsetParent);
+    const first = firstTool();
     if (first) first.focus();
+  });
+  if (tools) tools.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !e.shiftKey || !bar.classList.contains('open') || menu() !== tools || e.target !== firstTool()) return;
+    // The toolbar buttons between More and its drop-down are skipped when returning to More.
+    e.preventDefault();
+    close();
+    btn.focus();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && bar.classList.contains('open') && !document.querySelector('#modalRoot .modal')) { close(); btn.focus(); } });
 })();

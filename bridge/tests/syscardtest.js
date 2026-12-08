@@ -94,6 +94,9 @@ const MEAN = [
   M('card', 'over our 1NT overcall (15-18)', '1D 1N', { lo: 15, hi: 18 }),
   M('card', 'over our 1NT overcall (15-18)', '1D 1N P 2C', { alert: /^Stayman/ }),
   M('card', 'over our 1NT overcall (15-18)', '1D 1N P 2H', { mn: { S: 5 }, alert: /^Transfer/ }),
+  M('card', 'over our 1NT overcall (15-18)', '1D 1N P 3H', { mn: { H: 5 }, f: 2, desc: /game forcing/ }),
+  M('card', 'over our 1NT overcall (15-18)', '1D 1N P 3S', { mn: { S: 5 }, f: 2, desc: /game forcing/ }),
+  M('card', 'over our 1NT overcall (15-18)', '1H 1N P 3H', { f: 1, alert: /^Cue bid/ }),
   M('card', 'They overcall our 1NT at the two level: lebensohl. 2-level suit to play', '1N 2S 3C', { f: 2, mn: { C: 5 } }),
   M('card', 'X penalty, 2NT relays to 3{C}', '1N 2S X', { alert: /^Penalty/ }),
   M('card', 'X penalty, 2NT relays to 3{C}', '1N 2S 2N', { f: 1, alert: /^Lebensohl: asks for 3♣/ }),
@@ -310,6 +313,19 @@ for (const c of MEAN) {
   if (!why.length) { if (c.known) console.log(`known issue now fixed? ${c.spec}: drop its "known" note`); continue; }
   const msg = `[${c.src}] "${c.text}" ${c.spec}: ${why.join('; ')} (system: ${d})`;
   if (c.known) { known++; console.log('system issue (known, not failing):', msg, '--', c.known); } else fail(msg);
+}
+
+// East responds to a human's natural 3H after East's 1NT overcall (human-nt-1 boards 13885 and 24756).
+for (const [dealer, spec, holding, expected] of [
+  ['N', '1D 1N P 3H P', 'AQT.A42.KT8.QJ52', '4H'],
+  ['W', 'P 1C 1N P 3H P', 'KQ3.95.AK97.A872', '3N'],
+]) {
+  checks++;
+  const auction = [];
+  for (const call of spec.split(' ')) auction.push({ by: auctionTurn(dealer, auction), call });
+  const hand = holding.split('.').flatMap((ranks, i) => [...ranks].map(rank => 'SHDC'[i] + rank));
+  const call = botCall(hand, 'E', dealer, auction, 'Both').call;
+  if (call !== expected) fail(`${spec}: 1NT overcaller bid ${call} with ${holding}, expected ${expected}`);
 }
 
 // ---- robot checks: random hands for the seat to call; its own earlier calls in the auction must be its robot calls ----

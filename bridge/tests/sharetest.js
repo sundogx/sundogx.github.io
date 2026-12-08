@@ -19,6 +19,16 @@ ok(S.parseAnyDeal('see https://x/bridge/#deal=' + enc).declTricks === 7, 'our li
 // a claim part-way: 4 tricks played, declarer claims 9 in all
 const c = S.parseLIN(LIN.replace(/pg\|\|pc\|S2.*$/, 'mc|9|'));
 ok(c.tricks.length === 4 && c.declTricks === 9 && S.shareDecode(S.shareEncode(c)).declTricks === 9, 'claim');
+for (const original of [h, c]) {
+  const auction = original.auction.slice();
+  auction[0] = { ...auction[0], ben: true, alert: '3+ ♣', explain: 'Natural. 11–21 HCP' };
+  auction[1] = { call: auction[1].call, by: auction[1].by, ben: true };
+  const decoded = S.parseAnyDeal('https://x/bridge/#deal=' + S.shareEncode({ ...original, auction }));
+  ok(decoded.declTricks === original.declTricks, 'BEN metadata preserves result');
+  ok(decoded.auction.slice(0, 2).every((a, i) =>
+    ['call', 'by', 'ben', 'alert', 'explain'].every(key => a[key] === auction[i][key])),
+    'share link preserves BEN calls with and without explanation text');
+}
 // a claim that doesn't fit the tricks played (a damaged or hand-made link): kept between the tricks won and won + left
 { const parts = S.shareEncode(c).split('.').slice(0, 5), hi = S.shareDecode(parts.concat('13').join('.')), lo = S.shareDecode(parts.concat('0').join('.'));
   const w = hi.tricks.filter(t => sameSide(trickWinner(t, hi.contract.strain), hi.contract.declarer)).length;
