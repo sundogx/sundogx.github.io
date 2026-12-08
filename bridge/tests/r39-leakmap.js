@@ -74,7 +74,8 @@ if (isMainThread) {
   const play = (t, s) => {
     globalThis.BOT_OFF = OFFS; globalThis.BOT_EXP = EXPS;
     const rs = B.botRollStats(), es = B.botEndStats(), rc0 = rs.calls, ec0 = es.calls;
-    try { const card = B.botPlay(t, s); return { card, why: B.botWhyLast(), roll: rs.calls > rc0, end: es.calls > ec0 }; }
+    globalThis.ROLL_CLAST = null; if (process.env.CDBG) globalThis.ROLL_CDBG = 1;
+    try { const card = B.botPlay(t, s); const cl = globalThis.ROLL_CLAST; if (cl) return { card, why: B.botWhyLast(), roll: rs.calls > rc0, end: es.calls > ec0, cl }; return { card, why: B.botWhyLast(), roll: rs.calls > rc0, end: es.calls > ec0 }; }
     finally { globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = undefined; }
   };
   // SD layouts: deal the chooser's unseen cards at random to the hidden hands (their lengths kept, no card in a suit the hand showed out of)
@@ -123,7 +124,7 @@ if (isMainThread) {
     const recs = [], t = { hands, auction, contract: ct, vul, play: { tricks: [] } };
     for (let i = 0; i < 52; i++) {
       const s = playTurn(t.play, ct);
-      const { card, why, roll, end } = play(t, s);
+      const { card, why, roll, end, cl } = play(t, s);
       const view = D.ddView(t, s), legal = D.ddLegal(view);
       if (legal.length > 1 && D.ddClasses(view, legal).length > 1) {
         const rem = {}; for (const x of SEATS) rem[x] = remainingHand(hands, t.play, x);
@@ -134,6 +135,7 @@ if (isMainThread) {
         const kind = i === 0 ? 'olead' : pos === 0 ? 'lead' : suitOf(card) === suitOf(tr.cards[0].card) ? 'follow' : ct.strain !== 'N' && suitOf(card) === ct.strain ? 'ruff' : 'discard';
         const eng = end ? (why === 'endSim' ? 'end*' : 'end=') : roll ? (why === 'roll' ? 'roll*' : 'roll=') : 'heur';
         const rec = { g, side, st: ct.strain === 'N' ? 'NT' : 'suit', ct: contractText(ct), left, zone: left <= 7 ? 'end' : 'roll', kind, pos, why, eng, loss, card, best: Object.keys(r).filter(k => r[k] === best).join(',') };
+        if (cl) { rec.cands = cl.cands.join(','); rec.opts = cl.opts.join(','); rec.legal = legal.length; }
         let rc = null; // a rollout changed the card: the heuristic's own (BOT_OFF roll) and its loss
         if (eng === 'roll*') { globalThis.BOT_OFF = [...(OFFS || []), 'roll']; globalThis.BOT_EXP = EXPS; rc = B.botPlay(t, s); globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = undefined; if (r[rc] != null) { rec.rc = rc; rec.rcLoss = best - r[rc]; } else rc = null; }
         if ((loss > 0 || rc) && SD > 0 && !(SDSIDE && AUC && side !== SDSIDE)) {

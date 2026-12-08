@@ -156,7 +156,12 @@ const ROLL_K = 10, ROLL_CARDS = 800, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, 
 // (round 39 roll39) ROLL_KD 5 -> 7, ROLL_CARDSD 500 -> 700. tests/r32-stim.js NEWEXP=end OLDEXP=end SIDE=def vs 5 / 500, IMPs a
 // board: +0.032 +- 0.025 (s39a 6k), +0.022 +- 0.019 (s39b 10k), +0.041 +- 0.018 (s39c 10k), pooled ~+0.032 +- 0.012 (tricks
 // +0.009 +- 0.002); r32-alarmcpu p95 / max unchanged. KD 8 with 2 candidates (ROLL_NCD 2): -0.010 +- 0.030.
-const ROLL_KD = 7, ROLL_CARDSD = 700, ROLL_POOLD = 64;
+// (round 42 budget42) ROLL_KD 7 -> 9, ROLL_CARDSD 700 -> 900, paid for by round 41's CPU cuts. tests/r32-stim.js NEWEXP=end
+// OLDEXP=end SIDE=def vs 7 / 700, IMPs a board: +0.034 +- 0.017 (b42d 10k), +0.035 +- 0.016 (b42e 10k), +0.024 +- 0.015
+// (b42f 10k), pooled +0.031 +- 0.009 (tricks +0.006 +- 0.002); tests/r19-vsdd.js def K 12 (DD declarers): -0.005 +- 0.031
+// (2k, flat). r32-alarmcpu p95 below round 40's (0a8a511); max the same on ac1, +0.8 ms on ac2 (first board; over8 the same).
+// Not chosen: END_NODES 40000 (p95 +5% over round 40, declarer +0.012, defenders 0), ROLL_CARDS 900 (+0.008 +- 0.012).
+const ROLL_KD = 9, ROLL_CARDSD = 900, ROLL_POOLD = 64;
 // (round 32 sw32) The defenders' rollouts carry almost no double-dummy signal (tests/r32-swdiag.js: their changes are neutral in
 // DD tricks; even heuristic play-outs on the real layout recover only ~1/4 of what the best of the three candidates would),
 // so a candidate's rollout value now adds the fitted switch weights' score against the heuristic's card as a prior:
@@ -172,6 +177,15 @@ const ROLL_PRIOR = { N: 1, S: 1 };
 // (round 39 leak39) ROLL_PRD: the same prior for declarer's leads (the fitted lead weights' score, IMPs a layout a unit; 0: off).
 // tests/r39-leakmap.js: declarer's rollout changes lose double-dummy tricks against the heuristic's card. See HANDOFF-r39-leak39.md.
 const ROLL_PRD = 0;
+// (round 42 cand42) ROLL_CX: extra candidates for declarer's leads, added while the card budget still pays for ROLL_CXK
+// layouts with them (8-9 cards left): h = the other end of the heuristic's suit (its top card for a low one, its lowest
+// for a high one; not when the two are equals), s = the fourth suit's card. '': off. tests/r39-leakmap.js CDBG=1: the
+// auction-aware SD-best card is among the 3 candidates in 75% of declarer's fixable lead leaks (low vs honour in a tried
+// suit 0.039, fourth suit 0.007 of 0.19 tricks/board). tests/r32-stim.js SIDE=decl NEWEXP=end OLDEXP=end vs main, IMPs a
+// board (tricks): CXK 8 +0.031 +- 0.017 (+0.010, c42a 5k), +0.033 +- 0.015 (+0.008, c42b 6k), +0.015 +- 0.014 (+0.003,
+// c42c 6k), pooled ~+0.025 +- 0.009 (+0.006 +- 0.002); r19-vsdd decl +0.009 +- 0.028, -0.017 +- 0.036 (c42v, c42w 1200). CXK 6: +0.039 +- 0.029, +0.013 +- 0.027. CXK 10 (no layout
+// lost, 8 cards only): +0.019 +- 0.013, +0.002 +- 0.007. r32-alarmcpu unchanged (the card budget bounds it). BOT_OFF rollcx: off.
+const ROLL_CX = 'hs', ROLL_CXK = 8;
 const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
 // (round 30 play30) Following at 8-12 cards left, where tests/r30-defprobe.js found the heuristic's next biggest double-dummy
 // losses after the leads: in second hand (ROLL_FPOS '1') the heuristic's card against the lowest, the cheapest card that
@@ -278,7 +292,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   if (left <= END_TRICKS && !(fb && left > ROLL_DD) || left > (+globalThis.ROLL_MAXLEFT || 13)) return null; // (13: dummy's card at trick 1, round 32)
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
-  let cands, prior = null;
+  let cands, prior = null; const xc = [];
   const vd = !!pos && onDecl && left <= ROLL_VMAX && !my.some(x => x[0] === tr0.cards[0].card[0]) && !OFF('rollfol') && (EXP('rollvoid') || !!(globalThis.ROLL_VOID != null ? +globalThis.ROLL_VOID : ROLL_VOID))
     && String(globalThis.ROLL_VSEL || ROLL_VSEL).includes(c.strain === 'N' ? 'n' : my.some(x => x[0] === c.strain) ? 'r' : 's');
   if (pos && vd) { // (round 40) declarer's discard or ruff: the heuristic's card against the cheapest ruff that wins, the
@@ -321,6 +335,21 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const others = F.opts.filter(o => suitOf(o.card) !== suitOf(rc)).map(o => ({ card: o.card, v: W ? bpDot(o.f, W) : 0 })).sort((a, b) => b.v - a.v);
   const nc = onDecl ? (+globalThis.ROLL_NC || ROLL_NC) : (+globalThis.ROLL_NCD || +globalThis.ROLL_NC || ROLL_NC);
   cands = [rc, ...others.slice(0, nc - 1).map(o => o.card)];
+  const cx = onDecl && !OFF('rollcx') ? String(globalThis.ROLL_CX != null ? globalThis.ROLL_CX : ROLL_CX) : ''; // (BOT_OFF rollcx: off)
+  if (cx) {
+    if (cx.includes('h')) {
+      const ms = my.filter(x => x[0] === rc[0]).sort((a, b) => rankOf(b) - rankOf(a));
+      const alt = ms.length > 1 ? (ms[0] === rc ? ms[ms.length - 1] : ms[0]) : null;
+      if (alt) { // (not when the two cards are equals: every rank between them is ours or gone)
+        const ours = new Set([...my, ...remainingHand(hands, play, partnerOf(seat))]); for (const tr of play.tricks) for (const pc of tr.cards) ours.add(pc.card);
+        let eq = true; const a = Math.min(rankOf(alt), rankOf(rc)), b = Math.max(rankOf(alt), rankOf(rc));
+        for (let r = a + 1; eq && r < b; r++) if (!ours.has(rc[0] + RANKS[r])) eq = false;
+        if (!eq) xc.push(alt);
+      }
+    }
+    if (cx.includes('s')) for (const o of others.slice(nc - 1)) xc.push(o.card);
+  }
+  if (globalThis.ROLL_CDBG) globalThis.ROLL_CLAST = { cands: cands.slice(), opts: [rc, ...others.map(o => o.card)] }; // (test: tests/r39-leakmap.js CDBG=1)
   { const kp = c.strain === 'N' ? globalThis.ROLL_PRN : globalThis.ROLL_PRS, lam = onDecl ? +(globalThis.ROLL_PRD || ROLL_PRD) : kp != null ? +kp : ROLL_PRIOR[c.strain === 'N' ? 'N' : 'S']; // (round 32) the fitted weights' score as a prior, lam IMPs a layout a unit
     if (lam && W) { const o0 = F.opts.find(o => suitOf(o.card) === suitOf(rc)), v0 = o0 ? bpDot(o0.f, W) : 0; prior = cands.map((x, i) => i ? lam * (others[i - 1].v - v0) : 0); } }
   }
@@ -342,8 +371,13 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (vd && (+globalThis.ROLL_CARDSV || ROLL_CARDSV)) || (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
   const E = rollE(onDecl);
-  const per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
-  const K = warm ? 1 : Math.min((vd && (+globalThis.ROLL_KV || ROLL_KV)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
+  let per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
+  let K = warm ? 1 : Math.min((vd && (+globalThis.ROLL_KV || ROLL_KV)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
+  if (xc.length && !warm) { // ROLL_CX: the extra candidates while the budget still pays for ROLL_CXK layouts
+    const pc = per / cands.length, kx = Math.min(K, +globalThis.ROLL_CXK || ROLL_CXK); // (pc: cards a candidate's play-out)
+    for (const x of xc) { const k2 = Math.floor(budget / ((cands.length + 1) * pc + lay)); if (!cands.includes(x) && k2 >= kx) { cands.push(x); if (prior) prior.push(0); per = pc * cands.length; K = Math.min(K, k2); } }
+    if (globalThis.ROLL_CDBG && globalThis.ROLL_CLAST) globalThis.ROLL_CLAST.cands = cands.slice();
+  }
   if (K < (warm ? 1 : 2)) return null;
   // the layouts that fit what each hidden hand's calls showed best first (as botEndgame's eauc), as many as the budget
   // leaves room for (up to ROLL_POOL)
