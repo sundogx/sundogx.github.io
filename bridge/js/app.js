@@ -610,7 +610,7 @@ function showOptions() {
     ${opt('deck4', 'Four-colour deck', 'Clubs green and diamonds orange, so every suit has its own colour.')}
     ${opt('confirm', 'Confirm before playing a card', 'The first tap raises a card, the second tap plays it.')}
     ${opt('autoPlay', 'Play single cards automatically', 'When you or dummy have only one card you can play, it is played for you. With confirm on, it is raised instead.')}${'' /* feature: autoplay */}
-    ${opt('confirmBid', 'Confirm before bidding', 'Pick a call, then press the Bid button (or Enter) to make it. In practice, the confirmation shows what your 2/1 robot partner reads the call as.')}
+    ${opt('confirmBid', 'Confirm before bidding', 'Pick a call, then press the Bid button (or Enter) to make it. With a built-in 2/1 robot partner, the confirmation shows the meaning of the call.')}
     ${opt('hint', 'Hints in practice', 'A Hint button shows what the robot would bid or play in your seat.')}
     ${opt('autoNext', 'Next board automatically in practice', 'The next board starts a few seconds after a board ends, unless a window such as the hand record is open.')}
     ${typeof ShowPoints !== 'undefined' ? ShowPoints.optionsHTML(opt) : '' /* feature: showpoints */}

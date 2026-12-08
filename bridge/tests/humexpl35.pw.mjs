@@ -14,11 +14,11 @@ await page.goto(srv.base); await sleep(600);
 await page.click('#practiceBtn');
 for (let k = 0; k < 80; k++) { await sleep(150); if (await page.evaluate(() => typeof T !== 'undefined' && T && T.phase === 'auction' && !!T.dealer)) break; }
 const CASES = [
-  ['1H P 4N P 5C P 5S', /^Your robot partner reads this as: Asks for the spades king/],
-  ['1H P 4N P 5C P 6C', /^Your robot partner reads this as: To play: slam in clubs or hearts/],
-  ['1D P 2D P 4H P 4N P 6N', /^Your robot partner reads this as: To play: small slam in notrump/],
-  ['1H P 4N P 5C P 7S', /^Your robot partner reads this as: To play: grand slam in spades/],
-  ['1S P 1H', /^Your robot partner reads this as: Illegal call: not higher than 1♠/],
+  ['1H P 4N P 5C P 5S', /^Asks for the spades king/],
+  ['1H P 4N P 5C P 6C', /^To play: slam in clubs or hearts/],
+  ['1D P 2D P 4H P 4N P 6N', /^To play: small slam in notrump/],
+  ['1H P 4N P 5C P 7S', /^To play: grand slam in spades/],
+  ['1S P 1H', /^Illegal call: not higher than 1♠/],
 ];
 for (const [line, re] of CASES) {
   const r = await page.evaluate(line => {
@@ -48,7 +48,7 @@ const doubles = await page.evaluate(() => {
   const second = callDescriptions(calls, 'None')[2].text;
   return { first, second };
 });
-check(doubles.first === 'Your robot partner reads this as: ' + doubles.second && /Takeout double/.test(doubles.second),
+check(doubles.first === doubles.second && /Takeout double/.test(doubles.second),
   'a typed penalty alert leaves both own and later system readings intact');
 const duringPlay = await page.evaluate(() => {
   const auction = [{ by: 'S', call: '1N' }, { by: 'W', call: 'P' }, { by: 'N', call: 'P' }, { by: 'E', call: 'P' }];

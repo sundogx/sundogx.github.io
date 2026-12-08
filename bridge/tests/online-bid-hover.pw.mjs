@@ -33,7 +33,8 @@ try {
   const tooltip = page.locator('#bidTooltip');
   await tooltip.waitFor({ state: 'visible', timeout: 4000 });
   const meaning = await tooltip.textContent();
-  assert.match(meaning, /^Your robot partner reads this as: .+/);
+  assert.ok(meaning.trim());
+  assert.doesNotMatch(meaning, /^Your robot partner reads this as/i);
   assert.equal(await candidate.getAttribute('aria-description'), meaning);
   assert.equal(await page.evaluate(() => T.auction.length), callsBefore);
   await page.keyboard.press('Escape');

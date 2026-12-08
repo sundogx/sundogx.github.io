@@ -22,7 +22,7 @@ for (let k = 0; k < 120 && mine < 3; k++) {
     await page.locator('#bbLevels [data-level]:enabled').first().tap();
     const strain = page.locator('#bidArea [data-strain]:enabled').first();
     firstPreview = await strain.getAttribute('data-bid-preview');
-    check(firstPreview?.startsWith('Your robot partner reads this as:'), 'a legal strain has a hover explanation');
+    check(!!firstPreview?.trim(), 'a legal strain has a hover explanation');
     const stable = await page.evaluate(() => {
       const buttons = [...$('bidArea').querySelectorAll('button')];
       for (let i = 0; i < 50; i++) renderBidBox();
@@ -98,14 +98,16 @@ await sleep(400);
 const cells = await page.evaluate(() => { const out = []; T.auction.forEach((a, i) => { if (a.by !== 'S') return; const c = document.querySelector(`#pane-auction .agrid [data-ai="${i}"]`) || document.querySelector(`.agrid [data-ai="${i}"]`); out.push({ call: a.call, t: c?.dataset.alert ?? null }); }); return out; });
 console.log(JSON.stringify(cells));
 const bid = cells.find(c => /^[1-7]/.test(c.call));
-check(bid && bid.t && bid.t.startsWith('Your robot partner reads this as:'), `South's bid ${bid && bid.call} is explained: ${bid && bid.t}`);
+check(bid && bid.t, `South's bid ${bid && bid.call} is explained: ${bid && bid.t}`);
 check(firstPreview && bid?.t === firstPreview, 'the posted call shows the same system meaning even with a self-alert');
 const own = await page.evaluate(() => {
-  const explained = [...document.querySelectorAll('.agrid [data-ai]')].filter(e => e.dataset.alert?.startsWith('Your robot partner reads this as:'));
-  const indices = new Set(explained.map(e => Number(e.dataset.ai)));
-  return { count: indices.size, southOnly: [...indices].every(i => T.auction[i]?.by === 'S') };
+  const i = T.auction.findIndex(a => a.by === 'S' && bidValue(a.call) >= 0);
+  const meanings = [...document.querySelectorAll(`.agrid [data-ai="${i}"]`)].map(el => el.dataset.alert);
+  const opponentView = new DOMParser().parseFromString(auctionGridHTML(T, T.auction, T.dealer, T.vul, 'E'), 'text/html');
+  const opponent = opponentView.querySelector(`[data-ai="${i}"]`);
+  return { meanings, opponent: opponent?.dataset.alert };
 });
-check(own.southOnly && own.count === cells.filter(c => c.t?.startsWith('Your robot partner reads this as:')).length,
-  'only South\'s calls carry the partner reading across both auction grids');
+check(own.meanings.length > 0 && own.meanings.every(text => text === firstPreview) && own.opponent === 'Alert: My own alert text',
+  'only South sees the system meaning while opponents see the typed alert');
 check(!errs.length, 'no page errors ' + errs.join(' / '));
 await browser.close(); await srv.close(); process.exit(C.done() ? 1 : 0);

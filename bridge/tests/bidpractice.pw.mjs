@@ -67,7 +67,7 @@ try {
       assert.equal(await level.getAttribute('aria-pressed'), 'true', 'the selected level has a pressed state');
       assert.equal(await strain.evaluate(el => el === document.activeElement), true, 'selecting a level focuses its first legal strain');
       const hover = await strain.getAttribute('data-bid-preview');
-      assert.match(hover, /Your robot partner reads this as:/);
+      assert.ok(hover?.trim());
       assert.equal(await strain.getAttribute('aria-description'), hover);
       assert.equal(await strain.getAttribute('title'), null);
       if (!mobile) {
@@ -83,7 +83,7 @@ try {
       assert.equal(await tooltip.count(), 0, 'opening confirmation dismisses the tooltip for the replaced candidate');
       assert.equal(await southCalls(), 0, 'selecting a bid leaves the auction unchanged');
       assert.equal(await strain.getAttribute('aria-pressed'), 'true');
-      assert.match(await preview.textContent(), /Your robot partner reads this as:/);
+      assert.ok((await preview.textContent()).trim());
       assert.equal(await preview.textContent(), hover, 'hover and confirmation show the same explanation');
       assert.equal(await practice.locator('#bpChoice').evaluate(el => {
         const b = el.getBoundingClientRect();
@@ -194,7 +194,7 @@ try {
       }
       if (mobile) await activate(level);
       else await page.keyboard.press(await level.getAttribute('data-bplevel'));
-      assert.match(await strain.getAttribute('data-bid-preview'), /Your robot partner reads this as:/,
+      assert.ok((await strain.getAttribute('data-bid-preview'))?.trim(),
         'candidate explanations are available with confirmation turned off');
       if (!mobile) {
         const call = await strain.getAttribute('data-bpcall');

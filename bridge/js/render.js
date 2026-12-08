@@ -423,14 +423,13 @@ function callDescriptions(auction, vul) {
 const auctionRobot = (t, seat) => t.seats?.[seat]?.kind === 'robot' || !!t.subs?.[seat];
 const builtInRobotPartner = (t, seat) => auctionRobot(t, partnerOf(seat)) &&
   !(typeof BenBridge !== 'undefined' && BenBridge.active(t));
-const partnerBidReading = text => 'Your robot partner reads this as: ' + text;
 
 // Use the same visibility and alert rules for the grid and live announcements.
 function auctionCallPresentation(t, auction, i, viewer, d) {
   const a = auction[i], live = auction === t.auction;
   const bySystem = !live || (a.robot ?? auctionRobot(t, a.by));
   const ownReading = !bySystem && !a.ben && viewer && a.by === viewer && d.text && builtInRobotPartner(t, viewer);
-  if (ownReading) return { text: partnerBidReading(d.text), badge: null };
+  if (ownReading) return { text: d.text, badge: null };
   if (a.ben) return { text: a.explain || a.alert, badge: alertKind(a.alert, auction, i) };
   if (a.alert && (!bySystem || a.robot === false)) {
     const visible = !live || !viewer || partnerOf(a.by) !== viewer;
@@ -753,7 +752,7 @@ function practiceCallPreview(calls, seat, vul, legal) {
       const next = auction.concat({ by: seat, call });
       const meaning = explainCall(auction, seat, call, metas, vul);
       const text = describeCall(next, auction.length, vul, metas.concat(meaning));
-      cache.set(call, text ? partnerBidReading(text) : '');
+      cache.set(call, text || '');
     }
     return cache.get(call);
   };
