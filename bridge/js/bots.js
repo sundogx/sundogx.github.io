@@ -101,8 +101,8 @@ const ROLL_CARDS1 = 600;
 // (round 30 play30) A layout whose hidden opening leader would not have led that card (js/leads.js leadCards) costs ROLL_LPEN
 // (rollouts) / ROLL_ELPEN (endgame) misfit points (an HCP outside the shown range costs 1, a card of length 2).
 const ROLL_LPEN = 3, ROLL_ELPEN = 3;
-// (round 32) Declarer's third hand by the same follow rollouts (ROLL_THIRD, 0: off): ROLL_CARDS3 cards, ROLL_K3 layouts, margin ROLL_M3.
-const ROLL_THIRD = 1, ROLL_CARDS3 = 600, ROLL_K3 = 8, ROLL_M3 = 1.5;
+// (round 32, round 47) Third-hand follow rollouts (ROLL_THIRD: 0 off, 1 declarer, 2 both sides): ROLL_CARDS3 cards, ROLL_K3 layouts, margin ROLL_M3.
+const ROLL_THIRD = 2, ROLL_CARDS3 = 600, ROLL_K3 = 8, ROLL_M3 = 1.5;
 // (round 40 dsr40) Declarer's discards and ruffs at ROLL_VMAX or fewer cards (ROLL_VOID, 0: off; ROLL_VSEL n NT discards, s suit
 // discards, r ruffs): the heuristic's card, the cheapest winning ruff, the lowest trump, the lowest of each other suit (ROLL_NV).
 const ROLL_VOID = 1, ROLL_VSEL = 'n', ROLL_NV = 4, ROLL_CARDSV = 600, ROLL_KV = 8, ROLL_MV = 0.5, ROLL_VMAX = 12;
@@ -119,7 +119,7 @@ function bpKeepSuit(m, mine, mate, un) {
   let k = 0; const t = un.length ? un[0] : -1; for (let i = 0; i < n; i++) if (mine[i] > t) k++; for (let i = 0; i < mate.length; i++) if (mate[i] > t) k++;
   return k >= Math.ceil(un.length / 2); // running: the side's masters
 }
-const rollThird = (onDecl, pos) => pos === 2 && onDecl && !OFF('rollfol') && !!(globalThis.ROLL_THIRD != null ? +globalThis.ROLL_THIRD : ROLL_THIRD);
+const rollThird = (onDecl, pos) => { const rt = globalThis.ROLL_THIRD != null ? +globalThis.ROLL_THIRD : ROLL_THIRD; return pos === 2 && (onDecl ? rt >= 1 : rt >= 2) && !OFF('rollfol'); };
 const rollFolOn = (onDecl, pos) => rollThird(onDecl, pos) || !OFF('rollfol') && String(globalThis.ROLL_FPOS || '1').includes(String(pos)) && String(globalThis.ROLL_FSIDE || 'df').includes(onDecl ? 'd' : 'f');
 const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 0, ROLL_RAMP = 0, ROLL_COLD = 150;
 let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
