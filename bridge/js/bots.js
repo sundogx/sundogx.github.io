@@ -805,12 +805,23 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   };
   // signals: partner's first discard/follow in each suit (high spot = encourage)
   const signals = {};
+  // (round 36 sig36) EXP 'sigrel': read partner's signal relative to the cards partner could hold (off: see HANDOFF-r36-sig36.md)
+  const sigRel = !onDeclSide && EXP('sigrel');
+  let partnerPlayed = null;
+  if (sigRel) { partnerPlayed = new Uint8Array(52); for (const tr of play.tricks) for (const pc of tr.cards) if (pc.seat === partner) partnerPlayed[BP_IX(pc.card)] = 1; }
   if (!onDeclSide) for (const tr of play.tricks) {
     const ledS = suitOf(tr.cards[0].card);
     for (let j = 1; j < tr.cards.length; j++) { const pc = tr.cards[j]; if (pc.seat !== partner) continue;
       const s = suitOf(pc.card);
       if (signals[s] !== undefined) continue;
       if (s !== ledS || tr.cards[0].seat === seat) signals[s] = rankOf(pc.card) >= 5 ? 1 : -1; // 7 or higher encourages
+      // (round 36 sig36, EXP sigrel) a high spot reads as encouraging only if partner can hold a lower card of the suit:
+      // one not seen (in this hand, dummy or played by another seat) or one partner played later. Else it was the lowest.
+      if (sigRel && signals[s] === 1) {
+        let lower = false;
+        for (let r = rankOf(pc.card) - 1, b = BP_SUIT_IX[s] * 13; r >= 0 && !lower; r--) if (!(mk[b + r] & 4) || partnerPlayed[b + r]) lower = true;
+        if (!lower) signals[s] = -1;
+      }
     }
   }
   const trick = currentTrick(play);
@@ -1219,8 +1230,10 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // signal attitude when not trying to win (defender)
     const signal = () => {
       if (onDeclSide) return R('L157', low(follow));
-      const likes = of(my, led).some(x => rankOf(x) >= 10) && trick.cards[0].seat === partner;
-      if (likes) { const spots = follow.filter(x => rankOf(x) < 9); if (spots.length) return high(spots); }
+      // (round 36 sig36, EXP sigfol) encourage only with the ace, king or QJ, and never with the ten (it can be a trick)
+      const sf = EXP('sigfol'), mine = of(my, led);
+      const likes = (sf ? mine.some(x => rankOf(x) >= 11) || (mine.some(x => x[1] === 'Q') && mine.some(x => x[1] === 'J')) : mine.some(x => rankOf(x) >= 10)) && trick.cards[0].seat === partner;
+      if (likes) { const spots = follow.filter(x => rankOf(x) < (sf ? 8 : 9)); if (spots.length) return high(spots); }
       return R('L160', low(follow));
     };
     // declarer in notrump, the opponents' suit: hold up the single stopper (rule of 7) unless the winners are already enough
@@ -1279,7 +1292,10 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       if (onDeclSide && (!trump || (!OFF('ovtS') && !oppTrumpsLeft())) && pos >= 2 && !OFF('ovt') && partnerWinning && !ofN(pCards, led)) {
         const mm = follow.filter(x => isMaster(x) && beats(x));
         if (mm.length && follow.filter(isMaster).length >= 2) {
-          const outsideMasters = my.filter(x => x[0] !== led && isMaster(x));
+          // (round 36) ovtReach: an outside master is an entry only if partner can reach it, i.e. holds a lower card of
+          // its suit, or (trumps) a card of a suit this hand is void in. BOT_OFF 'ovtReach': any outside master counts.
+          const reach = x => OFF('ovtReach') || pCards.some(y => (y[0] === x[0] && rankOf(y) < rankOf(x)) || (x[0] === trump && y[0] !== led && !ofN(my, y[0])));
+          const outsideMasters = my.filter(x => x[0] !== led && isMaster(x) && reach(x));
           if (!outsideMasters.length) return R('ovt', low(mm));
           // In notrump, a master opposite a void gives us no entry. Take the lead now if
           // fourth hand could beat partner's last card in the suit.
@@ -1296,6 +1312,15 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
             const nextWinner = high(partnerSuit);
             if (rankOf(spot) < rankOf(nextWinner) && rankOf(nextWinner) < rankOf(top) && nMaster(partnerSuit) >= 2 &&
                 !pCards.some(x => x[0] !== led && isMaster(x) && ofN(my, x[0]))) return R('unblockFollow', top);
+          }
+        }
+        // (round 36 sig36, BOT_OFF ovtrun) notrump defender: overtake partner's card with the master and run the suit when
+        // after it this hand holds more of the suit than all the other hands together (the rest of the suit unseen to us)
+        if (!onDeclSide && !trump && !OFF('ovtrun')) {
+          const mine = of(my, led), top = high(mine);
+          if (isMaster(top) && beats(top)) {
+            let others = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 3)) others++; // not played, not ours
+            if (mine.length - 1 > others) return R('ovtRun', top);
           }
         }
         return R('L162', signal());
@@ -1318,6 +1343,13 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         if (onDeclSide && !OFF('p2low')) {
           const pf = of(pCards, led);
           if (pf.length && isMaster(high(pf)) && rankOf(high(pf)) > rankOf(winCard)) return R('p2low', low(follow));
+        }
+        // (round 36) p2fin: the declaring side's second hand holds a tenace over the leader (e.g. AQ when the opponent on
+        // our right leads): play the card just below the missing honour, not the master. The third hand must have cards
+        // in the suit (no ruff), and not in a suit contract while the opponents still hold trumps in a side suit.
+        if (EXP('p2fin') && onDeclSide && m.length && !voidIn(nextSeat(seat), led) && (EXP('p2finS') ? (!trump || led === trump || !oppTrumpsLeft()) : !trump)) {
+          const fin = winners.filter(x => !isMaster(x) && unseenAboveN(x) === 1);
+          if (fin.length) return R('p2fin', low(fin));
         }
         if (!OFF('second') && onDeclSide && m.length) return R('L182', low(m));
         // defender: take a master when it and our other sure winners beat the contract
@@ -1351,6 +1383,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           for (let r = 12; r >= 0; r--) if (!(mk[b + r] & 3)) { U++; if (top < 0) top = r; }
           for (let r = 12; r > top; r--) if (mk[b + r] & 48) M++;
           if (M >= U) lim = kmin;
+          // (round 36 nt36) drop9: eight ever, nine never. The opponents held four cards or fewer at this trick (U + the
+          // second hand's card) and we hold two masters: play for the drop. tests/r32-stim.js SIDE=decl: nt36b 6k +0.024 +-
+          // 0.009 IMPs/board (+0.005 +- 0.002 tricks), nt36c 12k +0.007 +- 0.005 (+0.003 +- 0.001), nt36d 12k +0.001 +- 0.005
+          // (+0.001 +- 0.001); NT only: +0.003 +- 0.006. BOT_OFF 'drop9': off.
+          else if (U + 1 <= 4 && M >= 2 && !OFF('drop9')) lim = kmin;
         }
         // the auction says the second hand has few of the opponents' remaining high cards: don't finesse
         if (lim > kmin && !OFF('finAuc') && oppShare(second) < FIN_SHARE) lim = kmin;
@@ -1369,7 +1406,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     };
     const rc = followRule(), rwhy = botWhy;
     // Keep the unblock and entry rules when choosing among follow cards.
-    if (follow.length < 2 || OFF('flfit') || rwhy === 'p2low' || rwhy === 'unblockFollow' || rwhy === 'ovtNoEntry' ||
+    if (follow.length < 2 || OFF('flfit') || rwhy === 'p2low' || rwhy === 'p2fin' || rwhy === 'unblockFollow' || rwhy === 'ovtNoEntry' ||
         (rwhy === 'L162' && !OFF('fit162'))) return R(rwhy, rc);
     // the fitted choice among a few candidate cards (flF, BOT_FOLLOW_W): the rule's card, low, the cheapest winner,
     // the cheapest sure winner, high; equal cards (no unseen card between them) count once, as the lowest
