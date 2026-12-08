@@ -10,6 +10,10 @@
   // inside another function calls __name (Object.defineProperty) each time it is created, ~470 places in the robots'
   // code. Off: Worker startup (warm.js) and robot steps use less CPU; nothing reads a function's .name.
   "keep_names": false,
+  // (round 36 srv36) minified bundle: 419 -> 247 KiB (gzip 105 -> 86): less to parse and compile when an isolate starts.
+  // Nothing reads a function's name or source. upload_source_maps: errors in the logs still show the source's names and lines.
+  "minify": true,
+  "upload_source_maps": true,
   "assets": { "directory": ".", "binding": "ASSETS" },
   "durable_objects": {
     "bindings": [

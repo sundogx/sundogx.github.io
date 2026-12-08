@@ -290,7 +290,11 @@ export class TableRoom extends DurableObject {
   async apply(u, run, ws, exclude) {
     if (!this.t) return false; // closed meanwhile (shutdown)
     const { history: oldHistory, ...rest } = this.t;   // the history only ever grows, so it is copied, not deep-cloned
+    // (round 36) the chat (most of the table's size) is copied line by line: its lines are flat objects of strings and
+    // numbers, so a copy of each is as good as a deep clone, and several times cheaper (the key stays in its place)
+    const chat = rest.chat; if (Array.isArray(chat)) rest.chat = null;
     const t = structuredClone(rest);
+    if (Array.isArray(chat)) t.chat = chat.map(m => ({ ...m }));
     t.history = oldHistory.slice();
     const sigBefore = histSig(oldHistory);
     G.setMe({ id: u.uid || '', name: u.name || '' });
@@ -663,9 +667,10 @@ export class TableRoom extends DurableObject {
   viewFor(uid) {
     const t = this.t;
     G.setMe({ id: uid });
-    const { history, ...rest } = t;
-    const v = structuredClone(rest);
-    delete v.seed; // the seed would reveal every deal of a team match
+    // (round 36) A shallow copy: only what changes below is copied (hands, the auction's alerts); the rest is shared with
+    // t and only turned into JSON. A deep copy per role (chat included, ~0.1 ms each) was most of a broadcast's CPU.
+    const { history, seed, ...v } = t; // the seed would reveal every deal of a team match
+    if (v.hands) v.hands = { ...v.hands };
     const seated = SEATS.some(s => t.seats[s] && t.seats[s].kind === 'human' && t.seats[s].id === uid);
     // Someone who stood up (or was removed) during this board still only sees what their seat could see,
     // so they can't stand up, look at all four hands, and sit back down.
@@ -679,10 +684,11 @@ export class TableRoom extends DurableObject {
       v.phase = 'auction'; v.auction = []; v.contract = null; v.play = { tricks: [] }; v.claim = null; v.undoReq = null; v.masked = true;
     }
     const viewer = leftSeat || G.mySeat(t);
-    if (live(t) && viewer) for (const a of v.auction) {
+    if (live(t) && viewer) v.auction = v.auction.map(a => {
       const robot = a.robot ?? (t.seats[a.by]?.kind === 'robot' || !!t.subs?.[a.by]);
-      if (!robot && G.partnerOf(a.by) === viewer) delete a.alert;
-    }
+      if (robot || G.partnerOf(a.by) !== viewer || !('alert' in a)) return a;
+      const { alert, ...b } = a; return b;
+    });
     if (v.hands) {
       for (const s of SEATS) {
         if (!hideBoard && G.canSee(asSeen, s)) continue;

@@ -1433,7 +1433,12 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         (rwhy === 'L162' && !OFF('fit162'))) return R(rwhy, rc);
     // the fitted choice among a few candidate cards (flF, BOT_FOLLOW_W): the rule's card, low, the cheapest winner,
     // the cheapest sure winner, high; equal cards (no unseen card between them) count once, as the lowest
-    const equal = (x, y) => { const lo = Math.min(rankOf(x), rankOf(y)), hi = Math.max(rankOf(x), rankOf(y)); for (let r = lo + 1, b = BP_SUIT_IX[led] * 13; r < hi; r++) { const m = mk[b + r]; if (!(m & 4) || (!onDeclSide && m & 8) || (onDeclSide && m & 32)) return false; } return true; };
+    // (round 36) eqBeat: a defender in second or third seat: two cards with the trick's winning card between them (one
+    // beats it, one doesn't) are not equal, though no unseen card lies between (QJ8 after the ten led and the nine gone:
+    // the jack wins, the eight doesn't). Before, the cheapest winner merged into the low card and was never weighed.
+    // BOT_OFF 'eqBeat': off.
+    const eqB = (!onDeclSide && (pos === 1 || pos === 2) && !OFF('eqBeat')) || EXP('eqBeatAll'); // (BOT_EXP 'eqBeatAll': every seat)
+    const equal = (x, y) => { if (eqB && beats(x) !== beats(y)) return false; const lo = Math.min(rankOf(x), rankOf(y)), hi = Math.max(rankOf(x), rankOf(y)); for (let r = lo + 1, b = BP_SUIT_IX[led] * 13; r < hi; r++) { const m = mk[b + r]; if (!(m & 4) || (!onDeclSide && m & 8) || (onDeclSide && m & 32)) return false; } return true; };
     const sureW = winners.filter(x => sureWin(x));
     const opts = [];
     for (const x of [rc, low(follow), winners.length ? low(winners) : null, sureW.length ? low(sureW) : null, high(follow)]) {
@@ -1446,6 +1451,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     if (want === 'follow') return opts.length > 1 ? { group, opts: opts.map(x => ({ f: flF(x, rc, sureW), card: x })) } : null;
     const W = BOT_FOLLOW_W[group];
     if (!W || opts.length < 2) return R(rwhy, rc);
+    // (round 36) d23n / d23s: a defender in second or third seat keeps the rule's card (second hand low, cover an honour,
+    // third hand high, lowest of equals) instead of the fitted choice; notrump / suit contracts. Off (BOT_EXP 'd23n', 'd23s'):
+    // tests/r32-stim.js SIDE=def, 4k boards each: d23n +0.024 +- 0.025 IMPs/board (+0.002 +- 0.007 tricks), d23s -0.151 +-
+    // 0.032 (-0.047 +- 0.008): the fitted choice already beats the rule.
+    if (!onDeclSide && (pos === 1 || pos === 2) && EXP(trump ? 'd23s' : 'd23n')) return R(rwhy, rc);
     let best = rc, bs = -1e9;
     for (const x of opts) { const v = bpDot(flF(x, rc, sureW), W); if (v > bs + 1e-9) { bs = v; best = x; } }
     return best === rc ? R(rwhy, rc) : R('flFit', best);
