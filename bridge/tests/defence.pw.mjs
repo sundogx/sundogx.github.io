@@ -42,23 +42,23 @@ for (const vp of ['phone', 'desktop']) {
   check(P.legal.some(c => P.dd[c] < P.dd[P.best[0]]), 'some card costs a trick');
   const playable = await page.evaluate(() => [...document.querySelectorAll('#dfTable .rk.play')].map(b => b.dataset.play).sort());
   check(JSON.stringify(playable) === JSON.stringify(P.legal.slice().sort()), 'exactly the legal cards are playable');
-  check(await page.evaluate(() => document.querySelectorAll('#dfTable .df-hid').length === 2 && document.querySelectorAll('#dfTable .rows').length === 2), 'your hand and dummy face up, partner and declarer hidden');
+  check(await page.evaluate(() => document.querySelectorAll('#dfTable .tr-hid').length === 2 && document.querySelectorAll('#dfTable .rows').length === 2), 'your hand and dummy face up, partner and declarer hidden');
   // focus comes once the problem is painted (perf14: not inside the worker message's task)
   check(await page.waitForFunction(() => document.activeElement && document.activeElement.matches('#dfTable .rk.play'), null, { timeout: 2000 }).then(() => true, () => false), 'focus on a playable card');
   // the worker explained the calls (perf14): the same as callDescriptions works out on the page
   check(await page.evaluate(() => { const a = DF.p.auction, v = DF.p.vul, key = ltDescKey(a, v), w = callDescCache.get(key); if (!w) return false; callDescCache.delete(key); const mine = callDescriptions(a, v); callDescCache.set(key, w); return JSON.stringify(w) === JSON.stringify(mine); }), 'calls explained by the worker = callDescriptions');
   check(await page.evaluate(() => document.getElementById('dfAuction').textContent.length > 0), 'auction shown');
   check((await overflow()) <= 0, 'no sideways scrolling (problem)');
-  await page.evaluate(() => { document.querySelector('#dfInfo .df-count').open = true; });
-  check(await page.evaluate(() => /You hold \d+ HCP and dummy \d+/.test(document.querySelector('#dfInfo .df-count').textContent)), 'Count the hand: HCP seen');
+  await page.evaluate(() => { document.querySelector('#dfInfo .tr-count').open = true; });
+  check(await page.evaluate(() => /You hold \d+ HCP and dummy \d+/.test(document.querySelector('#dfInfo .tr-count').textContent)), 'Count the hand: HCP seen');
   check((await overflow()) <= 0, 'no sideways scrolling (count open)');
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-defence-ask.png`), fullPage: true });
   // right answer by tap
   await tap(`#dfTable [data-play="${P.best[0]}"]`);
-  check(await page.evaluate(() => DF.phase === 'done' && /^Right\./.test(document.querySelector('#dfResult .df-ok').textContent)), 'right card: Right');
+  check(await page.evaluate(() => DF.phase === 'done' && /^Right\./.test(document.querySelector('#dfResult .tr-ok').textContent)), 'right card: Right');
   check(await page.evaluate(() => /Not a guess: on \d+ layouts/.test(document.getElementById('dfResult').textContent)), 'the sampled check is explained');
-  check(await page.evaluate(() => document.querySelectorAll('#dfResult .df-line').length === 2 && document.querySelectorAll('#dfResult .df-line li').length >= 2), 'two lines of play');
-  check(await page.evaluate(() => document.querySelectorAll('#dfTable .df-hid').length === 0), 'all hands shown after the answer');
+  check(await page.evaluate(() => document.querySelectorAll('#dfResult .tr-line').length === 2 && document.querySelectorAll('#dfResult .tr-line li').length >= 2), 'two lines of play');
+  check(await page.evaluate(() => document.querySelectorAll('#dfTable .tr-hid').length === 0), 'all hands shown after the answer');
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('bridge-df')));
   check(st && st.n === 1 && st.good === 1 && st.streak === 1, 'score kept: ' + JSON.stringify(st));
   check(/Right 1 of 1/.test(await page.textContent('#dfScore')), 'score line');
@@ -80,7 +80,7 @@ for (const vp of ['phone', 'desktop']) {
   const Q = await page.evaluate(() => ({ legal: DF.p.legal, dd: DF.p.dd, best: DF.p.best }));
   const wrong = Q.legal.find(c => Q.dd[c] < Q.dd[Q.best[0]]);
   await page.focus(`#dfTable [data-play="${wrong}"]`); await page.keyboard.press('Enter');
-  check(await page.evaluate(() => DF.phase === 'done' && /costs \d+ tricks?\./.test(document.querySelector('#dfResult .df-bad').textContent)), 'wrong card (Enter): costs n tricks');
+  check(await page.evaluate(() => DF.phase === 'done' && /costs \d+ tricks?\./.test(document.querySelector('#dfResult .tr-bad').textContent)), 'wrong card (Enter): costs n tricks');
   check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bridge-df')); return s.n === 2 && s.good === 1 && s.streak === 0; }), 'wrong answer scored, streak reset');
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-defence-wrong.png`), fullPage: true });
   // the menu: ruffs and discards only (the spare is dropped; a new search starts)

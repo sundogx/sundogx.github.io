@@ -110,7 +110,7 @@ for (const vp of ['phone', 'desktop']) {
   const nx = await page.evaluate(() => ({ k: DR.cur.k, rcall: DR.cur.rcall, kind: DR.cur.kind }));
   check(nx.kind === 'bid', `${vp}: N: the next bidding problem`);
   for (const s of callSel(nx.rcall)) { await tap(s); await sleep(80); }
-  await page.waitForSelector('#drResult .dr-ok', { timeout: 10000 });
+  await page.waitForSelector('#drResult .tr-ok', { timeout: 10000 });
   const right = await page.evaluate(() => ({ st: drS().st, it: drS().items.find(x => x.k === DR.cur.k) }));
   check(right.st.good === 1 && right.st.streak === 1 && right.it.box === 1 && right.it.due > Date.now() + 3600e3, `${vp}: the robots' call: right, box 1, back in a day`);
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-drills-bid-right.png`), fullPage: true });

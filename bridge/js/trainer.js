@@ -438,11 +438,11 @@ function trTricksHTML(K, p) {
   if (!full.length) return '';
   const rows = full.map((tr, n) => {
     const w = trickWinner(tr, p.contract.strain);
-    return `<li><span class="note">${n + 1}.</span> ${tr.cards.map(pc => `<span class="${pc.seat === w ? K.x + '-win' : ''}" title="${SEAT_NAME[pc.seat]}">${pc.seat}&nbsp;${trCard(pc.card)}</span>`).join(' ')}</li>`;
+    return `<li><span class="note">${n + 1}.</span> ${tr.cards.map(pc => `<span class="${pc.seat === w ? 'tr-win' : ''}" title="${SEAT_NAME[pc.seat]}">${pc.seat}&nbsp;${trCard(pc.card)}</span>`).join(' ')}</li>`;
   }).join('');
   // open on wide screens; on phones (auction and tricks above the hands) closed, so the problem shows without scrolling
   const open = typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches;
-  return `<details class="${K.x}-tricks"${open ? ' open' : ''}><summary>Tricks so far (${full.length})</summary><ol>${rows}</ol></details>`;
+  return `<details class="tr-tricks"${open ? ' open' : ''}><summary>Tricks so far (${full.length})</summary><ol>${rows}</ol></details>`;
 }
 // a line of play, a trick per row (the trick in progress first)
 function trLineHTML(K, line) {
@@ -460,12 +460,12 @@ function trResultHTML(K) {
   const res = n => W.res(base, n, need, c);
   const bestTxt = p.best.length === 1 ? trCard(p.best[0]) : p.best.length <= 4 ? trSort(p.best).map(trCard).join(' ') + ' (any of them)' : 'the right cards';
   const head = right
-    ? `<p class="${x}-ok"><b>Right.</b> ${trCard(pick)} gives ${W.gives} ${base + hi} tricks: it ${res(hi)}.</p>`
-    : `<p class="${x}-bad"><b>${trCard(pick)} costs ${trN(hi - mine, 'trick')}.</b> It gives ${W.gives} ${base + mine} tricks (${res(mine)}); ${bestTxt} ${p.best.length === 1 ? 'gives' : 'give'} ${base + hi} (${res(hi)}).</p>`;
+    ? `<p class="tr-ok"><b>Right.</b> ${trCard(pick)} gives ${W.gives} ${base + hi} tricks: it ${res(hi)}.</p>`
+    : `<p class="tr-bad"><b>${trCard(pick)} costs ${trN(hi - mine, 'trick')}.</b> It gives ${W.gives} ${base + mine} tricks (${res(mine)}); ${bestTxt} ${p.best.length === 1 ? 'gives' : 'give'} ${base + hi} (${res(hi)}).</p>`;
   // tricks per card on this deal, best first, equal cards together
   const by = new Map();
   for (const y of p.legal) { const t = base + dd[y]; if (!by.has(t)) by.set(t, []); by.get(t).push(y); }
-  const rows = [...by.entries()].sort((a, b) => b[0] - a[0]).map(([t, cs]) => `<tr><td class="num">${t}</td><td>${trSort(cs).map(y => `<span class="${y === pick ? x + '-youc' : ''}">${trCard(y)}</span>`).join(' ')}</td></tr>`).join('');
+  const rows = [...by.entries()].sort((a, b) => b[0] - a[0]).map(([t, cs]) => `<tr><td class="num">${t}</td><td>${trSort(cs).map(y => `<span class="${y === pick ? 'tr-youc' : ''}">${trCard(y)}</span>`).join(' ')}</td></tr>`).join('');
   // the check on layouts consistent with the auction and the play: the average of the right cards and the best wrong one
   const sm = p.samp, wrong = p.legal.filter(y => dd[y] < hi);
   const goodAvg = Math.min(...p.best.map(y => sm.avg[y])), bw = wrong.slice().sort((a, b) => sm.avg[b] - sm.avg[a])[0];
@@ -480,20 +480,20 @@ function trResultHTML(K) {
   // a group's line starts with its lowest card: for an equal card, swap the two (equal cards are interchangeable)
   const lineFor = y => { const L = lineOf(y); if (!L) return null; const z = L.line[0].card; return L.line.map(e => e.card === z ? { ...e, card: y } : e.card === y ? { ...e, card: z } : e); };
   const L1 = lineFor(pick), L2 = lineFor(other);
-  const lineBox = (L, lab) => L ? `<div><div class="lbl">${lab}</div><ol class="${x}-line">${trLineHTML(K, L)}</ol></div>` : '';
+  const lineBox = (L, lab) => L ? `<div><div class="lbl">${lab}</div><ol class="tr-line">${trLineHTML(K, L)}</ol></div>` : '';
   return `<div class="bp-res">${head}${S.missMsg ? `<p class="note">${S.missMsg}</p>` : ''}
     <p><b>${p.kind.title}</b>${lesson ? ' ' + lesson : ''}${robot}</p>
-    <table class="bp-cmp ${x}-cards"><tr><th class="num">Tricks</th><th>Your card</th></tr>${rows}</table>
+    <table class="bp-cmp tr-cards"><tr><th class="num">Tricks</th><th>Your card</th></tr>${rows}</table>
     <p class="note">Tricks for ${W.whose} in the whole deal, double dummy (every hand known), after each card. ${samp}</p>
     <p class="note">Each line: best play by everyone (double dummy) from your card on.</p>
-    <div class="${x}-lines">${lineBox(L1, `After your ${trCard(pick)}:`)}${lineBox(L2, `After ${trCard(other)} (${right ? 'wrong' : 'right'}):`)}</div>
+    <div class="tr-lines">${lineBox(L1, `After your ${trCard(pick)}:`)}${lineBox(L2, `After ${trCard(other)} (${right ? 'wrong' : 'right'}):`)}</div>
     <details class="lt-deal"><summary>The deal</summary>${trDiagramHTML(K)}</details>
     <div class="row"><button class="btn primary" data-${x}next="1">Next problem</button></div></div>`;
 }
 function trDiagramHTML(K) {
   const P = K.s.p, H = P.hands, pts = cs => cs.reduce((n, x) => n + (TR_HCP[x[1]] || 0), 0);
   const h = s => `<div><div class="lbl">${SEAT_NAME[s]} · ${pts(H[s])} HCP</div>${rowsHTML(H[s])}</div>`;
-  return `<div class="diagram ${K.x}-deal"><div></div>${h('N')}<div></div>${h('W')}<div class="lbl">${contractHTML(P.contract)}</div>${h('E')}<div></div>${h('S')}<div></div></div>`;
+  return `<div class="diagram"><div></div>${h('N')}<div></div>${h('W')}<div class="lbl">${contractHTML(P.contract)}</div>${h('E')}<div></div>${h('S')}<div></div></div>`;
 }
 function trFocus(K) {
   const S = K.s, r = trEl(K.id); if (!r || !S.on) return;

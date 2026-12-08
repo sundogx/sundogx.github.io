@@ -667,25 +667,25 @@ table.daily-lb tr.you td { font-weight: 600; }
 .brv .brv-t td .note { margin-top: 3px; }
 .brv .red { color: var(--card-red); }
 /* feature: drills (js/drills.js): Your mistakes; defence and declarer practice (below) share its layout */
-#drills .dr-head, #defence .df-head, #declarer .dc-head { margin: 4px 0; line-height: 1.45; }
-#drills .dr-table, #defence .df-table, #declarer .dc-table { border-top: 0; margin-top: 0; padding-top: 0; }
+:is(#drills, #defence, #declarer) .tr-head { margin: 4px 0; line-height: 1.45; }
+:is(#drills, #defence, #declarer) .tr-table { border-top: 0; margin-top: 0; padding-top: 0; }
 :is(#drills, #defence, #declarer) .diagram { grid-template-columns: auto auto auto; justify-content: start; column-gap: 8px; margin: 6px 0 8px; }
 :is(#drills, #defence, #declarer) .diagram .rows .rr { flex-wrap: nowrap; gap: 0; }
 :is(#drills, #defence, #declarer) .diagram .rows { font-size: 17px; background: #fff; color: #111; padding: 2px 6px; }
-:is(#drills, #defence, #declarer) .diagram .rows .red, :is(#drills, #defence, #declarer) .bp-res .red, #drills :is(.dr-tricks, .bp-hand) .red, #defence .df-count .red, #declarer .dc-count .red { color: #d32f2f; }
+:is(#drills, #defence, #declarer) .diagram .rows .red, :is(#drills, #defence, #declarer) .bp-res .red, #drills :is(.tr-tricks, .bp-hand) .red, :is(#defence, #declarer) .tr-count .red { color: #d32f2f; }
 :is(#drills, #defence, #declarer) .diagram .rows .rk { padding: 1px 2px; min-width: 15px; }
-:is(#drills .dr-mover, #defence .df-mover, #declarer .dc-mover) .rows .rk.play { min-width: 26px; min-height: 30px; padding: 1px 4px; font-weight: 700; }
-:is(#drills .dr-mover, #defence .df-mover, #declarer .dc-mover) .rows, #drills .dr-youc, #defence .df-youc, #declarer .dc-youc { box-shadow: inset 0 0 0 1.5px var(--brass); }
-#drills .dr-youc, #defence .df-youc, #declarer .dc-youc { padding: 0 2px; }
-#drills .dr-hid, #defence .df-hid, #declarer .dc-hid { min-width: 70px; text-align: center; }
-#drills .card.dr-you, #defence .card.df-you, #declarer .card.dc-you { box-shadow: inset 0 0 0 2px var(--brass); }
-#drills .dr-cards td:first-child, #defence .df-cards td:first-child, #declarer .dc-cards td:first-child { padding-left: 4px; }
-#drills .dr-cards td:nth-child(2), #defence .df-cards td:nth-child(2), #declarer .dc-cards td:nth-child(2) { font-weight: 400; white-space: normal; }
-#drills .dr-tricks, #defence .df-tricks, #declarer .dc-tricks { margin: 8px 0; font-size: 14px; }
-:is(#drills .dr-tricks, #defence .df-tricks, #declarer .dc-tricks) ol, #defence .df-line, #declarer .dc-line { list-style: none; padding: 0; margin: 4px 0; }
-:is(#drills .dr-tricks, #defence .df-tricks, #declarer .dc-tricks, #defence .df-line, #declarer .dc-line) li { margin: 1px 0; white-space: nowrap; }
-#drills .dr-win, #defence .df-win, #declarer .dc-win { font-weight: 700; }
-:is(#drills .dr-auc, #defence .df-auc, #declarer .dc-auc) .agrid { margin-bottom: 4px; }
+:is(#drills, #defence, #declarer) .tr-mover .rows .rk.play { min-width: 26px; min-height: 30px; padding: 1px 4px; font-weight: 700; }
+:is(#drills, #defence, #declarer) .tr-mover .rows, :is(#drills, #defence, #declarer) .tr-youc { box-shadow: inset 0 0 0 1.5px var(--brass); }
+:is(#drills, #defence, #declarer) .tr-youc { padding: 0 2px; }
+:is(#drills, #defence, #declarer) .tr-hid { min-width: 70px; text-align: center; }
+:is(#drills, #defence, #declarer) .card.tr-you { box-shadow: inset 0 0 0 2px var(--brass); }
+:is(#drills, #defence, #declarer) .tr-cards td:first-child { padding-left: 4px; }
+:is(#drills, #defence, #declarer) .tr-cards td:nth-child(2) { font-weight: 400; white-space: normal; }
+:is(#drills, #defence, #declarer) .tr-tricks { margin: 8px 0; font-size: 14px; }
+:is(#drills, #defence, #declarer) .tr-tricks ol, :is(#defence, #declarer) .tr-line { list-style: none; padding: 0; margin: 4px 0; }
+:is(#drills, #defence, #declarer) :is(.tr-tricks, .tr-line) li { margin: 1px 0; white-space: nowrap; }
+:is(#drills, #defence, #declarer) .tr-win { font-weight: 700; }
+:is(#drills, #defence, #declarer) .tr-auc .agrid { margin-bottom: 4px; }
 #drills .dr-bbox { max-width: 520px; margin: 0 0 8px; } #drills .dr-bbox .bbox { margin: 0; }
 #drills .dr-bcmp td:nth-child(3) { font-weight: 400; white-space: normal; min-width: 8em; } #drills .dr-bcmp td:nth-child(4) { white-space: nowrap; }
 .leaktab .leakdr { border-color: var(--brass); }
@@ -878,14 +878,14 @@ table.daily-lb tr.you td { font-weight: 600; }
 .sq-deals li { margin: 2px 0; }
 @media (max-width: 640px) { .sq-sheet { flex-basis: 100%; } .sq-padrow { gap: 5px; } .sq-padrow .lbl { width: 54px; } .sq-padrow .btn { min-width: 38px; padding: 4px 6px; } #scoring #sqScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: defence (and declarer, after it; the rest is with drills above) */
-#defence .df-line, #declarer .dc-line { font-size: 14px; }
-#defence .df-lines, #declarer .dc-lines { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0; }
-#defence .df-lines .lbl, #declarer .dc-lines .lbl { font-size: 13px; color: var(--ink-soft); }
-#defence .df-ok b, #declarer .dc-ok b { color: #1b7f3b; } #defence .df-bad b, #declarer .dc-bad b { color: #b3261e; }
-#defence .df-count, #declarer .dc-count { margin: 0 0 6px; font-size: 14px; } #defence .df-count ul, #declarer .dc-count ul { margin: 4px 0; padding-left: 18px; }
+:is(#defence, #declarer) .tr-line { font-size: 14px; }
+:is(#defence, #declarer) .tr-lines { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0; }
+:is(#defence, #declarer) .tr-lines .lbl { font-size: 13px; color: var(--ink-soft); }
+:is(#defence, #declarer) .tr-ok b { color: #1b7f3b; } :is(#defence, #declarer) .tr-bad b { color: #b3261e; }
+:is(#defence, #declarer) .tr-count { margin: 0 0 6px; font-size: 14px; } :is(#defence, #declarer) .tr-count ul { margin: 4px 0; padding-left: 18px; }
 /* feature: declarer */
 /* a11y25: the tricks list sits on the page colour, where #d32f2f is 4.4:1 (light) and 3.7:1 (dark) */
-#defence .df-tricks .red, #declarer .dc-tricks .red { color: var(--card-red); }
+:is(#defence, #declarer) .tr-tricks .red { color: var(--card-red); }
 #declarer .replay .tr.cmp { height: 124px; } #declarer .replay :is(.at-W, .at-E) { top: 33px; } /* your card and the one led from the other hand both show (N and S don't overlap) */
 /* feature: playfrom */
 ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-height: 0; font: inherit; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -1059,10 +1059,10 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
    sample deal stays white with the usual red) */
 @media (prefers-color-scheme: dark) {
   html:not([data-contrast=high]) .ttable td.red, .sc li.sc-a, .sc-key .sc-a, .sc li.sc-a .red, .sc li.sc-n .red, .ct-ans li.ct-no b, #scoring :is(.rs, .red), .sq-err,
-    #defence .df-tricks .red, #declarer .dc-tricks .red, html:not([data-contrast=high]) #dealGen :is(.dg-seat, .dg-both) .red { color: #ff7a70; }
+    :is(#defence, #declarer) .tr-tricks .red, html:not([data-contrast=high]) #dealGen :is(.dg-seat, .dg-both) .red { color: #ff7a70; }
   .sc li.sc-n, .sc-key .sc-n { color: #7fb0f0; }
   .ct-ans li.ct-ok b { color: #6fd08c; }
   #scoring .rows :is(.rs, .red) { color: var(--card-red); }
-  html[data-deck="4"] :is(#defence .df-tricks, #declarer .dc-tricks) .s-C { color: #3fb35a !important; } /* four-colour clubs there: 3.7:1 -> 6.8:1 */
+  html[data-deck="4"] :is(#defence, #declarer) .tr-tricks .s-C { color: #3fb35a !important; } /* four-colour clubs there: 3.7:1 -> 6.8:1 */
   .pg-up, .modes .pchip.met .pc-n { color: #5fcf85; }
 }

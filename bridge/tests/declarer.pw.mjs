@@ -42,23 +42,23 @@ for (const vp of ['phone', 'desktop']) {
   check(P.legal.some(c => P.dd[c] < P.dd[P.best[0]]), 'some card costs a trick');
   const playable = await page.evaluate(() => [...document.querySelectorAll('#dcTable .rk.play')].map(b => b.dataset.play).sort());
   check(JSON.stringify(playable) === JSON.stringify(P.legal.slice().sort()), 'exactly the legal cards are playable');
-  check(await page.evaluate(() => document.querySelectorAll('#dcTable .dc-hid').length === 2 && document.querySelectorAll('#dcTable .rows').length === 2), 'your hand and dummy face up, the defenders hidden');
+  check(await page.evaluate(() => document.querySelectorAll('#dcTable .tr-hid').length === 2 && document.querySelectorAll('#dcTable .rows').length === 2), 'your hand and dummy face up, the defenders hidden');
   // focus comes once the problem is painted (perf14: not inside the worker message's task)
   check(await page.waitForFunction(() => document.activeElement && document.activeElement.matches('#dcTable .rk.play'), null, { timeout: 2000 }).then(() => true, () => false), 'focus on a playable card');
   // the worker explained the calls (perf14): the same as callDescriptions works out on the page
   check(await page.evaluate(() => { const a = DC.p.auction, v = DC.p.vul, key = ltDescKey(a, v), w = callDescCache.get(key); if (!w) return false; callDescCache.delete(key); const mine = callDescriptions(a, v); callDescCache.set(key, w); return JSON.stringify(w) === JSON.stringify(mine); }), 'calls explained by the worker = callDescriptions');
   check(await page.evaluate(() => document.getElementById('dcAuction').textContent.length > 0), 'auction shown');
   check((await overflow()) <= 0, 'no sideways scrolling (problem)');
-  await page.evaluate(() => { document.querySelector('#dcInfo .dc-count').open = true; });
-  check(await page.evaluate(() => /Sure tricks .* you need \d+ more[\s\S]*You hold \d+ HCP and dummy \d+/.test(document.querySelector('#dcInfo .dc-count').textContent)), 'Count your tricks: sure tricks and HCP');
+  await page.evaluate(() => { document.querySelector('#dcInfo .tr-count').open = true; });
+  check(await page.evaluate(() => /Sure tricks .* you need \d+ more[\s\S]*You hold \d+ HCP and dummy \d+/.test(document.querySelector('#dcInfo .tr-count').textContent)), 'Count your tricks: sure tricks and HCP');
   check((await overflow()) <= 0, 'no sideways scrolling (count open)');
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-declarer-ask.png`), fullPage: true });
   // right answer by tap
   await tap(`#dcTable [data-play="${P.best[0]}"]`);
-  check(await page.evaluate(() => DC.phase === 'done' && /^Right\./.test(document.querySelector('#dcResult .dc-ok').textContent)), 'right card: Right');
+  check(await page.evaluate(() => DC.phase === 'done' && /^Right\./.test(document.querySelector('#dcResult .tr-ok').textContent)), 'right card: Right');
   check(await page.evaluate(() => /Not a guess: on \d+ layouts/.test(document.getElementById('dcResult').textContent)), 'the sampled check is explained');
-  check(await page.evaluate(() => document.querySelectorAll('#dcResult .dc-line').length === 2 && document.querySelectorAll('#dcResult .dc-line li').length >= 2), 'two lines of play');
-  check(await page.evaluate(() => document.querySelectorAll('#dcTable .dc-hid').length === 0), 'all hands shown after the answer');
+  check(await page.evaluate(() => document.querySelectorAll('#dcResult .tr-line').length === 2 && document.querySelectorAll('#dcResult .tr-line li').length >= 2), 'two lines of play');
+  check(await page.evaluate(() => document.querySelectorAll('#dcTable .tr-hid').length === 0), 'all hands shown after the answer');
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('bridge-dc')));
   check(st && st.n === 1 && st.good === 1 && st.streak === 1, 'score kept: ' + JSON.stringify(st));
   check(/Right 1 of 1/.test(await page.textContent('#dcScore')), 'score line');
@@ -75,7 +75,7 @@ for (const vp of ['phone', 'desktop']) {
   const Q = await page.evaluate(() => ({ legal: DC.p.legal, dd: DC.p.dd, best: DC.p.best }));
   const wrong = Q.legal.find(c => Q.dd[c] < Q.dd[Q.best[0]]);
   await page.focus(`#dcTable [data-play="${wrong}"]`); await page.keyboard.press('Enter');
-  check(await page.evaluate(() => DC.phase === 'done' && /costs \d+ tricks?\./.test(document.querySelector('#dcResult .dc-bad').textContent)), 'wrong card (Enter): costs n tricks');
+  check(await page.evaluate(() => DC.phase === 'done' && /costs \d+ tricks?\./.test(document.querySelector('#dcResult .tr-bad').textContent)), 'wrong card (Enter): costs n tricks');
   check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bridge-dc')); return s.n === 2 && s.good === 1 && s.streak === 0; }), 'wrong answer scored, streak reset');
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-declarer-wrong.png`), fullPage: true });
   // the menu: ruffs and discards only (the spare is dropped; a new search starts)

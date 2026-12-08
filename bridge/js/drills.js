@@ -302,7 +302,7 @@ function drRender(quiet) {
   const youLbl = s => s === you ? 'You' : s === dummy ? 'Dummy' : s === c.declarer ? 'Declarer' : '';
   const role = r.role === 'declarer' ? (mover === you ? 'You declare' : `You declare; play from dummy (${SEAT_NAME[mover]})`) : (it.kind === 'lead' ? 'You are on lead' : 'You defend');
   const d = new Date(r.date);
-  info.innerHTML = `<p class="dr-head"><b>${drKindText[it.kind]}</b> · board ${esc(h.board)}, ${esc(d.toLocaleDateString())}${r.mode !== 'practice' ? ` (${esc(r.mode)})` : ''}<br>
+  info.innerHTML = `<p class="tr-head"><b>${drKindText[it.kind]}</b> · board ${esc(h.board)}, ${esc(d.toLocaleDateString())}${r.mode !== 'practice' ? ` (${esc(r.mode)})` : ''}<br>
     ${contractHTML(c)}, ${vulText(h.vul)}. Trick ${pos.trickNo + 1}: declarer ${pos.decl}, defence ${pos.def}.<br>
     ${role}. ${DR.pick ? '' : '<b>Find the best card.</b>'}</p>`;
   // the hands you could see then: yours, and dummy's once the lead is made; with the answer, all four
@@ -310,14 +310,14 @@ function drRender(quiet) {
   const legal = DR.pick ? [] : pos.legal;
   const hand = s => {
     const lbl = `<div class="lbl">${SEAT_NAME[s]}${youLbl(s) ? ' · ' + youLbl(s) : ''}</div>`;
-    if (!seen(s)) return `<div class="dr-hid">${lbl}<div class="note">${pos.hands[s].length} cards</div></div>`;
-    return `<div class="${s === mover ? 'dr-mover' : ''}">${lbl}${rowsHTML(pos.hands[s], s === mover ? legal : [], s)}</div>`;
+    if (!seen(s)) return `<div class="tr-hid">${lbl}<div class="note">${pos.hands[s].length} cards</div></div>`;
+    return `<div class="${s === mover ? 'tr-mover' : ''}">${lbl}${rowsHTML(pos.hands[s], s === mover ? legal : [], s)}</div>`;
   };
   const trickCards = pos.trick.concat(DR.pick ? [{ seat: mover, card: DR.pick }] : []);
-  const centre = trickCards.length ? `<div class="tr cmp">${trickCards.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.card === DR.pick ? 'dr-you' : '', 'tabindex="-1"')}</div>`).join('')}</div>`
+  const centre = trickCards.length ? `<div class="tr cmp">${trickCards.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.card === DR.pick ? 'tr-you' : '', 'tabindex="-1"')}</div>`).join('')}</div>`
     : `<div class="tr"><span class="lbl">${SEAT_NAME[mover]} to lead</span></div>`;
-  tab.innerHTML = `<div class="replay dr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
-  auc.innerHTML = `<div class="dr-auc">${auctionGridHTML(drView(h.auction, 'done'), h.auction.slice(), h.dealer, h.vul, you)}</div>${drPlayedHTML(h, it.i)}`;
+  tab.innerHTML = `<div class="replay tr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
+  auc.innerHTML = `<div class="tr-auc">${auctionGridHTML(drView(h.auction, 'done'), h.auction.slice(), h.dealer, h.vul, you)}</div>${drPlayedHTML(h, it.i)}`;
   box.innerHTML = DR.pick ? drResultHTML(it, r, pos) : '';
   if (!quiet) drRenderProgress();
 }
@@ -327,15 +327,15 @@ function drPlayedHTML(h, i) {
   if (!k) return '';
   const rows = h.tricks.slice(0, k).map((tr, n) => {
     const w = trickWinner(tr, h.contract.strain);
-    return `<li><span class="note">${n + 1}.</span> ${tr.cards.map(pc => `<span class="${pc.seat === w ? 'dr-win' : ''}" title="${SEAT_NAME[pc.seat]}">${pc.seat}&nbsp;${cardText(pc.card)}</span>`).join(' ')}</li>`;
+    return `<li><span class="note">${n + 1}.</span> ${tr.cards.map(pc => `<span class="${pc.seat === w ? 'tr-win' : ''}" title="${SEAT_NAME[pc.seat]}">${pc.seat}&nbsp;${cardText(pc.card)}</span>`).join(' ')}</li>`;
   }).join('');
-  return `<details class="dr-tricks"><summary>Tricks so far</summary><ol>${rows}</ol></details>`;
+  return `<details class="tr-tricks"><summary>Tricks so far</summary><ol>${rows}</ol></details>`;
 }
 // the tricks each card takes for your side (the whole board), best first, equal cards together
 function drCardsHTML(sol, pos, base) {
   const by = new Map();
   for (const c of pos.legal) if (c in sol) { const t = base + sol[c]; if (!by.has(t)) by.set(t, []); by.get(t).push(c); }
-  return [...by.entries()].sort((a, b) => b[0] - a[0]).map(([t, cs]) => `<tr><td class="num">${t}</td><td>${sortForHand(cs).map(c => `<span class="${c === DR.pick ? 'dr-youc' : ''}">${cardText(c)}</span>`).join(' ')}</td></tr>`).join('');
+  return [...by.entries()].sort((a, b) => b[0] - a[0]).map(([t, cs]) => `<tr><td class="num">${t}</td><td>${sortForHand(cs).map(c => `<span class="${c === DR.pick ? 'tr-youc' : ''}">${cardText(c)}</span>`).join(' ')}</td></tr>`).join('');
 }
 function drResultHTML(it, r, pos) {
   const h = r.h, decl = sameSide(pos.mover, h.contract.declarer), base = decl ? pos.decl : pos.def;
@@ -352,10 +352,10 @@ function drResultHTML(it, r, pos) {
   const mine = sol[DR.pick], bestCards = pos.legal.filter(c => sol[c] === best);
   const right = mine === best, cost = best - mine;
   const head = right
-    ? `<p class="dr-ok"><b>Right.</b> ${cardText(DR.pick)} takes ${base + best} tricks for ${side}, the most there are.</p>`
-    : `<p class="dr-bad"><b>${cardText(DR.pick)} costs ${cost} trick${cost > 1 ? 's' : ''}.</b> It takes ${base + mine} tricks for ${side}; ${bestCards.length === 1 ? `${cardText(bestCards[0])} takes` : bestCards.length <= 4 ? `${sortForHand(bestCards).map(cardText).join(' ')} take` : 'the best cards take'} ${base + best}.</p>`;
+    ? `<p class="tr-ok"><b>Right.</b> ${cardText(DR.pick)} takes ${base + best} tricks for ${side}, the most there are.</p>`
+    : `<p class="tr-bad"><b>${cardText(DR.pick)} costs ${cost} trick${cost > 1 ? 's' : ''}.</b> It takes ${base + mine} tricks for ${side}; ${bestCards.length === 1 ? `${cardText(bestCards[0])} takes` : bestCards.length <= 4 ? `${sortForHand(bestCards).map(cardText).join(' ')} take` : 'the best cards take'} ${base + best}.</p>`;
   return `<div class="bp-res">${head}<p>${atTable}</p>
-    <table class="bp-cmp dr-cards"><tr><th class="num">Tricks</th><th>Cards</th></tr>${drCardsHTML(sol, pos, base)}</table>
+    <table class="bp-cmp tr-cards"><tr><th class="num">Tricks</th><th>Cards</th></tr>${drCardsHTML(sol, pos, base)}</table>
     <p class="note">Tricks for ${side} in the whole board, double dummy (every hand known), after each card. ${right ? `Learned after ${DR.LEARNED} right in a row.` : 'This problem comes back.'}</p>${btns}</div>`;
 }
 
@@ -542,11 +542,11 @@ function drBidDrop() {
 function drBidRender(it, quiet) {
   const info = drEl('drInfo'), tab = drEl('drTable'), box = drEl('drResult'), auc = drEl('drAuction');
   const r = drRec(it.rec), h = r.h, you = r.seat, before = h.auction.slice(0, it.i), d = new Date(r.date);
-  info.innerHTML = `<p class="dr-head"><b>Bidding</b> · board ${esc(h.board)}, ${esc(d.toLocaleDateString())}${r.mode !== 'practice' ? ` (${esc(r.mode)})` : ''}<br>
+  info.innerHTML = `<p class="tr-head"><b>Bidding</b> · board ${esc(h.board)}, ${esc(d.toLocaleDateString())}${r.mode !== 'practice' ? ` (${esc(r.mode)})` : ''}<br>
     Dealer ${SEAT_NAME[h.dealer]}, ${vulText(h.vul)}. You are ${SEAT_NAME[you]}.${DR.pick ? '' : ' <b>What do you bid?</b>'}</p>`;
   tab.innerHTML = DR.pick ? '' : `<div class="bp-hand">${typeof bpHandHTML === 'function' ? bpHandHTML(h.hands[you]) : sortForHand(h.hands[you]).map(cardText).join(' ')}</div><div class="dr-bbox"></div>`;
   if (!DR.pick) drBidBox();
-  auc.innerHTML = `<div class="dr-auc">${auctionGridHTML(drView(before, DR.pick ? 'done' : 'auction'), before, h.dealer, h.vul, you)}</div><p class="note">Tap a call for what it means.</p>`;
+  auc.innerHTML = `<div class="tr-auc">${auctionGridHTML(drView(before, DR.pick ? 'done' : 'auction'), before, h.dealer, h.vul, you)}</div><p class="note">Tap a call for what it means.</p>`;
   box.innerHTML = DR.pick ? drBidResultHTML(it, r) : '';
   drRenderScore();
   if (!quiet) drRenderProgress();
@@ -585,8 +585,8 @@ function drBidResultHTML(it, r) {
   const res = (c) => c ? `${contractHTML(c, true)} ${resultText(c, dd[c.declarer][c.strain])}` : 'Passed out';
   const tableC = finalContract(h.auction), tableNS = drDDScore(tableC, dd, h.vul);
   const head = b.right
-    ? `<p class="dr-ok"><b>Right.</b> ${pick === it.rcall ? `The robots bid ${C(it.rcall)} too.` : `The robots bid ${C(it.rcall)}; with yours they reach a contract as good.`}</p>`
-    : `<p class="dr-bad"><b>The robots bid ${C(it.rcall)}.</b> After your ${C(pick)} they bid on to ${res(b.mine.contract)}, ${imps(b.diff)} worse double dummy.</p>`;
+    ? `<p class="tr-ok"><b>Right.</b> ${pick === it.rcall ? `The robots bid ${C(it.rcall)} too.` : `The robots bid ${C(it.rcall)}; with yours they reach a contract as good.`}</p>`
+    : `<p class="tr-bad"><b>The robots bid ${C(it.rcall)}.</b> After your ${C(pick)} they bid on to ${res(b.mine.contract)}, ${imps(b.diff)} worse double dummy.</p>`;
   const row = (who, cl, means, c, ns, cls) => `<tr class="${cls || ''}"><td>${who}</td><td>${C(cl)}</td><td class="note">${redSym(esc(means || ''))}</td><td>${res(c)}</td><td class="num">${sgn(sg * ns)}</td></tr>`;
   const rows = [row('Robots', it.rcall, drMeans(h, i, it.rcall, b.ralert), b.rob.contract, b.rob.ns, 'bp-diff')];
   const same = (x, y) => (x && x.level) === (y && y.level) && (x && x.strain) === (y && y.strain) && (x && x.declarer) === (y && y.declarer) && (x && x.doubled) === (y && y.doubled);
@@ -594,13 +594,13 @@ function drBidResultHTML(it, r) {
   rows.push(row('At the table', it.card, drMeans(h, i, it.card), tableC, tableNS));
   const par = typeof parScore === 'function' ? parScore(dd, h.vul) : null, o = h.other;
   const hand = s => `<div><div class="lbl">${SEAT_NAME[s]}${s === r.seat ? ' · You' : ''}</div>${rowsHTML(h.hands[s], [], s)}</div>`;
-  const grid = (au, label) => { const v = drView([], 'done'); return `<details class="dr-tricks"><summary>${label}</summary><div class="dr-auc">${auctionGridHTML(v, au.slice(), h.dealer, h.vul, r.seat)}</div></details>`; };
+  const grid = (au, label) => { const v = drView([], 'done'); return `<details class="tr-tricks"><summary>${label}</summary><div class="tr-auc">${auctionGridHTML(v, au.slice(), h.dealer, h.vul, r.seat)}</div></details>`; };
   return `<div class="bp-res">${head}
     <p>At the table you bid ${C(it.card)}, and the board cost ${imps(it.loss)} against the robots' call.</p>
     <table class="bp-cmp dr-bcmp"><tr><th></th><th>Call</th><th>Means</th><th>Contract</th><th class="num">You</th></tr>${rows.join('')}</table>
     <p class="note">Robots${rows.length > 2 ? ' and You now' : ''}: the robots bid on from there for all four hands. Contracts are played double dummy (every hand known); the score is your side's.${par ? ` Par: ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sgn(par.scoreNS)}.` : ''}${o ? ` Robot table: ${o.contract ? contractHTML(o.contract, true) + ' ' + resultText(o.contract, o.declTricks) : 'passed out'}.` : ''}</p>
     ${grid(b.rob.auction, 'The robots\' auction')}${pick !== it.rcall ? grid(b.mine.auction, 'The robots\' auction after your call') : ''}${grid(h.auction, 'The auction at the table')}
-    <div class="replay dr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}<div class="tr"><span class="lbl">${contractHTML(tableC, true)}</span></div>${hand('E')}<div></div>${hand('S')}<div></div></div></div>
+    <div class="replay tr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}<div class="tr"><span class="lbl">${contractHTML(tableC, true)}</span></div>${hand('E')}<div></div>${hand('S')}<div></div></div></div>
     <p class="note">${b.right ? `Learned after ${DR.LEARNED} right in a row.` : 'This problem comes back.'}</p>
     <div class="row"><button class="btn primary" data-drnext="1">Next</button><button class="btn" data-drrec="1">Hand record</button></div></div>`;
 }

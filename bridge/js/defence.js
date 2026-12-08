@@ -202,7 +202,7 @@ function dfRender() {
   const p = DF.p, c = p.contract, you = p.seat, partner = partnerOf(you), done = DF.phase === 'done';
   const need = DF_TARGET(c), left = Math.max(0, need - p.won.def);
   const trickNo = p.tricks.filter(x => x.cards.length === 4).length + 1;
-  info.innerHTML = `<p class="df-head">${DF.rev ? '<span class="note">Review: a problem you missed before.</span><br>' : ''}${contractHTML(c)}, ${vulText(p.vul)}. You are ${SEAT_NAME[you]}, defending.<br>
+  info.innerHTML = `<p class="tr-head">${DF.rev ? '<span class="note">Review: a problem you missed before.</span><br>' : ''}${contractHTML(c)}, ${vulText(p.vul)}. You are ${SEAT_NAME[you]}, defending.<br>
     Trick ${trickNo}. The defence has ${p.won.def} trick${p.won.def === 1 ? '' : 's'}, declarer ${p.won.decl}; you need ${need} to beat it${p.won.def ? ` (${left} more)` : ''}.<br>
     ${done ? '' : '<b>Find the best card.</b>'}</p>`;
   info.innerHTML += done ? '' : dfCountHTML(p);
@@ -210,17 +210,17 @@ function dfRender() {
   const lab = s => `<div class="lbl">${SEAT_NAME[s]} · ${s === you ? 'You' : s === 'N' ? 'Dummy' : s === 'S' ? 'Declarer' : 'Partner'}</div>`;
   const hand = s => {
     const cards = rem(s), seen = done || s === you || s === 'N';
-    if (!seen) return `<div class="df-hid">${lab(s)}<div class="note">${cards.length} cards</div></div>`;
-    return `<div class="${s === you && !done ? 'df-mover' : ''}">${lab(s)}${rowsHTML(cards, s === you && !done ? p.legal : [], s)}</div>`;
+    if (!seen) return `<div class="tr-hid">${lab(s)}<div class="note">${cards.length} cards</div></div>`;
+    return `<div class="${s === you && !done ? 'tr-mover' : ''}">${lab(s)}${rowsHTML(cards, s === you && !done ? p.legal : [], s)}</div>`;
   };
   const cur = p.tricks.length && p.tricks[p.tricks.length - 1].cards.length < 4 ? p.tricks[p.tricks.length - 1].cards : [];
   const shown = cur.concat(DF.pick ? [{ seat: you, card: DF.pick }] : []);
-  const centre = shown.length ? `<div class="tr cmp">${shown.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.card === DF.pick ? 'df-you' : '', 'tabindex="-1"')}</div>`).join('')}</div>`
+  const centre = shown.length ? `<div class="tr cmp">${shown.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.card === DF.pick ? 'tr-you' : '', 'tabindex="-1"')}</div>`).join('')}</div>`
     : `<div class="tr"><span class="lbl">You lead</span></div>`;
-  tab.innerHTML = `<div class="replay df-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
+  tab.innerHTML = `<div class="replay tr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
   const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: p.auction, phase: 'done' };
   auc.style.minHeight = '';
-  setHTML(auc, `<div class="df-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, you)}</div>${trTricksHTML(DF_K, p)}`); // the same before and after the answer: not rebuilt (perf14)
+  setHTML(auc, `<div class="tr-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, you)}</div>${trTricksHTML(DF_K, p)}`); // the same before and after the answer: not rebuilt (perf14)
   box.innerHTML = done ? trResultHTML(DF_K) : '';
 }
 // Declarer's HCP range from both sides' bidding (the robots' system), each narrowed by the other: { dlo, dhi } (dlo > dhi:
@@ -248,7 +248,7 @@ function dfCountHTML(p) {
   const a = pl(k.played.S, 'Declarer'), b = pl(k.played.P, 'Partner');
   if (a || b) li.push([a, b].filter(Boolean).join(' '));
   for (const o of k.outs) li.push(`${o.seat === 'S' ? 'Declarer' : 'Partner'} showed out of ${sy(o.suit)} at trick ${o.trick}.`);
-  return `<details class="df-count"><summary>Count the hand</summary><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+  return `<details class="tr-count"><summary>Count the hand</summary><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
 }
 
 if (typeof module !== 'undefined') module.exports = { dfProbClean, dfMissClean, dfMissAdd, dfMissGrade, dfMissPick, dfMissDue: trMissDue, dfMissId: trMissId, dfMissText, DF_MISS, dfRange, dfGroupOf, DF_GROUPS, dfCount, dfClasses: trClasses, dfLine: trLine, dfNatural: trNatural, dfAuction: trAuction, dfTurn: trTurn, dfTry: trTry, dfWon: trWon, dfJob: trJob, dfKind, dfSampled: (...a) => trSampled(DF_OPTS, ...a), dfFind, dfMake, dfRobotWrong: trRobotWrong, DF_OPTS, DF_MARGIN: TR_MARGIN, DF_LESSON };

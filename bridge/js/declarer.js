@@ -247,7 +247,7 @@ function dcRender() {
   const p = DC.p, c = p.contract, mover = p.seat, done = DC.phase === 'done';
   const need = 6 + c.level, left = Math.max(0, need - p.won.decl);
   const trickNo = p.tricks.filter(x => x.cards.length === 4).length + 1;
-  info.innerHTML = `<p class="dc-head">${DC.rev ? '<span class="note">Review: a problem you missed before.</span><br>' : ''}${contractHTML(c)}, ${vulText(p.vul)}. You are declarer (South).<br>
+  info.innerHTML = `<p class="tr-head">${DC.rev ? '<span class="note">Review: a problem you missed before.</span><br>' : ''}${contractHTML(c)}, ${vulText(p.vul)}. You are declarer (South).<br>
     Trick ${trickNo}. You have ${trN(p.won.decl, 'trick')}, the defence ${p.won.def}; you need ${need}${p.won.decl ? ` (${left} more)` : ''}.<br>
     ${done ? '' : `<b>Find the best card ${mover === 'N' ? 'from dummy' : 'from your hand'}.</b>`}</p>`;
   info.innerHTML += done ? '' : dcCountHTML(p);
@@ -255,17 +255,17 @@ function dcRender() {
   const lab = s => `<div class="lbl">${SEAT_NAME[s]} · ${s === 'S' ? 'You' : s === 'N' ? 'Dummy' : 'Defender'}${s === mover && !done ? ' · to play' : ''}</div>`;
   const hand = s => {
     const cards = rem(s), seen = done || s === 'S' || s === 'N';
-    if (!seen) return `<div class="dc-hid">${lab(s)}<div class="note">${cards.length} cards</div></div>`;
-    return `<div class="${s === mover && !done ? 'dc-mover' : ''}">${lab(s)}${rowsHTML(cards, s === mover && !done ? p.legal : [], s)}</div>`;
+    if (!seen) return `<div class="tr-hid">${lab(s)}<div class="note">${cards.length} cards</div></div>`;
+    return `<div class="${s === mover && !done ? 'tr-mover' : ''}">${lab(s)}${rowsHTML(cards, s === mover && !done ? p.legal : [], s)}</div>`;
   };
   const cur = p.tricks.length && p.tricks[p.tricks.length - 1].cards.length < 4 ? p.tricks[p.tricks.length - 1].cards : [];
   const shown = cur.concat(DC.pick ? [{ seat: mover, card: DC.pick }] : []);
-  const centre = shown.length ? `<div class="tr cmp">${shown.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.card === DC.pick ? 'dc-you' : '', 'tabindex="-1"')}</div>`).join('')}</div>`
+  const centre = shown.length ? `<div class="tr cmp">${shown.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.card === DC.pick ? 'tr-you' : '', 'tabindex="-1"')}</div>`).join('')}</div>`
     : `<div class="tr"><span class="lbl">${mover === 'N' ? 'Dummy leads' : 'You lead'}</span></div>`;
-  tab.innerHTML = `<div class="replay dc-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
+  tab.innerHTML = `<div class="replay tr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
   const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: p.auction, phase: 'done' };
   auc.style.minHeight = '';
-  setHTML(auc, `<div class="dc-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${trTricksHTML(DC_K, p)}`); // the same before and after the answer: not rebuilt (perf14)
+  setHTML(auc, `<div class="tr-auc">${auctionGridHTML(view, p.auction.slice(), p.dealer, p.vul, 'S')}</div>${trTricksHTML(DC_K, p)}`); // the same before and after the answer: not rebuilt (perf14)
   box.innerHTML = done ? trResultHTML(DC_K) : '';
 }
 // "Count your tricks": what declarer can know now, folded away until asked for
@@ -288,7 +288,7 @@ function dcCountHTML(p) {
   const a = pl(k.played.W, 'West'), b = pl(k.played.E, 'East');
   if (a || b) li.push([a, b].filter(Boolean).join(' '));
   for (const o of k.outs) li.push(`${SEAT_NAME[o.seat]} showed out of ${trSuit(o.suit)} at trick ${o.trick}.`);
-  return `<details class="dc-count"><summary>Count your tricks</summary><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+  return `<details class="tr-count"><summary>Count your tricks</summary><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
 }
 
 if (typeof module !== 'undefined') module.exports = { dcProbClean, dcMissClean, dcMissAdd, dcMissGrade, dcMissPick, dcMissDue: trMissDue, dcMissId: trMissId, dcMissText, DC_MISS, dcRange, dcGroupOf, DC_GROUPS, dcCount, dcClasses: trClasses, dcLine: trLine, dcNatural: trNatural, dcAuction: trAuction, dcTurn: trTurn, dcTry: trTry, dcWon: trWon, dcJob: trJob, dcKind, dcSampled: (...a) => trSampled(DC_OPTS, ...a), dcFind, dcMake, dcRobotWrong: trRobotWrong, dcTrumpsOut, DC_OPTS, DC_MARGIN: TR_MARGIN, DC_LESSON };

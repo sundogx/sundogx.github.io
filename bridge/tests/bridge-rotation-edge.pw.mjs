@@ -75,7 +75,7 @@ try {
   }
 
   await lastHeart.tap({ timeout: 3000 });
-  check(await page.locator('#dfResult .df-ok').isVisible() && await page.evaluate(() => DF.pick === 'H7'),
+  check(await page.locator('#dfResult .tr-ok').isVisible() && await page.evaluate(() => DF.pick === 'H7'),
     'tapping the last heart at 320 px displays the result for that card');
   check(!errors.length, `no page errors${errors.length ? ' — ' + errors.join(' | ') : ''}`);
 } finally {

@@ -66,7 +66,7 @@ for (const vp of ['phone', 'desktop']) {
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-drills-problem.png`), fullPage: true });
   // a wrong answer: the card played at the table
   await tap(`#drTable .rk.play[data-play="${pos.played}"]`);
-  await page.waitForSelector('#drResult .dr-cards', { timeout: 10000 });
+  await page.waitForSelector('#drResult .tr-cards', { timeout: 10000 });
   const wrong = await page.evaluate(() => ({ txt: document.getElementById('drResult').textContent, st: drS().st, it: drS().items.find(x => x.k === DR.cur.k) }));
   check(/costs \d trick/.test(wrong.txt) && /At the table you played/.test(wrong.txt) && wrong.st.n === 1 && wrong.st.good === 0 && wrong.it.box === 0 && wrong.it.tries === 1, `${vp}: wrong answer: cost shown, graded (${wrong.txt.slice(0, 90)}…)`);
   check(await overflow() <= 0, `${vp}: no sideways scrolling with the answer (${await overflow()})`);
@@ -82,7 +82,7 @@ for (const vp of ['phone', 'desktop']) {
   const best = await page.evaluate(() => { const p = drPosition(drRec(DR.cur.rec).h, DR.cur.i), m = Math.max(...p.legal.map(c => DR.sol[c])); return { k: DR.cur.k, card: p.legal.find(c => DR.sol[c] === m) }; });
   check(best.k !== k1 || first.n === 1, `${vp}: N shows another problem`);
   await tap(`#drTable .rk.play[data-play="${best.card}"]`);
-  await page.waitForSelector('#drResult .dr-ok', { timeout: 10000 });
+  await page.waitForSelector('#drResult .tr-ok', { timeout: 10000 });
   const right = await page.evaluate(() => ({ st: drS().st, it: drS().items.find(x => x.k === DR.cur.k) }));
   check(right.st.good === 1 && right.st.streak === 1 && right.it.box === 1 && right.it.due > Date.now() + 3600e3, `${vp}: right answer: box 1, back in a day`);
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-drills-right.png`), fullPage: true });

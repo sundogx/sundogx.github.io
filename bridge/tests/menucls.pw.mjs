@@ -59,7 +59,7 @@ for (const vp of ['phone', 'desktop']) {
     await page.waitForFunction(() => DF.phase === 'ask' && !!DF.p, null, { timeout: 30000 });
     const tops = await page.evaluate(() => {
       const view = { seats: { N: { kind: 'robot' }, E: { kind: 'robot' }, S: { kind: 'robot' }, W: { kind: 'robot' } }, auction: [], phase: 'done' };
-      const box = document.querySelector('#dfAuction .df-auc'), bids = ['1C', '1D', '1H', '1S', '1N', '2C', '2D', '2H', '2S', '2N', '3C', '3D', '3H', '3S', '3N', '4C', '4D', '4H', '4S', '4N', '5C'];
+      const box = document.querySelector('#dfAuction .tr-auc'), bids = ['1C', '1D', '1H', '1S', '1N', '2C', '2D', '2H', '2S', '2N', '3C', '3D', '3H', '3S', '3N', '4C', '4D', '4H', '4S', '4N', '5C'];
       const out = [];
       for (const [n, dealer] of [[4, 'W'], [9, 'N'], [13, 'S'], [16, 'W'], [17, 'W'], [15, 'S'], [20, 'W'], [21, 'W'], [21, 'S'], [24, 'W']]) {
         const seats = 'WNES', s0 = seats.indexOf(dealer), au = [...Array(n)].map((_, i) => ({ by: seats[(s0 + i) % 4], call: i < n - 3 ? bids[i] : 'P' }));
