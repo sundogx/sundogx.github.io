@@ -198,11 +198,12 @@ document.addEventListener('click', e => {
   if (!e.target.closest) return;
   if (e.target.closest('[data-progress]')) { Progress.show(); return; }
   const go = e.target.closest('[data-proggo]'); if (!go) return;
-  const fn = window[go.dataset.proggo];
+  const name = go.dataset.proggo, fn = window[name];
   if (go.dataset.progkind) try { localStorage.setItem('bridge-dr-kind', go.dataset.progkind); } catch (er) { }
-  if (typeof fn !== 'function') return;
+  if (typeof fn !== 'function' && typeof window.lazyOpen !== 'function') return;
   closeModal();
-  fn();
+  // a screen whose file hasn't run yet (index.html's perf15 loader) opens once it has
+  if (typeof window.lazyOpen === 'function') window.lazyOpen(name); else if (typeof fn === 'function') fn();
 });
 // The session's first date format loads the browser's date data (~29 ms at 4x CPU, perf28): done once in idle time
 // after this file loads, so opening the window doesn't pay it. /* feature: convworker29 */

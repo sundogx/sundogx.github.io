@@ -4,6 +4,13 @@ Object.assign(globalThis, require('../js/engine.js'));
 const B = require('../js/bots.js');
 // load bidding.js as the page does (its functions as globals): describeCall is not exported for the server
 require('./lib/vmload.js').loadPage('bidding.js');
+// the workers' explanations (trainer.js trDescs, leadtrainer.js ltCallDescs) go into callDescriptions' cache (js/render.js),
+// so they must be its readings: by the calls alone, not a robot's own alert (round 39: a judgement double's reason differed)
+const { trDescs } = require('../js/trainer.js');
+Object.defineProperty(globalThis, 'localStorage', { value: undefined, configurable: true, writable: true }); // leadtrainer.js reads it (try/catch); Node's own warns
+require('./lib/vmload.js').loadPage('leadtrainer.js');
+const pageDescs = (auction, vul) => { const c = auction.map(({ by, call }) => ({ by, call })), ms = auctionMetas(c, vul); return JSON.stringify(c.map((a, i) => ({ text: describeCall(c, i, vul, ms), alert: (ms[i] && ms[i].alert) || null }))); };
+let judged = 0;
 const N = +process.argv[2] || 1000, SHOW = +process.argv[3] || 0;
 let calls = 0, problems = 0;
 const bad = (...a) => { problems++; if (problems <= 20) console.log('problem:', ...a); };
@@ -12,6 +19,10 @@ for (let g = 0; g < N; g++) {
   const n = g + 1, dealer = boardDealer(n), vul = boardVul(n), hands = deal(), auction = [];
   while (!auctionOver(auction) && auction.length < 40) { const s = auctionTurn(dealer, auction); const r = B.botCall(hands[s], s, dealer, auction, vul); auction.push({ call: r.call, by: s, alert: r.alert }); }
   const line = auction.map(x => x.call).join(' ');
+  if (auction.some(x => x.alert && /^Penalty: expects to beat \d/.test(x.alert))) judged++;
+  const pd = pageDescs(auction, vul);
+  if (JSON.stringify(trDescs(auction, vul)) !== pd) bad('trDescs differs from callDescriptions', line);
+  if (JSON.stringify(ltCallDescs(auction, vul)) !== pd) bad('ltCallDescs differs from callDescriptions', line);
   let d;
   try { d = describeAuction(auction, vul); } catch (e) { bad('throws', line, e.message); continue; }
   auction.forEach((a, i) => {
@@ -62,5 +73,5 @@ for (const [line, re] of FIXED) {
   if (!re.test(d || '')) bad('fixed auction', line, JSON.stringify(d), 'wanted', String(re));
 }
 if (shown.length) console.log(shown.join('\n'));
-console.log(`describe: ${N} auctions, ${calls} robot calls, ${FIXED.length} fixed auctions, ${problems} problems`);
+console.log(`describe: ${N} auctions (${judged} with a judgement double), ${calls} robot calls, ${FIXED.length} fixed auctions, ${problems} problems`);
 if (problems) process.exit(1);

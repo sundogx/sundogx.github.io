@@ -33,13 +33,16 @@ for (const vp of VPS) {
       if (!(await page.$('#modalRoot .modal'))) break; // the button left the window: stop poking it
     }
   };
-  const st = () => ev(() => typeof T !== 'undefined' && T && { phase: T.phase, turn: turnSeat(T), me: mySeat(T), tricks: T.play.tricks.length, decl: T.contract && T.contract.declarer, modal: !!document.querySelector('#modalRoot .modal') });
-  // play on in code as the user would (robot choices for our seats), until done or stopAt(s)
+  const st = () => ev(() => typeof T !== 'undefined' && T && { phase: T.phase, turn: turnSeat(T), me: mySeat(T), tricks: T.play.tricks.length, calls: T.auction.length, cur: T.play.tricks.reduce((n, x) => n + x.cards.length, 0), decl: T.contract && T.contract.declarer, modal: !!document.querySelector('#modalRoot .modal') });
+  // play on in code as the user would (robot choices for our seats), until done or stopAt(s). The budget is for a
+  // stall: it starts again at each call or card (on a busy machine the robots are slow, but a hang still fails), with
+  // 4x the budget in all (round 39)
   const playOn = async (stopAt = () => false, budget = 60000) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < budget) {
+    const t00 = Date.now(); let t0 = t00, last = '';
+    while (Date.now() - t0 < budget && Date.now() - t00 < 4 * budget) {
       const s = await st(); if (!s) { await sleep(200); continue; }
       if (s.phase === 'done' || stopAt(s)) return s;
+      const k = [s.phase, s.calls, s.tricks, s.cur].join(); if (k !== last) { last = k; t0 = Date.now(); }
       if (s.modal) { await closeM(); continue; }
       await ev(() => {
         const m = mySeat(T), P = { N: 'S', S: 'N', E: 'W', W: 'E' }, ts = turnSeat(T);
@@ -49,7 +52,7 @@ for (const vp of VPS) {
       }).catch(e => errs.push(`[${vp} ${step}] playOn: ${e.message.split('\n')[0]}`));
       await sleep(150);
     }
-    check(false, `${vp}: playOn budget at ${step}`); return st();
+    check(false, `${vp}: playOn budget at ${step} (${Date.now() - t0 >= budget ? 'no call or card for ' + budget / 1000 + ' s' : 'over ' + 4 * budget / 1000 + ' s in all'})`); return st();
   };
   await page.goto(base); await page.waitForFunction(() => typeof me !== 'undefined' && me.id); await sleep(800);
   // the hooks see a thrown error, an unhandled rejection and console.error (then those are taken back out)

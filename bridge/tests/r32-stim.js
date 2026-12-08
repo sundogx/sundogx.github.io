@@ -1,5 +1,5 @@
 // (round 32 dec32) copy of tests/r19-stim.js; the leak report also splits the declaring side by cards left and by rule within each kind of decision.
-// OLDOFF=a,b: BOT_OFF for the old heuristic (with BASE=js/bots.js: OLDOFF=trlead,holdup,roll is the shipped code without
+// OLDOFF=a,b: BOT_OFF for the old heuristic (with BASE=js/bots.js: OLDOFF=roll is the shipped code without
 // the rollouts). (round 19 copy of tests/r18-stim.js: env ROLL_*=x set globalThis.ROLL_* (js/bots.js botRollout knobs); reports
 // the rollout's calls, cards played and decisions changed per board, and its time per call)
 // (round 18 copy of tests/heurstim.js: SIDE=decl|def plays only the base and that side's playout, half the time)
@@ -152,7 +152,7 @@ if (isMainThread) {
           const kind = pos === 0 ? '' : suitOf(card) === suitOf(tr.cards[0].card) ? ' follow' : ct.strain !== 'N' && suitOf(card) === ct.strain ? ' ruff' : ' discard';
           leaks.push(['side ' + side, loss], [`${side} ${st} ${posName}${kind}`, loss], [`${side} ${st} why=${why}`, loss]);
           if (why === 'roll') { // (round 32) the rollout's card against the heuristic's own (BOT_OFF roll), in double-dummy tricks
-            globalThis.BOT_OFF = ['trlead', 'holdup', 'roll']; globalThis.BOT_EXP = NEWEXP; const rc = NEWB.botPlay(t, s); globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = undefined;
+            globalThis.BOT_OFF = ['roll']; globalThis.BOT_EXP = NEWEXP; const rc = NEWB.botPlay(t, s); globalThis.BOT_OFF = undefined; globalThis.BOT_EXP = undefined;
             if (r[rc] != null) leaks.push([`${side} ${st} ${posName}${kind} roll gain over rc (loss = rc's minus roll's)`, r[card] - r[rc]]);
           }
           if (side === 'decl') { const lf = 13 - t.play.tricks.length; leaks.push([`${side} ${st} ${posName}${kind} left=${lf}`, loss], [`${side} ${st} ${posName}${kind} why=${why}`, loss]); } // (round 32)

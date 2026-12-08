@@ -20,7 +20,7 @@ const G = await import(pathToFileURL(resolve(root, process.env.GAME || 'src/game
 const cpu = process.env.CPU === 'thread' ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1e3; } : () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e3; };
 let warmMs = 0;
 if (process.env.WARM !== '0') { const { warmRobots } = await import(pathToFileURL(resolve(root, 'src/warm.js')).href); const a = cpu(); warmRobots(G, +(process.env.WARMB || 1), process.env.WARMN ? +process.env.WARMN : undefined, +(process.env.WARMA || 1), process.env.WARMROLL != null ? +process.env.WARMROLL : undefined, process.env.WARMC ? process.env.WARMC.split('/').map(Number) : undefined); warmMs = cpu() - a; }
-const off = globalThis.BOT_OFF || ['trlead', 'holdup']; // (js/bots.js BOT_DEFAULT_OFF)
+const off = globalThis.BOT_OFF || [];
 G.setMe({ id: 'h', name: 'H' });
 const t = G.newTable({ name: 'cpu', priv: false, local: false });
 for (const s of G.SEATS) t.seats[s] = { kind: 'robot' };

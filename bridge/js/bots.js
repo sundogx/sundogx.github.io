@@ -3,111 +3,15 @@ if (typeof require !== 'undefined' && typeof SEATS === 'undefined') Object.assig
 if (typeof require !== 'undefined' && typeof botCall === 'undefined') Object.assign(globalThis, require('./bidding.js'));
 if (typeof require !== 'undefined' && typeof botLead === 'undefined') Object.assign(globalThis, require('./leads.js'));
 // ---- Card play ----
-function botPlayOld(t, seat) {
-  // t: table state; seat: seat whose card is chosen (may be dummy when declarer is robot)
-  const c = t.contract, play = t.play, hands = t.hands;
-  const trump = c.strain === 'N' ? null : c.strain;
-  const legal = legalPlays(hands, play, c, seat);
-  if (legal.length === 1) return legal[0];
-  const my = remainingHand(hands, play, seat);
-  const partner = partnerOf(seat);
-  const dummy = partnerOf(c.declarer);
-  const dummyVisible = play.tricks.length > 0 && play.tricks[0].cards.length > 0;
-  const known = new Set([...playedCards(play), ...my]);
-  if (dummyVisible) remainingHand(hands, play, dummy).forEach(x => known.add(x));
-  const onDeclSide = sameSide(seat, c.declarer);
-  if (onDeclSide) remainingHand(hands, play, partner).forEach(x => known.add(x));
-  const ourCards = new Set(onDeclSide ? [...my, ...remainingHand(hands, play, partner)] : my);
-  const isMaster = card => { // no unseen higher card in the suit
-    const s = suitOf(card);
-    for (let r = rankOf(card) + 1; r < 13; r++) { const x = s + RANKS[r]; if (!known.has(x) || (!ourCards.has(x) && !playedCards(play).has(x))) return false; }
-    return true;
-  };
-  const low = arr => arr.slice().sort((a, b) => rankOf(a) - rankOf(b))[0];
-  const high = arr => arr.slice().sort((a, b) => rankOf(b) - rankOf(a))[0];
-  const bySuit = s => legal.filter(x => suitOf(x) === s);
-  const discard = () => {
-    // throw lowest card from the weakest non-trump suit
-    const cands = SUITS.filter(s => s !== trump && bySuit(s).length);
-    const pool = cands.length ? cands : SUITS.filter(s => bySuit(s).length);
-    pool.sort((a, b) => hcp(bySuit(a)) - hcp(bySuit(b)) || bySuit(b).length - bySuit(a).length);
-    return low(bySuit(pool[0]));
-  };
-  const trick = currentTrick(play);
-
-  // --- Leading ---
-  if (!trick || trick.cards.length === 0) {
-    const first = play.tricks.length === 0;
-    if (first && !onDeclSide) {
-      // opening lead: partner's suit, else sequence, else longest (vs NT) / safe (vs suit)
-      const pBids = t.auction.filter(a => a.by === partner && /^[1-7][CDHS]$/.test(a.call)).map(a => a.call[1]);
-      for (const s of pBids.reverse()) if (bySuit(s).length) { const h = bySuit(s); return h.length <= 2 || /[AK]/.test(h[0][1]) && h[1] && rankOf(h[0]) - rankOf(h[1]) === 1 ? high(h) : low(h); }
-      for (const s of SUITS) { const h = bySuit(s).sort((a, b) => rankOf(b) - rankOf(a)); if (h.length >= 2 && rankOf(h[0]) >= 10 && rankOf(h[0]) - rankOf(h[1]) === 1 && s !== trump) return h[0]; }
-      if (trump) {
-        const single = SUITS.find(s => s !== trump && bySuit(s).length === 1 && hcp(bySuit(s)) === 0 && bySuit(trump).length > 0);
-        if (single) return bySuit(single)[0];
-        const safe = SUITS.filter(s => s !== trump && bySuit(s).length && !bySuit(s).some(x => x[1] === 'A'));
-        if (safe.length) { safe.sort((a, b) => bySuit(b).length - bySuit(a).length); const h = bySuit(safe[0]); return h.length === 2 ? high(h) : low(h); }
-      }
-      const s = SUITS.filter(x => x !== trump && bySuit(x).length).sort((a, b) => bySuit(b).length - bySuit(a).length)[0] || suitOf(legal[0]);
-      const h = bySuit(s); return h.length >= 4 ? h.sort((a, b) => rankOf(b) - rankOf(a))[3] : h.length === 2 ? high(h) : low(h);
-    }
-    if (onDeclSide && trump) {
-      // draw trumps while defenders still hold some
-      const outstanding = [];
-      for (const r of RANKS) { const x = trump + r; if (!known.has(x)) outstanding.push(x); }
-      if (outstanding.length && bySuit(trump).length) {
-        const masters = bySuit(trump).filter(isMaster);
-        return masters.length ? high(masters) : low(bySuit(trump));
-      }
-    }
-    const masters = legal.filter(x => isMaster(x) && (!trump || x[0] !== trump || onDeclSide));
-    if (masters.length) return high(masters);
-    // lead low from longest non-trump suit
-    const s = SUITS.filter(x => x !== trump && bySuit(x).length).sort((a, b) => bySuit(b).length - bySuit(a).length)[0] || suitOf(legal[0]);
-    return low(bySuit(s));
-  }
-
-  // --- Following ---
-  const led = suitOf(trick.cards[0].card);
-  const winSeat = trickWinner(trick, c.strain);
-  const winCard = trick.cards.find(x => x.seat === winSeat).card;
-  const pos = trick.cards.length; // 1 = second hand, 3 = last
-  const beats = card => {
-    const ws = suitOf(winCard), s = suitOf(card);
-    if (s === ws) return rankOf(card) > rankOf(winCard);
-    return trump && s === trump && ws !== trump;
-  };
-  const partnerWinning = winSeat === partner;
-  const following = suitOf(legal[0]) === led && legal.every(x => suitOf(x) === led);
-  if (following) {
-    const winners = legal.filter(beats);
-    if (partnerWinning && (pos === 3 || isMaster(winCard))) return low(legal);
-    if (!winners.length) return low(legal);
-    if (pos === 3) return low(winners);
-    if (pos === 1) { const m = winners.filter(isMaster); return m.length && !onDeclSide ? low(legal) : (m.length ? low(m) : low(legal)); }
-    // third hand: play high enough
-    const m = winners.filter(isMaster);
-    return m.length ? low(m) : high(winners);
-  }
-  // void in led suit
-  if (trump && bySuit(trump).length && !(partnerWinning && (pos === 3 || isMaster(winCard)))) {
-    const ruffs = bySuit(trump).filter(beats);
-    if (ruffs.length) return low(ruffs);
-  }
-  return discard();
-}
-
-
 const FIN_SHARE = 0.45; // declarer's third hand finesses only if the second hand has at least this share of the opponents' high cards
-// measured as neutral or harmful against the previous heuristic (tests/heurstim.js). (rolldef, the defenders' rollouts,
-// was off in round 19: flat at ROLL_CARDS 150, +0.017 +- 0.016 IMPs a board; round 22, at 200: +0.062 +- 0.013 (20,000
-// boards) and +0.044 +- 0.019 (10,000), and against a double-dummy declarer (tests/r19-vsdd.js) -0.019 +- 0.027: on.)
+// BOT_OFF k (test knob): switch feature k off, to measure it. Settled features have no knob (round 39 folded them, and
+// dropped the experiments measured as no gain: hold-up, trump-lead score, signal readings, p2fin, d23). (rolldef, the
+// defenders' rollouts: round 22, at ROLL_CARDS 200, +0.062 +- 0.013 IMPs a board (20,000 boards), and against a
+// double-dummy declarer (tests/r19-vsdd.js) -0.019 +- 0.027: on.)
 // (round 30) BOT_OFF rolldecl / rolldef also stop that side's second-hand follow rollouts (rollfol: those alone).
-const BOT_DEFAULT_OFF = ['trlead', 'holdup'];
-const OFF = k => ((typeof globalThis !== 'undefined' && globalThis.BOT_OFF) || BOT_DEFAULT_OFF).includes(k);
-const EXP = k => typeof globalThis !== 'undefined' && !!globalThis.BOT_EXP && globalThis.BOT_EXP.includes(k); // experiments (tests/heurstim.js NEWEXP)
-// ---- Card play v2: finesses, hold-ups, covering honours, ruffing in the short hand, signals ----
+const OFF = k => !!globalThis.BOT_OFF && globalThis.BOT_OFF.includes(k);
+const EXP = k => !!globalThis.BOT_EXP && globalThis.BOT_EXP.includes(k); // BOT_EXP 'end': the endgame search and rollouts off a server table (tests)
+// ---- Card play v2: finesses, covering honours, ruffing in the short hand, signals ----
 // Weights of the features in swF (a defender's lead after the opening lead), dsF (a discard), dlF (the declaring side's
 // lead) and flF (following suit; only the groups listed, side + seat 1|2 + n|s), by contract kind: fitted with
 // tests/heurfit.js (ridge regression, x10) to the average of the double-dummy result and a heuristic play-out (Y=mix).
@@ -123,15 +27,22 @@ const BOT_SWITCH_W = { NT: [1.23, 0.18, 2.04, 1.16, 0, 0.06, 2.04, 0, 0, -0.32, 
 // ridge lam 500) with three new features (dmSingleRuff, trumpDmShort, trumpDeclVoid). false keeps the round 18 weights.
 const SW_REFIT37 = true;
 if (SW_REFIT37) BOT_SWITCH_W.suit = [0.2, 0, 0.1, 0.1, -1.9, 0.2, 0.7, -2.2, -0.3, -0.1, 0, 0.4, 0.1, -0.1, 0.6, 0.1, 0.7, -0.9, 0.1, 0.2, -0.7, -0.2, 0.9, -0.3, -0.4, 0.1, 1.4, -0.4, 0.5, -0.6, 0, -0.3, 0, 0.3, 0.8, 0.4];
-const BOT_DLEAD_NAMES = ['rule', 'trump', 'trumpOppLeft', 'trumpNone', 'partnerRuffs', 'shortRuffs', 'oppRuffs', 'sure', 'gain', 'lost', 'myMasters', 'cashSure', 'oppLen', 'shortFirst', 'towardTenace', 'ruffRisk', 'crossruff', 'len', 'noHonour', 'toPartner', 'trumpShort', 'givesTrick', 'partnerMasters', 'trumpLong', 'trumpKillsRuff', 'ruffLoser', 'sideDevFirst', 'trumpOkLosers', 'loserIn', 'trumpWithDev'];
-const BOT_DLEAD_W = { NT: [0.7, 0, 0, 0, 0, 0, 0, 0.8, 0.9, -0.8, 0.4, 1, -0.5, 0, 0.9, 0, 0, 0.1, 1, 0.6, 0, -2.7, -0.1, 0, 0, 0, 0, 0, 0, 0], suit: [0.7, -0.64, 0.88, -1.42, 1.34, 0.16, -1.61, 0.46, 0.66, 0.26, 0.14, 0.18, 0.05, -0.23, 0.35, -1.36, 0.23, -0.15, 0.5, 0.02, -0.65, -0.67, 0.18, -0.09, -1.09, 0.52, -0.42, 0.22, -0.58, -0.47] };
+const BOT_DLEAD_NAMES = ['rule', 'trump', 'trumpOppLeft', 'trumpNone', 'partnerRuffs', 'shortRuffs', 'oppRuffs', 'sure', 'gain', 'lost', 'myMasters', 'cashSure', 'oppLen', 'shortFirst', 'towardTenace', 'ruffRisk', 'crossruff', 'len', 'noHonour', 'toPartner', 'trumpShort', 'givesTrick', 'partnerMasters', 'trumpLong', 'trumpKillsRuff', 'ruffLoser', 'sideDevFirst', 'trumpOkLosers', 'loserIn', 'trumpWithDev', 'trumpCtrl', 'longEstab', 'lastEntryP', 'lastEntryM'];
+const BOT_DLEAD_W = { NT: [0.7, 0, 0, 0, 0, 0, 0, 0.8, 0.9, -0.8, 0.4, 1, -0.5, 0, 0.9, 0, 0, 0.1, 1, 0.6, 0, -2.7, -0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], suit: [0.7, -0.64, 0.88, -1.42, 1.34, 0.16, -1.61, 0.46, 0.66, 0.26, 0.14, 0.18, 0.05, -0.23, 0.35, -1.36, 0.23, -0.15, 0.5, 0.02, -0.65, -0.67, 0.18, -0.09, -1.09, 0.52, -0.42, 0.22, -0.58, -0.47, 0, 0, 0, 0] };
+// (round 38) DL_REFIT38: BOT_DLEAD_W.suit refit (tests/r18-hfdump.js KINDS=lead SKIPLATE=7, 24,000 boards; tests/r18-fit.js
+// Y=roll, ridge toward the old weights, lam 10000) with four new features: trumpCtrl (a trump lead while we hold the top
+// trump), longEstab (a side suit of 7+ cards to develop whose long hand has an entry outside it), lastEntryP / lastEntryM
+// (the suit holds the last masters partner / I have outside trumps). Fits to DD (Y=w0.5, w0.3) lost against heuristic
+// defenders; NT refits gained nothing (NT kept). false keeps the round 18 weights (the new features then weigh 0).
+const DL_REFIT38 = true;
+if (DL_REFIT38) BOT_DLEAD_W.suit = [0.56, -0.5, 0.91, -1.31, 1.06, 0.11, -1.57, 0.35, 0.58, 0.19, 0.06, 0.18, 0.03, -0.28, 0.38, -1.28, 0.12, -0.15, 0.42, -0.23, -0.56, -0.77, 0.16, -0.1, -0.99, 0.47, -0.4, 0.18, -0.4, -0.49, 0.07, 0.15, -0.16, -0.27];
 const BOT_FOLLOW_NAMES = ['rule', 'low', 'wins', 'sureWin', 'overtake', 'above', 'honour', 'rank', 'coverHonour', 'setNow', 'nextBeats', 'endgame', 'unblock', 'finesse1', 'secondWin', 'honourDoubleton', 'high', 'ourLead', 'finFew', 'finMany', 'fin2Few'];
 const BOT_FOLLOW_W = { decl1n: [-0.8, -0.8, 1.8, 2.8, 0, 0.9, -1.1, -0.5, 2.2, 2.8, 0, 0.4, 1.4, 0.8, -1, 0.5, -2.4, 0, -0.6, 0.8, 0.3], decl1s: [0, -0.7, 1.1, 1.9, 0, 0.5, -0.6, -0.4, 1.5, 1.9, 0, 0.7, 0.7, 0.6, -0.8, 0.5, -1.1, 0, 0.1, 0.5, -0.1], def1n: [0.4, -0.3, 3, 5.6, 0, 0.2, 0.4, -2.1, 0.6, 0.3, 1, 0.2, 0, -0.2, -2.6, 0.2, -0.6, 0, -1.8, 0.6, -0.5], def1s: [0.1, -0.3, 1.7, 3.2, 0, 0.3, 0.1, -1, 1.7, 0.3, 0.9, 0.4, 0, -0.3, -1.4, 0.5, -0.5, 0, 0, 0.2, -0.7], def2n: [2.4, -1.5, 2.4, 10.4, -6.1, 0.3, 2.1, -3.1, 0, 0.9, -0.5, 1.9, 0, 3.6, 0, 1, -0.1, 0, -1.9, 2.6, 2], def2s: [0.9, -0.3, 2.8, 7.7, -5.2, -0.1, 1.8, -1.9, 0, 1, 0, 0.4, 0, 1.1, 0, 0.2, -0.2, 0, -0.8, 1.8, -0.2] };
 // (round 38) FL_REFIT38: BOT_FOLLOW_W refit on follow decisions dumped with eqBeat and eqBeatDecl on (tests/r18-hfdump.js
 // KINDS=follow, 40,000 boards; tests/r18-fit.js Y=w0.5, ridge toward the old weights, lam 500). Only decl1s and def2n
 // gained held out; the other groups keep BOT_FOLLOW_W. tests/r32-stim.js, 80,000 boards a side on 4 seeds: declarer
 // +0.010 +- 0.003 IMPs/board (+0.003 +- 0.001 tricks), defenders +0.010 +- 0.003 (+0.004 +- 0.001). r19-vsdd K 12,
-// 200 boards a side: decl +0.065 +- 0.053, def +0.051 +- 0.029. false keeps the old weights (BOT_EXP 'flr38': on).
+// 200 boards a side: decl +0.065 +- 0.053, def +0.051 +- 0.029. false keeps the old weights.
 const FL_REFIT38 = true;
 const BOT_FOLLOW_W38 = { decl1s: [0.2, -1.1, 1.6, 2.7, 0, 0.4, 0.8, -1, 1.8, 2.7, 0, 0.6, 0.5, 0.8, -1.2, 0.2, -1.2, 0, -0.2, 0.6, 0], def2n: [1.4, -1.2, 2.5, 10.5, -4.4, 0.1, 2.4, -2.5, 0, 1.2, -0.2, 1.5, 0, 2.4, 0, 0.7, -0.9, 0, -2.1, 1.9, 1.3] };
 const BOT_DISCARD_W = { declNT: [-0.2, 0.6, -0.3, 0.1, -0.3, 0.1, 0.3, -1, 0, -1.1, 0, 0, 0, 0.1, 0.1, 0.1, 0], declSuit: [-0.1, 0.1, 0, 0.1, -0.3, 0.1, -0.2, -0.6, 1, -0.3, 0, 0, 0, 0.1, 0.1, 0.3, 0], defNT: [0.1, 0.3, -0.4, 0, 0, 0, 0.5, -1.2, 0, -0.3, 0.2, 0, -0.1, 0.4, 0.1, 0.8, 0], defSuit: [-0.1, 0.3, -0.1, 0, 0, 0, 0.2, -0.7, 0.9, -0.4, 0, 0.2, 0, 0.1, 0, 0.3, 0] };
@@ -230,15 +141,22 @@ function botPlay(t, seat, want) {
 // vs K 6, IMPs a board: +0.032 +- 0.018 (d32c 8k), +0.027 +- 0.016 (d32d 10k), +0.036 +- 0.017 (d32e 10k); tricks +0.009
 // +- 0.004. K 8: +0.033 +- 0.016 (d32c). Flat or worse: margin ROLL_M 0.25, ROLL_NC 4, third-hand follow rollouts
 // (ROLL_FPOS 12), trick-1 follow rollouts at the follows' 300 cards (ROLL_CARDS1 below). See HANDOFF-r32-dec32.md.
-const ROLL_K = 10, ROLL_CARDS = 600, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 0;
+// (round 39 roll39) ROLL_CARDS 600 -> 800 (12-card leads 5 -> 7 layouts, 10-11 cards up to K). tests/r32-stim.js NEWEXP=end
+// OLDEXP=end SIDE=decl vs 600, IMPs a board (tricks): +0.033 +- 0.024 (s39a 6k), +0.039 +- 0.019 (s39b 10k), +0.016 +- 0.019
+// (s39c 10k), pooled ~+0.029 +- 0.011 (+0.006 +- 0.003). 1000: +0.022 +- 0.028 and r32-alarmcpu max up to 8.3 ms (busy machine): no.
+// Fewer candidates for more layouts (ROLL_NC 2, K 14): -0.030 +- 0.038. See HANDOFF-r39-roll39.md.
+const ROLL_K = 10, ROLL_CARDS = 800, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 0;
 // (round 29 defroll29) The defenders' switches (two hidden hands, declarer's among them) gain from more layouts: ROLL_KD 5
 // layouts within ROLL_CARDSD 500 cards from a pool of ROLL_POOLD 64 (declarer's leads keep K 3 / 300 / 32). tests/r19-stim.js
 // SIDE=def against 3 / 300 / 32: +0.058 / +0.083 / +0.055 / +0.065 IMPs a board (+- 0.023, 4 seeds of 8-10k boards; pool 32:
 // +0.06 / +0.06 / +0.03). No better: 7 layouts / 700 cards, 10 / 1000, margin ROLL_MD 0.5 or 1, all four suits as candidates
 // (NC 4: -0.06), adding partner's opening-lead suit or dummy's shortest suit (rarely not already a candidate), DD finish
 // from 4 or 6 cards (ROLL_DDD 4: -0.04, 6: -0.02). Rollout CPU (r23-warmcmp CPU=thread): p95 1.7 -> 2.3 ms, max 2.9 -> 4.0.
-// Test knobs (defenders only): ROLL_KD, ROLL_CARDSD, ROLL_POOLD, ROLL_NCD, ROLL_DDD, ROLL_DCAND ('p', 'd').
-const ROLL_KD = 5, ROLL_CARDSD = 500, ROLL_POOLD = 64;
+// Test knobs (defenders only): ROLL_KD, ROLL_CARDSD, ROLL_POOLD, ROLL_NCD, ROLL_DDD.
+// (round 39 roll39) ROLL_KD 5 -> 7, ROLL_CARDSD 500 -> 700. tests/r32-stim.js NEWEXP=end OLDEXP=end SIDE=def vs 5 / 500, IMPs a
+// board: +0.032 +- 0.025 (s39a 6k), +0.022 +- 0.019 (s39b 10k), +0.041 +- 0.018 (s39c 10k), pooled ~+0.032 +- 0.012 (tricks
+// +0.009 +- 0.002); r32-alarmcpu p95 / max unchanged. KD 8 with 2 candidates (ROLL_NCD 2): -0.010 +- 0.030.
+const ROLL_KD = 7, ROLL_CARDSD = 700, ROLL_POOLD = 64;
 // (round 32 sw32) The defenders' rollouts carry almost no double-dummy signal (tests/r32-swdiag.js: their changes are neutral in
 // DD tricks; even heuristic play-outs on the real layout recover only ~1/4 of what the best of the three candidates would),
 // so a candidate's rollout value now adds the fitted switch weights' score against the heuristic's card as a prior:
@@ -251,6 +169,9 @@ const ROLL_KD = 5, ROLL_CARDSD = 500, ROLL_POOLD = 64;
 // Not better: double dummy straight after each candidate at 8-card leads (3 layouts, ~18k nodes a call: -0.011 +- 0.014),
 // DD finish from 6 cards. No CPU cost (a few dot products). Test knobs: ROLL_PRN, ROLL_PRS (0: off), ROLL_MD.
 const ROLL_PRIOR = { N: 1, S: 1 };
+// (round 39 leak39) ROLL_PRD: the same prior for declarer's leads (the fitted lead weights' score, IMPs a layout a unit; 0: off).
+// tests/r39-leakmap.js: declarer's rollout changes lose double-dummy tricks against the heuristic's card. See HANDOFF-r39-leak39.md.
+const ROLL_PRD = 0;
 const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
 // (round 30 play30) Following at 8-12 cards left, where tests/r30-defprobe.js found the heuristic's next biggest double-dummy
 // losses after the leads: in second hand (ROLL_FPOS '1') the heuristic's card against the lowest, the cheapest card that
@@ -258,8 +179,8 @@ const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
 // play-outs as the leads (ROLL_KF 5 layouts within ROLL_CARDSF 300 cards, margin ROLL_MF 0.5 IMPs a layout). tests/r19-stim.js
 // against main, 6,000 boards a seed: declarer +0.089 / +0.104 / +0.106 (+- 0.025), defenders +0.042 / +0.080 / +0.049
 // (+- 0.026). Third hand lost (declarer -0.034, defenders -0.026 +- 0.02): not used; margins 0.25 / 1 no different.
-// Declarer's discards (ROLL_FDISC: positions, the lowest card of each other suit as candidates): see HANDOFF-r30-play30.md.
-// BOT_OFF rollfol: off. ROLL_FSIDE: 'd' declarer, 'f' defenders (test knob). ROLL_FDISCD: the defenders' discards (flat).
+// Discards (the lowest card of each other suit as candidates): flat, removed in round 39 (see HANDOFF-r30-play30.md).
+// BOT_OFF rollfol: off. ROLL_FSIDE: 'd' declarer, 'f' defenders (test knob).
 const ROLL_CARDSF = 300, ROLL_KF = 5, ROLL_MF = 0.5;
 // (round 32 dec32) Dummy's card at trick 1 (second hand, 13 cards: the only follow with 13 cards left, since the leads
 // come after the opening lead) the same way, within ROLL_CARDS1 = 600 cards (as a lead's budget, so no dearer than the
@@ -284,7 +205,7 @@ const ROLL_LPEN = 3, ROLL_ELPEN = 3;
 // +0.008 / +0.013 / -0.020, +- 0.020). CPU (tests/r32-alarmcpu.mjs): no invocation over 8 ms.
 const ROLL_THIRD = 1, ROLL_CARDS3 = 600, ROLL_K3 = 8, ROLL_M3 = 1.5;
 const rollThird = (onDecl, pos) => pos === 2 && onDecl && !OFF('rollfol') && !!(globalThis.ROLL_THIRD != null ? +globalThis.ROLL_THIRD : ROLL_THIRD);
-const rollFolOn = (onDecl, pos) => rollThird(onDecl, pos) || !OFF('rollfol') && (typeof pos === 'number' ? String(globalThis.ROLL_FPOS || '1') : onDecl ? String(globalThis.ROLL_FDISC || 'none') : String(globalThis.ROLL_FDISCD || 'none')).includes(String(pos).slice(-1)) && String(globalThis.ROLL_FSIDE || 'df').includes(onDecl ? 'd' : 'f');
+const rollFolOn = (onDecl, pos) => rollThird(onDecl, pos) || !OFF('rollfol') && String(globalThis.ROLL_FPOS || '1').includes(String(pos)) && String(globalThis.ROLL_FSIDE || 'df').includes(onDecl ? 'd' : 'f');
 const ROLL_FIXED = 12, ROLL_LAY = 1, ROLL_WARM = 0, ROLL_RAMP = 0, ROLL_COLD = 150;
 let botRollStats = { calls: 0, cards: 0, changed: 0, ms: 0, max: 0, tries: 0 };
 const bpNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -306,7 +227,7 @@ function bpDealer(pool, out, hidden, n0, n1, rand) {
   };
 }
 function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its budget (END_ROLLFB)
-  if (t.local && !EXP('rollpage')) return null; // (rollpage: in the page too, for tests)
+  if (t.local) return null;
   const play = t.play, c = t.contract, hands = t.hands;
   if (!play.tricks.length) return null; // after the opening lead only
   const tr0 = currentTrick(play), pos = tr0 ? tr0.cards.length : 0;
@@ -317,12 +238,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   let cands, prior = null;
   if (pos) { // (round 30) following: the heuristic's card against the lowest, the cheapest winner and the highest
     const led = tr0.cards[0].card[0], fs = my.filter(x => x[0] === led);
-    if (!rollFolOn(onDecl, fs.length ? pos : 'x' + pos)) return null;
-    if (!fs.length) { // (experiment) a discard or ruff: the lowest card of each other suit, longest suits first
-      const by = SUITS.filter(su => su !== rc[0]).map(su => my.filter(x => x[0] === su)).filter(a => a.length).sort((a, b) => b.length - a.length);
-      cands = [rc, ...by.map(a => a.reduce((m, x) => rankOf(x) < rankOf(m) ? x : m))].slice(0, +globalThis.ROLL_NF || 3);
-    } else {
-    if (fs.length < 2) return null;
+    if (fs.length < 2 || !rollFolOn(onDecl, pos)) return null;
     const gone = new Set(), cl = []; for (const tr of play.tricks) if (tr.cards.length === 4) for (const pc of tr.cards) gone.add(pc.card); // (completed tricks only: a card on the table splits a run)
     for (const x of fs.slice().sort((a, b) => rankOf(a) - rankOf(b))) { // one card of each run of equals
       const y = cl[cl.length - 1]; let eq = !!y;
@@ -333,8 +249,6 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     const beat = cl.find(x => { const tt = tr0.cards; let w = tt[0]; for (const pc of tt) if (pc.card[0] === w.card[0] ? rankOf(pc.card) > rankOf(w.card) : (c.strain !== 'N' && pc.card[0] === c.strain)) w = pc; return w.card[0] === led ? rankOf(x) > rankOf(w.card) : false; });
     cands = [rc];
     for (const x of [cl[0], beat, cl[cl.length - 1]]) if (x && !cands.includes(x) && cands.length < (+globalThis.ROLL_NF || 3)) cands.push(x);
-    }
-    if (cands.length < 2) return null;
   } else {
   const kind = onDecl ? 'lead' : 'switch', st = bpStash;
   // (= botPlayH(t, seat, kind) when botPlay's own botPlayH call was the last one, which kept them: speed). Only botPlay may
@@ -346,14 +260,8 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const others = F.opts.filter(o => suitOf(o.card) !== suitOf(rc)).map(o => ({ card: o.card, v: W ? bpDot(o.f, W) : 0 })).sort((a, b) => b.v - a.v);
   const nc = onDecl ? (+globalThis.ROLL_NC || ROLL_NC) : (+globalThis.ROLL_NCD || +globalThis.ROLL_NC || ROLL_NC);
   cands = [rc, ...others.slice(0, nc - 1).map(o => o.card)];
-  { const kp = c.strain === 'N' ? globalThis.ROLL_PRN : globalThis.ROLL_PRS, lam = onDecl ? 0 : kp != null ? +kp : ROLL_PRIOR[c.strain === 'N' ? 'N' : 'S']; // (round 32) the fitted weights' score as a prior, lam IMPs a layout a unit
+  { const kp = c.strain === 'N' ? globalThis.ROLL_PRN : globalThis.ROLL_PRS, lam = onDecl ? +(globalThis.ROLL_PRD || ROLL_PRD) : kp != null ? +kp : ROLL_PRIOR[c.strain === 'N' ? 'N' : 'S']; // (round 32) the fitted weights' score as a prior, lam IMPs a layout a unit
     if (lam && W) { const o0 = F.opts.find(o => suitOf(o.card) === suitOf(rc)), v0 = o0 ? bpDot(o0.f, W) : 0; prior = cands.map((x, i) => i ? lam * (others[i - 1].v - v0) : 0); } }
-  if (!onDecl && globalThis.ROLL_DCAND) { // (experiment) also partner's suit (the opening lead's) / the suit dummy is shortest in
-    const ex = [], opl = play.tricks[0].cards[0];
-    if (/p/.test(globalThis.ROLL_DCAND) && opl.seat === partnerOf(seat)) ex.push(suitOf(opl.card));
-    if (/d/.test(globalThis.ROLL_DCAND)) { const dr = remainingHand(hands, play, dummy), tr = c.strain; let bs = null, bn = 99; for (const su of SUITS) { if (su === tr) continue; const n = dr.filter(x => suitOf(x) === su).length; if (n < bn) { bn = n; bs = su; } } if (bs) ex.push(bs); }
-    for (const su of ex) { if (cands.some(x => suitOf(x) === su)) continue; const o = others.find(o => suitOf(o.card) === su); if (o) cands.push(o.card); }
-  }
   }
   if (cands.length < 2) return null;
   const visible = new Set([seat, dummy]); if (onDecl) visible.add(decl);
@@ -372,7 +280,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
   const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (+globalThis.ROLL_CARDSF || ROLL_CARDSF)) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
-  const E = rollE(onDecl, left);
+  const E = rollE(onDecl);
   const per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
   const K = warm ? 1 : Math.min((rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (+globalThis.ROLL_KF || ROLL_KF)) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (K < (warm ? 1 : 2)) return null;
@@ -419,10 +327,8 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
   return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior);
 }
-// the cards a hand holds when a play-out's double-dummy finish starts (ROLL_DDREL: the defenders' finish starts that many cards
-// below the decision's; test knob)
-function rollE(onDecl, left) {
-  if (!onDecl && globalThis.ROLL_DDREL != null) return Math.max(1, left - +globalThis.ROLL_DDREL);
+// the cards a hand holds when a play-out's double-dummy finish starts
+function rollE(onDecl) {
   return !onDecl && globalThis.ROLL_DDD != null ? +globalThis.ROLL_DDD : globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : ROLL_DD;
 }
 // Plays each candidate in each layout (the hidden hands' whole 13 cards: the cards they played plus the layout's) and
@@ -434,9 +340,9 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
   const wu = !!globalThis.ROLL_WARMUP; // (src/warm.js: not counted)
   if (!wu) botRollStats.calls++;
   const tm0 = bpNow();
-  const U = globalThis.ROLL_U || 'imp', ri = cands.indexOf(rc);
+  const ri = cands.indexOf(rc);
   const val = cands.map(() => 0);
-  const E = rollE(onDecl, left), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = (!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT;
+  const E = rollE(onDecl), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = (!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT;
   let nd = 0; // (nodes so far)
   for (const h of lays) {
     const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
@@ -455,9 +361,9 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
       }
       if (d < 0) { for (; j > 0; j--) { const s2 = playTurn(p2, c); applyPlay(p2, c, s2, botPlayH(t2, s2)); } d = bpTricksWon(p2, c).decl; }
       if (!wu) botRollStats.cards += 4 * left - 1 - pos - j;
-      return U === 'tricks' ? (onDecl ? d : 13 - d) : (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
+      return (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
     });
-    for (let i = 0; i < cands.length; i++) val[i] += U === 'imp' ? toImps(res[i] - res[ri]) : res[i] - res[ri];
+    for (let i = 0; i < cands.length; i++) val[i] += toImps(res[i] - res[ri]);
   }
   if (prior) for (let i = 0; i < cands.length; i++) val[i] += (prior[i] || 0) * lays.length;
   let best = ri, bs = M * lays.length;
@@ -487,7 +393,12 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
 // (round 31 roll31) END_NODES 15000 -> 25000 (CPU freed in round 30). tests/r19-stim.js vs 15000 (declarer / defenders):
 // 20000 +0.044 +- 0.010 / +0.016 +- 0.009 (s31a 8k), +0.011 +- 0.009 / +0.017 +- 0.008 (s31b 10k); 25000 +0.064 +- 0.012 /
 // +0.044 +- 0.011 (s31a); 30000 +0.084 +- 0.014 / +0.057 +- 0.013 (s31a) but per-step CPU p99 ~5 ms. src/warm.js warms at the same budget.
-const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 25000, END_NODES_PAGE = 30000, END_POOL = 256; // (round 36 infer36: END_POOL 96 -> 256 with ROLL_PMIN, see HANDOFF-r36-infer36.md)
+// (round 39 roll39) END_NODES 25000 -> 35000. tests/r32-stim.js NEWEXP=end OLDEXP=end vs 25000, IMPs a board (tricks): declarer
+// +0.022 +- 0.011 / +0.012 +- 0.008 / +0.013 +- 0.010 (s39a 6k, s39b, s39c 10k; pooled ~+0.015 +- 0.005, tricks +0.006 +- 0.001),
+// defenders +0.008 +- 0.011 / +0.016 +- 0.008 / +0.017 +- 0.008 (pooled ~+0.015 +- 0.005, tricks +0.004 +- 0.001). 30000:
+// declarer +0.014 +- 0.006, defenders +0.005 +- 0.005 (2 seeds). 45000: +0.026 / +0.040 (+- 0.012, s39a) but r32-alarmcpu p95 +50%
+// and 6-14 alarms over 5 ms. tests/r32-alarmcpu.mjs (ac1, ac2): p95 1.7 -> 2.1 ms, max ~unchanged (the first moves of a board).
+const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 35000, END_NODES_PAGE = 30000, END_POOL = 256; // (round 36 infer36: END_POOL 96 -> 256 with ROLL_PMIN, see HANDOFF-r36-infer36.md)
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24; // (round 12) the page's limits (globals END_PT, END_PN, END_PL: harness knobs)
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
 // (round 36 end36) At 7 cards the search solves fewer than END_MINL layouts within END_NODES in about a quarter of the
@@ -508,17 +419,18 @@ const ROLL_LIMX = 0, ROLL_PMIN = 256;
 function endLimits(auction, seat, vul) {
   const key = (vul || '') + ':' + seat + ':' + auction.map(a => a.by + a.call).join(' ') + ':' + JSON.stringify([globalThis.BID_OFF, globalThis.BID_K, globalThis.ROLL_LIMX]); // (the bidding's test knobs too)
   let k = endLimCache.get(key);
-  if (!k) { k = endLimits0(auction, seat, vul); if (endLimCache.size > 64) endLimCache.clear(); endLimCache.set(key, k); }
-  return k;
-}
-function endLimits0(auction, seat, vul) { // js/ddplay.js is loaded with this file in the page, its workers and the server bundle
+  if (k) return k;
+  // (js/ddplay.js is loaded with this file in the page, its workers and the server bundle)
   const D = typeof ddAuctionLimits === 'function' ? { ddAuctionLimits, ddEndXpen, DD_LIMX: typeof DD_LIMX !== 'undefined' ? DD_LIMX : null } : (() => { const req = require; return req('./ddplay.js'); })();
   // (round 36 infer36) ROLL_LIMX: the DD sampler's readings (DD_LIMX) here too, so a hand that stayed silent after
   // partner's preempt or weak two may hold up to 15 HCP, not 7 (with 7, 60-80% of the real hands misfit: tests/r36-limfit.js)
   const lx = globalThis.ROLL_LIMX != null ? +globalThis.ROLL_LIMX : ROLL_LIMX;
-  const k = D.ddAuctionLimits(auction, seat, vul, true, true, lx && D.DD_LIMX ? D.DD_LIMX : {});
+  k = D.ddAuctionLimits(auction, seat, vul, true, true, lx && D.DD_LIMX ? D.DD_LIMX : {});
   // (round 17) a defender's penalty double of the final contract: no trump or HCP minimum from the double (DD_XPEN, DD_XPENH)
-  return OFF('endXpen') ? k : D.ddEndXpen(auction, seat, vul, k);
+  k = D.ddEndXpen(auction, seat, vul, k);
+  if (endLimCache.size > 64) endLimCache.clear();
+  endLimCache.set(key, k);
+  return k;
 }
 // botEndgame's pool of P layouts (round 22, out of botEndgame so this loop is compiled on its own: speed), dealt as
 // bpDealer's deal1 would (the same rand() calls and the same split of the shuffled cards), each kept only as the first
@@ -675,11 +587,10 @@ function botEndgame(t, seat, rc) {
     lays = r.lays; LM = r.LM;
   }
   // (round 11) the solves of this decision share one transposition table (the same side and trumps: a position's
-  // bounds hold whatever layout it came from), so more layouts fit in the budget; BOT_OFF ett: off
-  const ttShare = OFF('ett') ? null : {};
+  // bounds hold whatever layout it came from), so more layouts fit in the budget
+  const ttShare = {};
   // (round 12) the tricks after a card, as win() steps up or down from a guess (the heuristic card's count on the
-  // last layout, or this layout's for the other cards): a binary search costs log2(tricks left) solves; BOT_OFF evs
-  const step = !OFF('evs');
+  // last layout, or this layout's for the other cards): a binary search costs log2(tricks left) solves
   let guess = -1;
   const stepVal = (S, v, got) => {
     let r = S.win(v - got);
@@ -704,7 +615,7 @@ function botEndgame(t, seat, rc) {
       h2[P.i] &= ~P.bit;
       const S = claimSolver({ h: h2, trump: P.trump, leader: P.leader, cur: P.cur }, side, Math.max(1, budget - nodes), ttShare);
       let v;
-      if (i === ri) { if (step && guess >= got) v = stepVal(S, Math.min(guess, got + left), got); else { v = S.value(); if (v !== null) v += got; } if (v !== null) guess = v; }
+      if (i === ri) { if (guess >= got) v = stepVal(S, Math.min(guess, got + left), got); else { v = S.value(); if (v !== null) v += got; } if (v !== null) guess = v; }
       else v = stepVal(S, base, got); // up or down from the heuristic card's count, one trick at a time
       nodes += S.nodes();
       if (v === null) { ok = false; break; }
@@ -811,19 +722,12 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   const pCards = onDeclSide ? bpRem(hands[partner], mk, 38) : (seat === dummy ? [] : (partner === dummy ? dummyCards : []));
   if (!onDeclSide) for (const x of pCards) mk[BP_IX(x)] |= 36;
   const low = bpLow, high = bpHigh, of = bpOf, ofN = bpOfN; // (module-level helpers: no closures made per call, speed)
-  const unseenAbove = card => { // unseen cards higher than `card` in its suit
-    const s = suitOf(card), b = BP_SUIT_IX[s] * 13, out = [];
-    for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 4)) out.push(BP_CARD[b + r]);
-    return out;
-  };
+  // how many ranks of suit s between lo and hi (both left out) have no mark m: m 4 unseen, m 3 neither played nor ours
+  const nFree = (s, m, lo = -1, hi = 13) => { let n = 0; for (let r = lo + 1, b = BP_SUIT_IX[s] * 13; r < hi; r++) if (!(mk[b + r] & m)) n++; return n; };
   // (round 31) mtop: per suit the highest rank neither played nor ours (-1: none), made at the first question (the marks
   // don't change after the top of the call): a card is a master when no such rank is above it; speed
   let mtop = null;
-  const unseenAboveN = card => { // = unseenAbove(card).length (no list made; speed)
-    const b = BP_SUIT_IX[suitOf(card)] * 13;
-    let n = 0; for (let r = rankOf(card) + 1; r < 13; r++) if (!(mk[b + r] & 4)) n++;
-    return n;
-  };
+  const unseenAboveN = card => nFree(card[0], 4, rankOf(card)); // unseen cards higher than `card` in its suit
   const nMaster = arr => { let n = 0; for (let i = 0; i < arr.length; i++) if (isMaster(arr[i])) n++; return n; }; // = arr.filter(isMaster).length
   const isMaster = card => { // no higher card outside our side
     const si = BP_SUIT_IX[card[0]];
@@ -831,31 +735,15 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     if (mtop === null) mtop = bpMtop(mk);
     return mtop[si] <= rankOf(card);
   };
-  const oppTrumpsLeft = () => {
-    if (!trump) return 0;
-    const b = BP_SUIT_IX[trump] * 13;
-    let n = 0; for (let r = 0; r < 13; r++) if (!(mk[b + r] & 3)) n++;
-    return n;
-  };
+  const oppTrumpsLeft = () => trump ? nFree(trump, 3) : 0;
   // signals: partner's first discard/follow in each suit (high spot = encourage)
   const signals = {};
-  // (round 36 sig36) EXP 'sigrel': read partner's signal relative to the cards partner could hold (off: see HANDOFF-r36-sig36.md)
-  const sigRel = !onDeclSide && EXP('sigrel');
-  let partnerPlayed = null;
-  if (sigRel) { partnerPlayed = new Uint8Array(52); for (const tr of play.tricks) for (const pc of tr.cards) if (pc.seat === partner) partnerPlayed[BP_IX(pc.card)] = 1; }
   if (!onDeclSide) for (const tr of play.tricks) {
     const ledS = suitOf(tr.cards[0].card);
     for (let j = 1; j < tr.cards.length; j++) { const pc = tr.cards[j]; if (pc.seat !== partner) continue;
       const s = suitOf(pc.card);
       if (signals[s] !== undefined) continue;
       if (s !== ledS || tr.cards[0].seat === seat) signals[s] = rankOf(pc.card) >= 5 ? 1 : -1; // 7 or higher encourages
-      // (round 36 sig36, EXP sigrel) a high spot reads as encouraging only if partner can hold a lower card of the suit:
-      // one not seen (in this hand, dummy or played by another seat) or one partner played later. Else it was the lowest.
-      if (sigRel && signals[s] === 1) {
-        let lower = false;
-        for (let r = rankOf(pc.card) - 1, b = BP_SUIT_IX[s] * 13; r >= 0 && !lower; r--) if (!(mk[b + r] & 4) || partnerPlayed[b + r]) lower = true;
-        if (!lower) signals[s] = -1;
-      }
     }
   }
   const trick = currentTrick(play);
@@ -894,6 +782,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     }
     return oppSh[who];
   };
+  const defToSet = () => 8 - c.level - bpTricksWon(play, c).def; // the defenders' tricks still needed to beat the contract
   // a defender's sure winner: a master that neither declarer (known void) nor dummy (void) can ruff
   const defSure = x => isMaster(x) && (!trump || x[0] === trump || (!(voidIn(decl, x[0]) && !voidIn(decl, trump)) && !(dummyUp && ofN(dummyCards, x[0]) === 0 && ofN(dummyCards, trump))));
 
@@ -937,7 +826,6 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   };
   // cashing winners in a suit where partner is shorter and holds a master: lead low to it (high from the short side first)
   const cashIn = x => {
-    if (OFF('unbl2')) return x;
     const su = suitOf(x), mine = of(my, su), oth = of(pCards, su);
     if (!oth.length || oth.length >= mine.length) return x;
     const top = high(oth), lo = low(mine);
@@ -956,10 +844,10 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           const T = info[trump];
           const ourTop = Math.max(T.A.length ? rankOf(T.A[0]) : -1, T.B.length ? rankOf(T.B[0]) : -1);
           // ruff losers in the short trump hand
-          if (!OFF('ruff') && (T.O.length || !OFF('ruff2')) && T.B.length > 0 && T.B.length < T.A.length) {
+          if (T.B.length > 0 && T.B.length < T.A.length) {
             for (const s of SUITS) if (s !== trump && !info[s].B.length && info[s].A.length && !info[s].A.every(isMaster)) return R('ruffShort', low(info[s].A));
             // partner has a singleton: cash the master (ours or partner's) to make the void, when we have losers to ruff
-            if (!OFF('mkvoid')) for (const s of SUITS) {
+            for (const s of SUITS) {
               const I = info[s];
               if (s === trump || I.B.length !== 1 || I.A.length < 2 || I.A.slice(1).every(isMaster)) continue;
               if (isMaster(I.B[0]) && rankOf(low(I.A)) < rankOf(I.B[0])) return R('mkVoid', low(I.A));
@@ -967,7 +855,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
             }
           }
           // draw trumps, but leave the opponents' trumps that are higher than all of ours
-          if (T.O.length && (OFF('leaveT') || T.O.some(x => rankOf(x) < ourTop))) {
+          if (T.O.some(x => rankOf(x) < ourTop)) {
             if (T.A.length) {
               const m = T.A.filter(isMaster);
               if (m.length) return R('drawTrump', cashIn(high(m)));
@@ -975,13 +863,14 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
               if (solid(T.A[0])) return R('drawTrumpSeq', T.A[0]);
               // (round 17) not the lowest when a higher trump of ours tops a sequence (KJT874: the J forces, low loses to the 9):
               // the lowest such card. Fresh seed r17dt2, 20,000 boards, server budget: decl +0.009 +- 0.004 IMPs/board.
-              if (!OFF('dtSolid')) { const sq = T.A.filter(x => x !== low(T.A) && solid(x)); if (sq.length) return R('drawTrumpSolid', low(sq)); }
+              const sq = T.A.filter(x => x !== low(T.A) && solid(x));
+              if (sq.length) return R('drawTrumpSolid', low(sq));
               return R('drawTrumpLow', low(T.A));
             }
             for (const s of SUITS) if (s !== trump && info[s].A.length && info[s].B.some(isMaster)) return R('toDrawTrump', low(info[s].A));
           }
         }
-        if (sure >= need || OFF('dev')) return null; // enough winners: cash them (below), short hand first
+        if (sure >= need) return null; // enough winners: cash them (below), short hand first
         // not enough: develop the suit that gains the most tricks, rather than cashing winners
         let best = null, gain = 0;
         for (const s of SUITS) {
@@ -1002,20 +891,19 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       const declRule = () => {
         const other = pCards;
         const masters = legal.filter(isMaster);
-        if (!OFF('plan')) { const p = declPlan(); if (p) return p; }
+        const p = declPlan(); if (p) return p;
         if (trump) {
           const opp = oppTrumpsLeft();
           const myT = ofN(my, trump), otT = ofN(other, trump);
           // ruff losers in the short trump hand before drawing trumps
-          if (!OFF('ruff') && opp && otT > 0 && otT < myT) {
+          if (opp && otT > 0 && otT < myT) {
             for (const s of SUITS) if (s !== trump && ofN(other, s) === 0 && ofN(my, s) && !of(my, s).every(isMaster)) return R('ruffShort', low(of(my, s)));
           }
           // draw trumps, unless every trump the opponents hold beats all of ours (they take those anyway)
           let ourTopT = -1; // (= Math.max(-1, ...of(my, trump).map(rankOf), ...of(other, trump).map(rankOf)); speed)
           for (let i = 0; i < my.length; i++) if (my[i][0] === trump && rankOf(my[i]) > ourTopT) ourTopT = rankOf(my[i]);
           for (let i = 0; i < other.length; i++) if (other[i][0] === trump && rankOf(other[i]) > ourTopT) ourTopT = rankOf(other[i]);
-          let allHigh = !OFF('leaveT2');
-          for (let r = 0, b = BP_SUIT_IX[trump] * 13; r <= ourTopT && allHigh; r++) if (!(mk[b + r] & 3)) allHigh = false;
+          const allHigh = !nFree(trump, 3, -1, ourTopT + 1);
           if (opp && myT && !allHigh) { const tm = of(legal, trump); const m = tm.filter(isMaster); return R('drawTrump', m.length ? cashIn(high(m)) : low(tm)); }
           if (opp && !myT && otT) {
             // get to the other hand to draw trumps: lead a suit where partner has a master
@@ -1023,7 +911,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           }
         }
         // NT / trumps drawn: cash established winners in a suit where we keep the lead or unblock the short hand
-        if (!OFF('unblock')) for (const s of SUITS) {
+        for (const s of SUITS) {
           const mine = of(my, s), oth = of(other, s);
           if (!mine.length) continue;
           const mm = mine.filter(isMaster);
@@ -1108,6 +996,13 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           f[n + 3] = s === trump && oppT && lc.losTot - lc.ruffTot <= lc.allowed ? 1 : 0;
           f[n + 4] = side ? lc.los[s] : 0; f[n + 5] = s === trump && oppT && lc.dev ? 1 : 0;
         }
+        // (round 38) trumpCtrl, longEstab, lastEntryP, lastEntryM
+        let entA = 0, entB = 0; // masters outside s (and trumps) in my hand / partner's
+        for (const x of SUITS) if (x !== s && x !== trump) { entA += nMaster(info[x].A); entB += nMaster(info[x].B); }
+        const longA = I.A.length >= oth.length;
+        f.push(s === trump && oppT && (nMaster(info[trump].A) + nMaster(info[trump].B)) > 0 ? 1 : 0,
+          s !== trump && I.A.length + oth.length >= 7 && I.dev > I.sure && (longA ? entA + (trump ? nMaster(info[trump].A) : 0) : entB + (trump ? nMaster(info[trump].B) : 0)) > 0 ? 1 : 0,
+          s !== trump && othM && !entB ? 1 : 0, s !== trump && mineM && !entA ? 1 : 0);
         return f;
       };
       const rc = declRule(), rwhy = botWhy;
@@ -1115,7 +1010,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       const dlFs = {}, dlF1 = s => dlFs[s] || (dlFs[s] = dlF(s, rc)); // (each suit's features worked out once)
       if (!want) bpStash = { id: bpCalls, t, seat, kind: 'lead', make: () => cand.length > 1 ? { group: trump ? 'suit' : 'NT', opts: cand.map(s => ({ f: dlF1(s), card: s === suitOf(rc) ? rc : declCardIn(s) })) } : null };
       if (want === 'lead') return cand.length > 1 ? { group: trump ? 'suit' : 'NT', opts: cand.map(s => ({ f: dlF(s, rc), card: s === suitOf(rc) ? rc : declCardIn(s) })) } : null;
-      if (OFF('dlfit') || cand.length < 2 || !BOT_DLEAD_W[trump ? 'suit' : 'NT']) return R(rwhy, rc);
+      if (cand.length < 2) return R(rwhy, rc);
       const W = BOT_DLEAD_W[trump ? 'suit' : 'NT'];
       let best = null, bs = -1e9;
       for (const s of cand) { const v = bpDot(dlF1(s), W); if (v > bs) { bs = v; best = s; } }
@@ -1129,29 +1024,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // in a doubled contract (we play for the biggest penalty), cashing early mostly sets up declarer's cards instead:
     // the switch below chooses (measured with tests/heurstim.js, OVER=0..2).
     if (!OFF('setcash') && !c.doubled) {
-      const tw = bpTricksWon(play, c);
-      const toSet = 13 - (c.level + 6) + 1 - tw.def;
-      const sure = legal.filter(defSure);
+      const toSet = defToSet(), sure = legal.filter(defSure);
       if (toSet > 0 && sure.length === toSet) return want ? null : R('L103', high(sure));
     }
-    const scoreSuit = s => {
-      let sc = 0;
-      if (signals[s] === 1) sc += 50;
-      if (signals[s] === -1) sc -= 30;
-      if (firstLead.seat === partner && suitOf(firstLead.card) === s) sc += 40;
-      if (s === trump) sc -= 25;
-      const dm = of(dummyCards, s);
-      if (dummyLeft) sc += dm.some(x => rankOf(x) >= 9 && !isMaster(x)) ? 15 : 0;   // lead through strength
-      else sc += dm.length && dm.every(x => rankOf(x) < 9) ? 15 : 0;                // up to weakness
-      if (trump && dm.length === 0 && ofN(dummyCards, trump)) sc -= 35;     // don't give a ruff in dummy
-      if (of(my, s).some(x => x[1] === 'K') && !of(my, s).some(x => x[1] === 'A')) sc -= 12; // don't lead away from a king
-      if (of(legal, s).some(isMaster)) sc += 20;
-      // ruff and discard: both declarer and dummy void while they hold trumps
-      if (!OFF('sluff') && trump && s !== trump && dm.length === 0 && voidIn(decl, s) && ofN(dummyCards, trump)) sc -= 60;
-      // lead trumps to stop ruffs when dummy is short in a side suit and has trumps
-      if (!OFF('trlead') && trump && s === trump && ofN(dummyCards, trump) >= 1 && SUITS.some(x => x !== trump && ofN(dummyCards, x) <= 1 && ofN(my, x) >= 2)) sc += 30;
-      return sc;
-    };
     const leadCardIn = s => { // a winner, the top of a sequence or of a doubleton, else low
       const m = of(legal, s), mm = m.filter(isMaster);
       if (mm.length) return high(mm);
@@ -1160,9 +1035,9 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       return sorted.length === 2 ? sorted[0] : low(m);
     };
     // features of leading each suit (weights fitted to double-dummy results by tests/heurfit.js)
-    // (round 28) natural bids only: an artificial call (Stayman, a transfer, a cue bid, a slam try) doesn't bid its suit (js/leads.js leadNatural; BOT_OFF 'artsw', test knob: every suit bid counts)
+    // (round 28) natural bids only: an artificial call (Stayman, a transfer, a cue bid, a slam try) doesn't bid its suit (js/leads.js leadNatural)
     let natB = null;
-    const bidBy = (who, s) => { const a = t.auction || []; if (!natB) natB = OFF('artsw') ? a.map(x => /^[1-7][CDHS]$/.test(x.call) ? x.call[1] : '') : leadNatural(a, t.vul); return a.some((x, i) => x.by === who && natB[i].includes(s)); };
+    const bidBy = (who, s) => { const a = t.auction || []; if (!natB) natB = leadNatural(a, t.vul); return a.some((x, i) => x.by === who && natB[i].includes(s)); };
     // dummy has a long suit it can run (discards for declarer's losers)
     const dmMaster = x => { for (let r = rankOf(x) + 1; r < 13; r++) { if (!(mk[BP_SUIT_IX[x[0]] * 13 + r] & 9)) return false; } return true; };
     // (round 31) dmRun[x]: the test for suit x, the same whatever s0 is: worked out once per call; speed
@@ -1172,9 +1047,8 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       return SUITS.some(x => x !== s0 && dmRun[x]);
     };
     // dummy holds a tenace (two honours with exactly one unseen card between them)
-    const dmTenace = dm => { const h = dm.filter(x => rankOf(x) >= 9).sort((a, b) => rankOf(b) - rankOf(a)); for (let i = 0; i + 1 < h.length; i++) { const gap = unseenAbove(h[i + 1]).filter(u => rankOf(u) < rankOf(h[i])).length; if (gap === 1 && isMaster(h[i])) return true; } return false; };
+    const dmTenace = dm => { const h = dm.filter(x => rankOf(x) >= 9).sort((a, b) => rankOf(b) - rankOf(a)); for (let i = 0; i + 1 < h.length; i++) { const gap = nFree(h[i][0], 4, rankOf(h[i + 1]), rankOf(h[i])); if (gap === 1 && isMaster(h[i])) return true; } return false; };
     const myTenace = srt => { for (let i = 0; i + 1 < srt.length; i++) if (rankOf(srt[i + 1]) >= 9 && rankOf(srt[i]) - rankOf(srt[i + 1]) === 2 && !(mk[BP_SUIT_IX[srt[0][0]] * 13 + rankOf(srt[i]) - 1] & 4)) return true; return false; };
-    const unseenN = s0 => { let n = 0; for (let r = 0, b = BP_SUIT_IX[s0] * 13; r < 13; r++) if (!(mk[b + r] & 4)) n++; return n; };
     const swF = s => {
       const dm = of(dummyCards, s), mine = of(my, s), dT = trump ? ofN(dummyCards, trump) : 0, myT = trump ? ofN(my, trump) : 0;
       const srt = mine.slice().sort((a, b) => rankOf(b) - rankOf(a)), side = trump && s !== trump;
@@ -1207,7 +1081,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         side && voidIn(decl, s) && !voidIn(decl, trump) ? 1 : 0,
         mM > 0 && dummyRun(s) ? 1 : 0,
         !dummyLeft && dmTenace(dm) ? 1 : 0, mAllLo ? 1 : 0, myTenace(srt) ? 1 : 0,
-        unseenN(s) / 4,
+        nFree(s, 4) / 4,
         // (round 37) dummy's ruffing value and declarer's voids: dummy holds a singleton here and trumps; a trump lead
         // while dummy is short (0-1) with trumps in a side suit; a trump lead after declarer has shown out of a side suit
         side && dm.length === 1 && dT ? 1 : 0,
@@ -1218,19 +1092,17 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const swFs = {}, swF1 = s => swFs[s] || (swFs[s] = swF(s)); // (each suit's features worked out once)
     if (!want) { const c0 = cand.slice(); bpStash = { id: bpCalls, t, seat, kind: 'switch', make: () => c0.length > 1 ? { group: trump ? 'suit' : 'NT', opts: c0.map(s => ({ f: swF1(s), card: leadCardIn(s) })) } : null }; }
     if (want === 'switch') return cand.length > 1 ? { group: trump ? 'suit' : 'NT', opts: cand.map(s => ({ f: swF(s), card: leadCardIn(s) })) } : null;
-    if (!OFF('swfit') && BOT_SWITCH_W[trump ? 'suit' : 'NT']) {
-      const W = BOT_SWITCH_W[trump ? 'suit' : 'NT'], sc = {};
-      for (const s of cand) sc[s] = bpDot(swF1(s), W);
-      // a crossruff: declarer has shown out of a side suit, dummy has trumps and is short in a suit we hold: lead
-      // trumps (unless that gives up a trump honour)
-      if (trump && sc[trump] !== undefined && !OFF('trX')) {
-        const dT = ofN(dummyCards, trump), mT = of(my, trump);
-        const ruffable = SUITS.some(x => x !== trump && ofN(dummyCards, x) <= 1 && ofN(my, x) + (voidIn(partner, x) ? 0 : 1) >= 3 && !voidIn(decl, x));
-        const cross = SUITS.some(x => x !== trump && voidIn(decl, x));
-        if (dT && ruffable && cross && !mT.some(x => rankOf(x) >= 9 && !isMaster(x))) sc[trump] += 1.5;
-      }
-      cand.sort((a, b) => sc[b] - sc[a]);
-    } else cand.sort((a, b) => scoreSuit(b) - scoreSuit(a));
+    const W = BOT_SWITCH_W[trump ? 'suit' : 'NT'], sc = {};
+    for (const s of cand) sc[s] = bpDot(swF1(s), W);
+    // a crossruff: declarer has shown out of a side suit, dummy has trumps and is short in a suit we hold: lead
+    // trumps (unless that gives up a trump honour)
+    if (trump && sc[trump] !== undefined) {
+      const dT = ofN(dummyCards, trump), mT = of(my, trump);
+      const ruffable = SUITS.some(x => x !== trump && ofN(dummyCards, x) <= 1 && ofN(my, x) + (voidIn(partner, x) ? 0 : 1) >= 3 && !voidIn(decl, x));
+      const cross = SUITS.some(x => x !== trump && voidIn(decl, x));
+      if (dT && ruffable && cross && !mT.some(x => rankOf(x) >= 9 && !isMaster(x))) sc[trump] += 1.5;
+    }
+    cand.sort((a, b) => sc[b] - sc[a]);
     return R('defSwitch', leadCardIn(cand[0]));
   }
 
@@ -1258,7 +1130,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   if (follow.length) {
     const winners = follow.filter(beats);
     // With dummy playing last, win as cheaply as possible when we can beat its highest follower.
-    if (!want && !onDeclSide && pos === 2 && nextSeat(seat) === dummy && !OFF('thirdBeatDummy') && !safe()) {
+    if (!want && !onDeclSide && pos === 2 && nextSeat(seat) === dummy && !safe()) {
       const dummySuit = of(dummyCards, led);
       if (dummySuit.length) {
         const dummyTop = rankOf(high(dummySuit));
@@ -1269,22 +1141,8 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // signal attitude when not trying to win (defender)
     const signal = () => {
       if (onDeclSide) return R('L157', low(follow));
-      // (round 36 sig36, EXP sigfol) encourage only with the ace, king or QJ, and never with the ten (it can be a trick)
-      const sf = EXP('sigfol'), mine = of(my, led);
-      const likes = (sf ? mine.some(x => rankOf(x) >= 11) || (mine.some(x => x[1] === 'Q') && mine.some(x => x[1] === 'J')) : mine.some(x => rankOf(x) >= 10)) && trick.cards[0].seat === partner;
-      if (likes) { const spots = follow.filter(x => rankOf(x) < (sf ? 8 : 9)); if (spots.length) return high(spots); }
+      if (of(my, led).some(x => rankOf(x) >= 10) && trick.cards[0].seat === partner) { const spots = follow.filter(x => rankOf(x) < 9); if (spots.length) return high(spots); }
       return R('L160', low(follow));
-    };
-    // declarer in notrump, the opponents' suit: hold up the single stopper (rule of 7) unless the winners are already enough
-    const holdUp = () => {
-      if (OFF('holdup') || trump || !onDeclSide || sameSide(trick.cards[0].seat, decl)) return false;
-      const ourS = [...of(my, led), ...of(pCards, led)];
-      if (ourS.filter(isMaster).length !== 1) return false;
-      const orig = ofN(hands[decl], led) + ofN(hands[dummy], led);
-      const rounds = play.tricks.filter(tr => tr.cards.length === 4 && suitOf(tr.cards[0].card) === led).length;
-      if (rounds >= 7 - orig) return false;
-      const { sure, need } = suitCount();
-      return sure < need;
     };
     // features of following with card x (weights fitted by tests/heurfit.js, kind follow)
     const later = []; // (= [1, 2, 3].filter(i => i > pos).map(i => SEATS[(SEATS.indexOf(trick.cards[0].seat) + i) % 4]); speed)
@@ -1305,11 +1163,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       if (!flI) {
         flI = true; ledHon = rankOf(trick.cards[0].card) >= 9; nextOpp = later.find(w => !sameSide(w, seat));
         mineL = ofN(my, led); othL = onDeclSide ? ofN(pCards, led) : 0; left = 13 - play.tricks.length + 1;
-        oppN = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 4)) oppN++;
+        oppN = nFree(led, 4);
         lowF = low(follow); highF = high(follow); sameLed = sameSide(trick.cards[0].seat, seat);
       }
       const b = beats(x), k = unseenAboveN(x);
-      if (toSetF === null) toSetF = onDeclSide ? 0 : 13 - (c.level + 6) + 1 - bpTricksWon(play, c).def - my.filter(y => suitOf(y) !== led && defSure(y)).length;
+      if (toSetF === null) toSetF = onDeclSide ? 0 : defToSet() - my.filter(y => suitOf(y) !== led && defSure(y)).length;
       const nb = nextOpp ? canBeat(nextOpp, x) : null;
       return [
         x === rc ? 1 : 0, x === lowF ? 1 : 0, b ? 1 : 0, sureW.includes(x) ? 1 : 0, partnerWinning && b ? 1 : 0,
@@ -1324,11 +1182,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     const followRule = () => {
       // (round 26) ovt: the declaring side, partner's card wins the trick and partner has no more of the suit; this hand
       // holds two or more masters of it and no master in another suit (no entry): overtake with the lowest master, to run
-      // the suit. Notrump, and suit contracts once the opponents have no trumps (BOT_OFF 'ovtS': notrump only).
+      // the suit. Notrump, and suit contracts once the opponents have no trumps.
       // tests/r19-stim.js SIDE=decl, server budget: seed def26g 6,447 boards +0.030 +- 0.009 IMPs/board (+0.009 tricks),
       // fresh def26k 9,944 boards +0.016 +- 0.009 (+0.005). Notrump only: +0.018 +- 0.008 (def26g). With opponents' trumps
-      // left as well: def26g +0.034, def26k +0.010 (more boards changed, no better). BOT_OFF 'ovt': off.
-      if (onDeclSide && (!trump || (!OFF('ovtS') && !oppTrumpsLeft())) && pos >= 2 && !OFF('ovt') && partnerWinning && !ofN(pCards, led)) {
+      // left as well: def26g +0.034, def26k +0.010 (more boards changed, no better).
+      if (onDeclSide && (!trump || !oppTrumpsLeft()) && pos >= 2 && partnerWinning && !ofN(pCards, led)) {
         const mm = follow.filter(x => isMaster(x) && beats(x));
         if (mm.length && follow.filter(isMaster).length >= 2) {
           // (round 36) ovtReach: an outside master is an entry only if partner can reach it, i.e. holds a lower card of
@@ -1338,7 +1196,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           if (!outsideMasters.length) return R('ovt', low(mm));
           // In notrump, a master opposite a void gives us no entry. Take the lead now if
           // fourth hand could beat partner's last card in the suit.
-          if (!trump && pos === 2 && !OFF('ovtNoEntry') && !safe() && !voidIn(nextSeat(seat), led) &&
+          if (!trump && pos === 2 && !safe() && !voidIn(nextSeat(seat), led) &&
               !outsideMasters.some(x => ofN(pCards, x[0]))) return R('ovtNoEntry', low(mm));
         }
       }
@@ -1358,14 +1216,12 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         if (!onDeclSide && !trump && !OFF('ovtrun')) {
           const mine = of(my, led), top = high(mine);
           if (isMaster(top) && beats(top)) {
-            let others = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 3)) others++; // not played, not ours
-            if (mine.length - 1 > others) return R('ovtRun', top);
+            if (mine.length - 1 > nFree(led, 3)) return R('ovtRun', top);
           }
         }
         return R('L162', signal());
       }
       if (!winners.length) return R('L163', signal());
-      if ((pos === 3 || pos === 1) && holdUp()) return R('holdUp', low(follow));
       if (pos === 3) return R('L164', low(winners));
       if (pos === 1) {
         // second hand low, but cover an honour with an honour
@@ -1379,45 +1235,36 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         const m = winners.filter(isMaster);
         // declaring side: partner plays fourth and holds a master that beats the card led: play low and let it win
         // (round 7)
-        if (onDeclSide && !OFF('p2low')) {
+        if (onDeclSide) {
           const pf = of(pCards, led);
           if (pf.length && isMaster(high(pf)) && rankOf(high(pf)) > rankOf(winCard)) return R('p2low', low(follow));
         }
-        // (round 36) p2fin: the declaring side's second hand holds a tenace over the leader (e.g. AQ when the opponent on
-        // our right leads): play the card just below the missing honour, not the master. The third hand must have cards
-        // in the suit (no ruff), and not in a suit contract while the opponents still hold trumps in a side suit.
-        if (EXP('p2fin') && onDeclSide && m.length && !voidIn(nextSeat(seat), led) && (EXP('p2finS') ? (!trump || led === trump || !oppTrumpsLeft()) : !trump)) {
-          const fin = winners.filter(x => !isMaster(x) && unseenAboveN(x) === 1);
-          if (fin.length) return R('p2fin', low(fin));
-        }
         if (!OFF('second') && onDeclSide && m.length) return R('L182', low(m));
         // defender: take a master when it and our other sure winners beat the contract
-        if (!onDeclSide && m.length && !OFF('set2')) {
-          const toSet = 13 - (c.level + 6) + 1 - bpTricksWon(play, c).def;
-          if (1 + my.filter(x => suitOf(x) !== led && defSure(x)).length >= toSet) return R('set2', low(m));
+        if (!onDeclSide && m.length) {
+          if (1 + my.filter(x => suitOf(x) !== led && defSure(x)).length >= defToSet()) return R('set2', low(m));
         }
         return R('L183', low(follow));
       }
       // third hand
       // finesse: partner (our hand) led low; play the cheapest card that beats the current winner
       if (onDeclSide) {
-        if (OFF('third')) return R('L196', low(winners));
         // card counting: the fourth hand known void wins nothing (unless it ruffs); the second hand showed out, so the
         // fourth hand holds every unseen card and a finesse can't work; otherwise finesse only against one missing card
         const fourth = nextSeat(seat), second = trick.cards[1].seat;
         if (voidIn(fourth, led)) {
           if (trump && led !== trump && oppTrumpsLeft() && !voidIn(fourth, trump)) return R('3rdRuffed', low(follow));
-          if (partnerWinning && !OFF('p3void')) return R('p3void', low(follow)); // partner's card wins: don't waste ours (round 9)
+          if (partnerWinning) return R('p3void', low(follow)); // partner's card wins: don't waste ours (round 9)
           return R('3rdVoid', low(winners));
         }
         const k = x => unseenAboveN(x), kmin = Math.min(...winners.map(k));
-        let lim = voidIn(second, led) || (kmin === 0 && !OFF('3safe') && (() => { const q = suitCount(); return q.sure >= q.need; })()) ? kmin : Math.max(1, kmin);
+        let lim = voidIn(second, led) || (kmin === 0 && (() => { const q = suitCount(); return q.sure >= q.need; })()) ? kmin : Math.max(1, kmin);
         // (round 32) finDrop: our side holds at least as many masters in the suit as the opponents hold unseen cards: every
         // card of theirs falls under the masters, so the finesse can only lose a trick. tests/r32-stim.js SIDE=decl, server
         // budget, against main: f34b 8k +0.043 +- 0.012 IMPs/board (+0.008 +- 0.002 tricks), fresh f34c 10k +0.018 +- 0.010
         // (+0.006), f34d 10k +0.007 +- 0.008 (+0.002). (Limits on the unseen count instead, U <= 2 / 3 / 4: +0.016 / +0.034 /
-        // +0.041 on f34b; a guess for the drop with 2 masters against 3: no better.) BOT_OFF 'finDrop': off.
-        if (lim > kmin && !OFF('finDrop')) {
+        // +0.041 on f34b; a guess for the drop with 2 masters against 3: no better.)
+        if (lim > kmin) {
           const b = BP_SUIT_IX[led] * 13; let U = 0, top = -1, M = 0;
           for (let r = 12; r >= 0; r--) if (!(mk[b + r] & 3)) { U++; if (top < 0) top = r; }
           for (let r = 12; r > top; r--) if (mk[b + r] & 48) M++;
@@ -1429,24 +1276,23 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
           else if (U + 1 <= 4 && M >= 2 && !OFF('drop9')) lim = kmin;
         }
         // the auction says the second hand has few of the opponents' remaining high cards: don't finesse
-        if (lim > kmin && !OFF('finAuc') && oppShare(second) < FIN_SHARE) lim = kmin;
+        if (lim > kmin && oppShare(second) < FIN_SHARE) lim = kmin;
         // (round 32) p3fin: partner's card wins so far and is itself the finesse (no more unseen cards above it than we would
         // finesse against, e.g. the ten led from KJT towards the ace): let it run. Against finDrop alone: f34d 10k +0.021 +-
-        // 0.009 IMPs/board (+0.004 +- 0.002 tricks), f34e 10k +0.011 +- 0.008 (+0.004). BOT_OFF 'p3fin': off.
-        if (partnerWinning && !OFF('p3fin') && lim > kmin && k(winCard) <= lim) return R('p3fin', low(follow));
+        // 0.009 IMPs/board (+0.004 +- 0.002 tricks), f34e 10k +0.011 +- 0.008 (+0.004).
+        if (partnerWinning && lim > kmin && k(winCard) <= lim) return R('p3fin', low(follow));
         // partner's card is as good as our cheapest winner (no unseen card between them): don't overtake it (round 9)
-        if (partnerWinning && k(winCard) === kmin && !OFF('p3eq')) return R('p3eq', low(follow));
+        if (partnerWinning && k(winCard) === kmin) return R('p3eq', low(follow));
         return R(lim > kmin ? '3rdFin' : '3rdTop', low(winners.filter(x => k(x) <= lim)));
       }
       // defender third hand: high, but cheapest of equals
       const top = high(winners);
-      const seq = follow.filter(x => rankOf(x) <= rankOf(top) && rankOf(x) >= rankOf(winCard) && unseenAbove(x).filter(u => rankOf(u) < rankOf(top)).length === 0 && beats(x));
+      const seq = follow.filter(x => rankOf(x) <= rankOf(top) && rankOf(x) >= rankOf(winCard) && !nFree(led, 4, rankOf(x), rankOf(top)) && beats(x));
       return R('L201', seq.length ? low(seq) : top);
     };
     const rc = followRule(), rwhy = botWhy;
     // Keep the unblock and entry rules when choosing among follow cards.
-    if (follow.length < 2 || OFF('flfit') || rwhy === 'p2low' || rwhy === 'p2fin' || rwhy === 'unblockFollow' || rwhy === 'ovtNoEntry' ||
-        (rwhy === 'L162' && !OFF('fit162'))) return R(rwhy, rc);
+    if (follow.length < 2 || rwhy === 'p2low' || rwhy === 'unblockFollow' || rwhy === 'ovtNoEntry' || rwhy === 'L162') return R(rwhy, rc);
     // the fitted choice among a few candidate cards (flF, BOT_FOLLOW_W): the rule's card, low, the cheapest winner,
     // the cheapest sure winner, high; equal cards (no unseen card between them) count once, as the lowest
     // (round 36) eqBeat: a defender in second or third seat: two cards with the trick's winning card between them (one
@@ -1456,7 +1302,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     // (round 37) eqBeatDecl: the same for declarer and dummy in every seat. r32-stim SIDE=decl, 72k boards on 4 seeds:
     // +0.010 +- 0.002 IMPs/board (+0.003 tricks); every seed positive. With the endgame search (EXP end) +0.002 +- 0.006
     // (12k); r19-vsdd decl K 12 -0.000 +- 0.013 (+0.004 +- 0.003 tricks, 3k). BOT_OFF 'eqBeatDecl': off.
-    const eqB = (!onDeclSide && (pos === 1 || pos === 2) && !OFF('eqBeat')) || (onDeclSide && !OFF('eqBeatDecl')) || EXP('eqBeatAll'); // (BOT_EXP 'eqBeatAll': every seat)
+    const eqB = (!onDeclSide && (pos === 1 || pos === 2) && !OFF('eqBeat')) || (onDeclSide && !OFF('eqBeatDecl'));
     const equal = (x, y) => { if (eqB && beats(x) !== beats(y)) return false; const lo = Math.min(rankOf(x), rankOf(y)), hi = Math.max(rankOf(x), rankOf(y)); for (let r = lo + 1, b = BP_SUIT_IX[led] * 13; r < hi; r++) { const m = mk[b + r]; if (!(m & 4) || (!onDeclSide && m & 8) || (onDeclSide && m & 32)) return false; } return true; };
     const sureW = winners.filter(x => sureWin(x));
     const opts = [];
@@ -1468,13 +1314,8 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     }
     const group = pos >= 1 && pos <= 3 ? BP_FG[(onDeclSide ? 6 : 0) + 2 * (pos - 1) + (trump ? 1 : 0)] : (onDeclSide ? 'decl' : 'def') + pos + (trump ? 's' : 'n');
     if (want === 'follow') return opts.length > 1 ? { group, opts: opts.map(x => ({ f: flF(x, rc, sureW), card: x })) } : null;
-    const W = ((FL_REFIT38 || EXP('flr38')) && BOT_FOLLOW_W38[group]) || BOT_FOLLOW_W[group];
+    const W = (FL_REFIT38 && BOT_FOLLOW_W38[group]) || BOT_FOLLOW_W[group];
     if (!W || opts.length < 2) return R(rwhy, rc);
-    // (round 36) d23n / d23s: a defender in second or third seat keeps the rule's card (second hand low, cover an honour,
-    // third hand high, lowest of equals) instead of the fitted choice; notrump / suit contracts. Off (BOT_EXP 'd23n', 'd23s'):
-    // tests/r32-stim.js SIDE=def, 4k boards each: d23n +0.024 +- 0.025 IMPs/board (+0.002 +- 0.007 tricks), d23s -0.151 +-
-    // 0.032 (-0.047 +- 0.008): the fitted choice already beats the rule.
-    if (!onDeclSide && (pos === 1 || pos === 2) && EXP(trump ? 'd23s' : 'd23n')) return R(rwhy, rc);
     let best = rc, bs = -1e9;
     for (const x of opts) { const v = bpDot(flF(x, rc, sureW), W); if (v > bs + 1e-9) { bs = v; best = x; } }
     return best === rc ? R(rwhy, rc) : R('flFit', best);
@@ -1487,11 +1328,11 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
     let skip = false;
     if (ruffs.length && pos === 1 && !onDeclSide && nextSeat(seat) === dummy && dummyUp) {
       const f3 = of(dummyCards, led), t3 = of(dummyCards, trump);
-      if (!f3.length && t3.length && !OFF('r2over')) {
+      if (!f3.length && t3.length) {
         const over = ruffs.filter(x => rankOf(x) > rankOf(high(t3)));
         if (over.length) return R('ruffOver', low(over));
         skip = true;
-      } else if (f3.length && !OFF('r2part')) {
+      } else if (f3.length) {
         const best = [trick.cards[0].card, ...f3].reduce((a, b) => rankOf(b) > rankOf(a) ? b : a);
         if (unseenAboveN(best) && !voidIn(partner, led)) skip = true;
       }
@@ -1509,20 +1350,20 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       }
     }
     // dummy led a card that partner may beat, and our trumps may make tricks of their own: don't ruff
-    if (ruffs.length && !skip && pos === 1 && !onDeclSide && trick.cards[0].seat === dummy && !OFF('r2dm')) {
+    if (ruffs.length && !skip && pos === 1 && !onDeclSide && trick.cards[0].seat === dummy) {
       const ledC = trick.cards[0].card;
       if (unseenAboveN(ledC) && !voidIn(partner, led) && of(my, trump).some(x => rankOf(x) >= 9)) skip = true;
     }
     // (round 23) the opponents' cards of the led suit we can't see, and the later opponents who may overruff (shown out of
     // the led suit, or none of it left unseen; not shown out of trumps)
-    let ledUnseen = 0; for (let r = 0, b = BP_SUIT_IX[led] * 13; r < 13; r++) if (!(mk[b + r] & 4)) ledUnseen++;
+    const ledUnseen = nFree(led, 4);
     const overruffer = w => !sameSide(w, seat) && !(w === dummy && dummyUp) && (voidIn(w, led) || !ledUnseen) && !voidIn(w, trump);
     // the declaring side second: partner plays fourth and holds a master that beats the card led: discard and let it
     // win, unless the third hand may ruff it. Fresh seed p23a2, 8,000 boards, server budget (tests/r19-stim.js SIDE=decl):
     // declarer +0.059 +- 0.011 IMPs/board, +0.014 +- 0.002 tricks (215 boards changed). (Tried, flat: ruffing with a master
     // trump when a later opponent may overruff, both sides; letting a void short-trump partner ruff in fourth seat; a defender
     // third ruffing over dummy (void, fourth) or discarding.)
-    if (ruffs.length && !skip && pos === 1 && onDeclSide && !OFF('p2void')) {
+    if (ruffs.length && !skip && pos === 1 && onDeclSide) {
       const pf = of(pCards, led);
       if (pf.length && isMaster(high(pf)) && rankOf(high(pf)) > rankOf(winCard) && !(oppTrumpsLeft() && overruffer(nextSeat(seat)))) skip = true;
     }
@@ -1540,7 +1381,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   const cands = SUITS.filter(s => s !== trump && ofN(legal, s));
   let pool = cands.length ? cands : SUITS.filter(s => ofN(legal, s));
   // keep the masters: don't throw a winner while another suit has a loser to throw
-  if (want !== 'discard' && pool.length > 1 && !OFF('dmast')) {
+  if (want !== 'discard' && pool.length > 1) {
     const p2 = pool.filter(s => !isMaster(low(of(legal, s))));
     if (p2.length) pool = p2;
   }
@@ -1569,7 +1410,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
   };
   const dsKey = onDeclSide ? (trump ? 'declSuit' : 'declNT') : (trump ? 'defSuit' : 'defNT');
   if (want === 'discard') return pool.length > 1 ? { group: dsKey, opts: pool.map(s => ({ f: dsF(s), card: low(of(legal, s)) })) } : null;
-  if (!OFF('dsfit') && pool.length > 1 && BOT_DISCARD_W[dsKey]) {
+  if (pool.length > 1) {
     const W = BOT_DISCARD_W[dsKey], sc = {};
     for (const s of pool) sc[s] = bpDot(dsF(s), W);
     const best = pool.slice().sort((a, b) => sc[b] - sc[a])[0];
@@ -2116,4 +1957,4 @@ function simulateBoard(hands, dealer, vul) {
   const d = tricksWon(t.play, contract).decl;
   return { auction, contract, declTricks: d, scoreNS: scoreNS(contract, d, vul), tricks: t.play.tricks };
 }
-if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, botPlayOld, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
+if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };

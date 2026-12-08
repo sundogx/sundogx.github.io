@@ -5,7 +5,7 @@ Object.assign(globalThis, require(R + 'ddplay.js')); const L = require(R + 'lead
 if (process.env.WS) L.LEAD_WB.S = JSON.parse(process.env.WS); // weights to test (default: the shipped ones)
 const fs = require('fs'); const recs = fs.readFileSync(process.argv[2], 'utf8').split('\n').filter(Boolean).map(JSON.parse).filter(r => r.ct);
 const play = +process.argv[3] || 0, part = process.argv[4] ? process.argv[4].split('/').map(Number) : [0, 1];
-const offDef = ['trlead', 'holdup']; // js/bots.js BOT_DEFAULT_OFF: setting BOT_OFF replaces it
+const offDef = [];
 let n = 0, s = 0, s2 = 0, ch = 0, p = 0, p2 = 0, ms = 0;
 function playOut(r, card) {
   const t = { hands: r.hands, auction: r.auction, contract: r.ct, vul: r.vul, play: { tricks: [] }, phase: 'play' };

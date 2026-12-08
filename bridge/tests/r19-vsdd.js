@@ -4,8 +4,8 @@
 // the same path until the first decision where the rollout picks another card; from there the new one is played out
 // (the sampler's random numbers are seeded per card, so an unchanged path gives the same cards).
 // Usage: node tests/r19-vsdd.js boards side(decl|def) seed [K=12] [workers=4]   (NEWOFF=a,b: BOT_OFF of the new side, e.g.
-// NEWOFF=trlead,holdup for the defenders' rollouts, off by default; env ROLL_* knobs; OLDOFF=a,b: BOT_OFF of the old side,
-// default trlead,holdup,roll, e.g. OLDOFF=trlead,holdup,p2void measures one knob with the rollouts on in both)
+// env ROLL_* knobs; OLDOFF=a,b: BOT_OFF of the old side,
+// default roll, e.g. OLDOFF=eqBeatDecl measures one knob with the rollouts on in both)
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const path = require('path'), fs = require('fs');
 if (isMainThread) {
@@ -30,8 +30,8 @@ if (isMainThread) {
   const { seed, side, K } = workerData;
   let solve = null;
   const CUR = { lead: 'conv', leadTol: 30, minK: 8, declarer: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1 }, defender: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
-  const NEWOFF = process.env.NEWOFF != null ? process.env.NEWOFF.split(',').filter(Boolean) : undefined; // BOT_OFF for the new playout (NEWOFF=trlead,holdup: defenders' rollouts on)
-  const OLDOFF = process.env.OLDOFF != null ? process.env.OLDOFF.split(',').filter(Boolean) : ['trlead', 'holdup', 'roll']; // (round 23) BOT_OFF for the old playout (default: no rollouts)
+  const NEWOFF = process.env.NEWOFF != null ? process.env.NEWOFF.split(',').filter(Boolean) : undefined; // BOT_OFF for the new playout
+  const OLDOFF = process.env.OLDOFF != null ? process.env.OLDOFF.split(',').filter(Boolean) : ['roll']; // (round 23) BOT_OFF for the old playout (default: no rollouts)
   // (round 24) NEW=path [BASE=path]: compare two copies of bots.js instead (both at their defaults, rollouts as at a server
   // table; NEWOFF still applies to the new one): budget changes measured against DD-sampling opponents
   const NB = process.env.NEW ? require(path.resolve(process.env.NEW)) : null, BB = process.env.BASE ? require(path.resolve(process.env.BASE)) : B;

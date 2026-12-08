@@ -60,12 +60,12 @@ function showRecord(i, review) { // review: the card-by-card replay takes the di
   $('pbnOne').addEventListener('click', () => copyText(pbnBoard(h, T)));
   $('shareOne').addEventListener('click', () => copyText(shareURL(h))); /* feature: share */
   $('modalRoot').querySelectorAll('[data-export]').forEach(b => b.addEventListener('click', () => exportRecord(h, b.dataset.export)));
-  if ($('replayBtn')) $('replayBtn').addEventListener('click', () => startReplay(h, true));
+  $('replayBtn')?.addEventListener('click', () => startReplay(h, true));
   if (review) {
     startReplay(h);
     $('replayBox').querySelector('[data-rp="start"]').focus();
   }
-  if ($('playAgain')) $('playAgain').addEventListener('click', () => { closeModal(); if (T.local) act(s => A.next(s, s.history.find(x => x.board === h.board))); else doAct('next', { replay: h.board }); });
+  $('playAgain')?.addEventListener('click', () => { closeModal(); if (T.local) act(s => A.next(s, s.history.find(x => x.board === h.board))); else doAct('next', { replay: h.board }); });
 }
 // the cards that kept the double-dummy result: "any ♣" for a whole suit of the legal cards, else the cards themselves
 function betterText(r) {
@@ -112,8 +112,8 @@ function otherLine(h) {
   let o = h.other, label = h.mini ? 'Best double dummy' /* feature: minibridge */ : 'Robot table';
   if (!o && T.match && otherRoom) { o = otherRoom.history.find(x => x.board === h.board); label = T.match.room === 'Open' ? 'Closed room' : 'Open room'; }
   if (!o) return '';
-  const im = T.match ? toImps((T.match.room === 'Open' ? h.scoreNS - o.scoreNS : o.scoreNS - h.scoreNS)) : toImps(h.scoreNS - o.scoreNS);
-  return `<p><b>${label}:</b> ${o.contract ? contractHTML(o.contract) + ' ' + resultText(o.contract, o.declTricks) : 'Passed out'}, N-S ${o.scoreNS}. ${T.match ? (im ? `${Math.abs(im)} IMP${Math.abs(im) === 1 ? "" : "s"} to Team ${im > 0 ? 1 : 2}` : 'No swing') : (im ? `${im > 0 ? '+' : ''}${im} IMP${Math.abs(im) === 1 ? '' : 's'} to you` : 'No swing')}.</p>
+  const im = toImps(T.match && T.match.room !== 'Open' ? o.scoreNS - h.scoreNS : h.scoreNS - o.scoreNS), imps = 'IMP' + (Math.abs(im) === 1 ? '' : 's');
+  return `<p><b>${label}:</b> ${o.contract ? contractHTML(o.contract) + ' ' + resultText(o.contract, o.declTricks) : 'Passed out'}, N-S ${o.scoreNS}. ${!im ? 'No swing' : T.match ? `${Math.abs(im)} ${imps} to Team ${im > 0 ? 1 : 2}` : `${sgn(im)} ${imps} to you`}.</p>
     ${o.auction && o.auction.length /* feature: minibridge */ ? `<details><summary class="note">Their auction</summary>${auctionGridHTML(T, o.auction, h.dealer, h.vul, null)}</details>` : ''}`;
 }
 function showClaimDialog() {
@@ -189,9 +189,8 @@ window.addEventListener('scroll', recheckUnread, { passive: true });
 // ----- replay a finished board card by card -----
 let replayDraw = null; // updates the open replay's note when the play review comes in
 function startReplay(h, scroll) {
-  const flat = [];
-  h.tricks.forEach((tr, k) => tr.cards.forEach((pc, j) => flat.push({ ...pc, trick: k, pos: j })));
-  let step = flat.length; // number of cards shown as played
+  const flat = reviewFlat(h);
+  let step; // number of cards shown as played
   const box = $('replayBox');
   // the line under the replay: the card just played, what it cost double dummy (once the review has it), the tricks so far
   const note = () => {
@@ -209,9 +208,7 @@ function startReplay(h, scroll) {
   const draw = () => {
     const played = new Set(flat.slice(0, step).map(x => x.card));
     const cur = step ? flat[step - 1] : null;
-    const trickNo = cur ? cur.trick : 0;
-    const inTrick = cur ? flat.slice(0, step).filter(x => x.trick === trickNo) : [];
-    const shown = inTrick; // a finished trick stays visible until the next lead
+    const shown = cur ? flat.slice(0, step).filter(x => x.trick === cur.trick) : []; // a finished trick stays visible until the next lead
     const winner = shown.length === 4 ? trickWinner({ cards: shown }, h.contract.strain) : null;
     const hand = s => `<div><div class="lbl">${SEAT_NAME[s]}</div>${rowsHTML(h.hands[s].filter(c => !played.has(c)))}</div>`;
     // the trick so far, each card on its player's side of the table (as on the felt), later cards on top
@@ -277,14 +274,11 @@ function renderOnline() { $('inviteBtn').classList.toggle('hidden', !!T.local); 
 $('inviteBtn').addEventListener('click', () => { if (T && !T.local) copyText(`${location.origin}${location.pathname}#${T.id}`); });
 
 // ----- recent tables on this device -----
-function rememberTable(t) {
-  const list = (Local.get('bt:recent') || []).filter(x => x.code !== t.id);
-  list.unshift({ code: t.id, name: t.name, at: Date.now() });
-  Local.set('bt:recent', list.slice(0, 6));
-}
-function forgetTable(code) { Local.set('bt:recent', (Local.get('bt:recent') || []).filter(x => x.code !== code)); renderRecent(); }
+const recentTables = () => Local.get('bt:recent') || [];
+function rememberTable(t) { Local.set('bt:recent', [{ code: t.id, name: t.name, at: Date.now() }, ...recentTables().filter(x => x.code !== t.id)].slice(0, 6)); }
+function forgetTable(code) { Local.set('bt:recent', recentTables().filter(x => x.code !== code)); renderRecent(); }
 function renderRecent() {
-  const list = (Local.get('bt:recent') || []).filter(x => Date.now() - x.at < 3 * 24 * 3600e3);
+  const list = recentTables().filter(x => Date.now() - x.at < 3 * 24 * 3600e3);
   $('recentBox').classList.toggle('hidden', !list.length);
   $('recentList').innerHTML = list.map(x => `<div class="trow"><div><div class="tname">${esc(x.name)}</div><div class="tmeta">Code ${esc(x.code)}</div></div><button class="btn" data-rejoin="${esc(x.code)}">Return to table</button></div>`).join('');
   $('recentList').querySelectorAll('[data-rejoin]').forEach(b => b.addEventListener('click', () => { if (needName()) openOnline(b.dataset.rejoin); }));
@@ -427,7 +421,7 @@ const drawerMode = window.matchMedia('(orientation: landscape) and (max-height: 
 function syncSideInert() { $('side').inert = drawerMode.matches && !$('side').classList.contains('open'); }
 function setSide(open) { $('side').classList.toggle('open', open); $('sideBtn').setAttribute('aria-expanded', open); syncSideInert(); if (open) $('side').querySelector('[aria-selected=true]')?.focus(); else $('sideBtn').focus(); recheckUnread(); }
 // turned upright the sidebar sits under the table again: close the drawer so turning back doesn't reopen it
-drawerMode.addEventListener('change', () => { if (!drawerMode.matches && $('side').classList.contains('open')) { $('side').classList.remove('open'); $('sideBtn').setAttribute('aria-expanded', 'false'); } syncSideInert(); }); syncSideInert();
+drawerMode.addEventListener('change', () => { if (!drawerMode.matches && $('side').classList.contains('open')) closeDrawer(); else syncSideInert(); }); syncSideInert();
 // the open drawer has no backdrop: a tap on the table beside it closes the drawer (and does nothing else)
 document.addEventListener('click', e => {
   if (!drawerMode.matches || !$('side').classList.contains('open') || $('tableView').classList.contains('hidden')) return;
@@ -451,21 +445,19 @@ $('moreBtn').addEventListener('click', () => {
   const bar = $('tableView').querySelector('.topbar'), open = !bar.classList.contains('open'); // feature: leadtrainer: not another screen's topbar
   bar.classList.toggle('open', open); $('moreBtn').setAttribute('aria-expanded', open);
 });
-$('moreBox').addEventListener('click', e => { if (e.target.closest('button')) { $('tableView').querySelector('.topbar').classList.remove('open'); $('moreBtn').setAttribute('aria-expanded', 'false'); } });
+$('moreBox').addEventListener('click', e => { if (e.target.closest('button')) closeMore(); });
 
 // ----- undo requests when the host requires the opponents' agreement -----
 function undoBanner(t) {
   const r = !t.local && t.undoReq; if (!r) return '';
   const mine = mySeat(t);
-  let body;
-  if (mine && r.need.includes(mine)) body = `<p>${SEAT_NAME[r.by]} would like to take back their last call or card.</p><div class="row"><button class="btn primary" data-undoreply="yes">Allow</button><button class="btn" data-undoreply="no">Decline</button></div>`;
-  else if (mine === r.by) body = `<p class="note">Waiting for the opponents to agree.</p><div class="row"><button class="btn" data-undocancel="1">Withdraw request</button></div>`;
-  else body = `<p class="note">Waiting for the opponents to agree.</p>`;
+  const body = mine && r.need.includes(mine) ? `<p>${SEAT_NAME[r.by]} would like to take back their last call or card.</p><div class="row"><button class="btn primary" data-undoreply="yes">Allow</button><button class="btn" data-undoreply="no">Decline</button></div>`
+    : `<p class="note">Waiting for the opponents to agree.</p>${mine === r.by ? '<div class="row"><button class="btn" data-undocancel="1">Withdraw request</button></div>' : ''}`;
   return `<div class="banner"><h2>Undo requested</h2>${body}</div>`;
 }
 
 // where the game stands: a queued move is only sent if nobody has bid or played since
-function playMark(t) { return [t.board, t.phase, t.auction.length, t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0), !!t.claim].join(':'); }
+function playMark(t) { return [t.board, t.phase, t.auction.length, nPlayed(t), !!t.claim].join(':'); }
 
 function showWatchers() { setText($('watchers'), watchers ? `${watchers} watching` : ''); }
 
@@ -473,7 +465,7 @@ function showWatchers() { setText($('watchers'), watchers ? `${watchers} watchin
 // What the robot would do in your seat: its call with the system's meaning of it, or its card (the solver's
 // choice, as the robots pick theirs, else the heuristic's). The suggestion gets a thin gold outline until you act.
 let hint = null; // { key, call } or { key, card }
-const hintKey = t => [t.id, t.board, t.phase, t.auction.length, t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0)].join(':');
+const hintKey = t => [t.id, t.board, t.phase, t.auction.length, nPlayed(t)].join(':');
 const hintOK = t => !!(Prefs.hint && t && t.local && !t.challenge /* feature: challenge */ && isMyTurn(t) && !t.timeUp && (t.phase === 'auction' || t.phase === 'play'));
 const isHint = c => !!(hint && hint.card === c && T && hint.key === hintKey(T));
 async function showHint() {
@@ -484,7 +476,7 @@ async function showHint() {
     let why = null;
     try { why = describeCall(T.auction.concat([{ call: r.call, by: mine }]), T.auction.length, T.vul); } catch (e) { }
     hint = { key, call: r.call }; renderBidBox();
-    say(`${r.call === 'P' ? 'Pass' : r.call === 'X' ? 'Double' : r.call === 'XX' ? 'Redouble' : 'Bid ' + callText(r.call)}${why ? '. ' + why : ''}`, `Hint: ${bidValue(r.call) >= 0 ? 'bid ' : ''}${callWords(r.call)}${why ? '. ' + why : ''}`);
+    say(`${callAction(r.call)}${why ? '. ' + why : ''}`, `Hint: ${bidValue(r.call) >= 0 ? 'bid ' : ''}${callWords(r.call)}${why ? '. ' + why : ''}`);
     return;
   }
   const ts = turnSeat(T);
@@ -731,13 +723,13 @@ function showSettings() {
     ${movesOK(t) ? '<div class="row" style="margin-top:10px"><button class="btn" data-seats="1">Move players</button></div>' : ''}
     ${t.phase === 'auction' ? '<div class="row" style="margin-top:10px"><button class="btn" id="setRedeal">Redeal this board</button></div>' : ''}
     ${t.local ? '' : '<div class="row" style="margin-top:10px"><button class="btn" id="setClose">Close the table</button></div>'}`);
-  const bind = (id, key) => $(id).addEventListener('change', e => doAct('settings', { [key]: e.target.checked }));
-  bind('setLock', 'locked'); bind('setUndo', 'allowUndo'); bind('setKib', 'kibSee'); if ($('setUndoAsk')) bind('setUndoAsk', 'undoAsk'); if ($('setFriends')) bind('setFriends', 'friends');
+  const bind = (id, key) => $(id)?.addEventListener('change', e => doAct('settings', { [key]: e.target.checked })); // (some are online only)
+  bind('setLock', 'locked'); bind('setUndo', 'allowUndo'); bind('setKib', 'kibSee'); bind('setUndoAsk', 'undoAsk'); bind('setFriends', 'friends');
   $('setTime').addEventListener('change', e => doAct('settings', { boardLimit: +e.target.value }));
   m.querySelectorAll('[data-kick]').forEach(b => b.addEventListener('click', () => { doAct('kick', b.dataset.kick); b.closest('.row').remove(); }));
-  if ($('setRedeal')) $('setRedeal').addEventListener('click', () => { closeModal(); doAct('redeal'); });
+  $('setRedeal')?.addEventListener('click', () => { closeModal(); doAct('redeal'); });
   m.querySelectorAll('[data-mkhost]').forEach(b => b.addEventListener('click', () => { closeModal(); doAct('makeHost', b.dataset.mkhost); }));
-  if ($('setClose')) $('setClose').addEventListener('click', () => {
+  $('setClose')?.addEventListener('click', () => {
     const c = modal('<h3>Close the table?</h3><p>Everyone here is sent back to the lobby and the table is deleted.</p><div class="row"><button class="btn primary" id="closeYes">Close the table</button><button class="btn" data-close="1">Keep it</button></div>', true);
     c.querySelector('#closeYes').addEventListener('click', () => { closeModal(); doAct('close'); });
   });
@@ -860,12 +852,8 @@ $('roomBtn').addEventListener('click', () => {
   if (!T || !T.match) return;
   const code = T.match.otherCode, go = () => { if (mySeat(T)) doAct('standUp'); setTimeout(() => openOnline(code), 150); };
   // going to the other room empties your seat here: mid-board that stops this room's game, so ask first (as leaveTable)
-  if (mySeat(T) && (T.phase === 'auction' || T.phase === 'play') && !T.masked) {
-    const m = modal(`<h3>Leave during the board?</h3><p>Your seat in this room will be empty, and its game stops until someone sits there or adds a robot.</p><div class="row"><button class="btn primary" id="leaveYes">Go to the ${T.match.room === 'Open' ? 'Closed' : 'Open'} room</button><button class="btn" data-close="1">Stay</button></div>`, true);
-    m.querySelector('#leaveYes').addEventListener('click', () => { closeModal(); go(); });
-    return;
-  }
-  go();
+  if (mySeat(T) && (T.phase === 'auction' || T.phase === 'play') && !T.masked) askLeave('Your seat in this room will be empty, and its game stops until someone sits there or adds a robot.', `Go to the ${T.match.room === 'Open' ? 'Closed' : 'Open'} room`, go);
+  else go();
 });
 $('dailyLeave').addEventListener('click', () => $('leaveBtn').click());
 $('soundBtn').addEventListener('click', () => { soundOn = !soundOn; $('soundBtn').textContent = soundOn ? 'Sound: on' : 'Sound: off'; $('soundBtn').setAttribute('aria-pressed', soundOn); if (soundOn) beep(); });
@@ -996,6 +984,7 @@ $('refreshBtn').addEventListener('click', loadLobby);
 let lobbyAt = 0;
 const lobbyBack = () => { if (!document.hidden && $('tableList').offsetParent && Date.now() - lobbyAt > 5000) loadLobby(); };
 document.addEventListener('visibilitychange', lobbyBack); window.addEventListener('focus', lobbyBack);
+function startLobby() { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
 async function loadLobby() {
   lobbyAt = Date.now();
   renderRecent();
@@ -1025,10 +1014,9 @@ async function loadLobby() {
 // a window (hand record, options...) or call explanation left open must not stay over the next screen
 function leaveModals() { modalReturn = null; closeModal(); hideExplain(); claimWatch = null; setJoinState(null); closeTableMenus(); }
 // the sidebar drawer (phones held sideways) and the More menu belong to the table you leave, not the next one
-function closeTableMenus() {
-  $('side').classList.remove('open'); $('sideBtn').setAttribute('aria-expanded', 'false'); syncSideInert();
-  $('tableView').querySelector('.topbar').classList.remove('open'); $('moreBtn').setAttribute('aria-expanded', 'false');
-}
+function closeTableMenus() { closeDrawer(); closeMore(); }
+function closeDrawer() { $('side').classList.remove('open'); $('sideBtn').setAttribute('aria-expanded', 'false'); syncSideInert(); }
+function closeMore() { $('tableView').querySelector('.topbar').classList.remove('open'); $('moreBtn').setAttribute('aria-expanded', 'false'); }
 // close every practice screen (they hide themselves and stop their workers) without going back anywhere
 function hideOtherScreens() {
   if (typeof BP !== 'undefined' && BP.on) leaveBidPractice(); /* feature: bidpractice */
@@ -1044,7 +1032,7 @@ function showTableView() {
 function openTable(t) { // practice
   if (T && T.local && T !== t) flushPractice(); /* feature: share */ // e.g. "Play this deal" from a practice or daily table
   if (T !== t) clearPracticeComparison();
-  leaveModals(); Net.close(); clearTimeout(robotTimer); robotTimer = null; // a robot move pending on the old table must not land on this one
+  leaveModals(); Net.close(); stopRobot(); // a robot move pending on the old table must not land on this one
   if (T !== t) clearTableSpeech();
   T = t; otherRoom = null; watchers = 0; wasMyTurn = false; clockSkew = 0;
   if (isPractice(t)) practiceStale = false; // (after the flush above, which a stale tab skips)
@@ -1053,7 +1041,7 @@ function openTable(t) { // practice
 }
 function openOnline(code) {
   clearPracticeComparison();
-  clearTimeout(robotTimer); robotTimer = null; leaveModals();
+  stopRobot(); leaveModals();
   clearTableSpeech();
   if (T && T.local) flushPractice(); // a debounced practice save would otherwise be dropped
   selCard = null; pendingCall = null; selLevel = null;
@@ -1084,7 +1072,7 @@ function goHome() {
   clearPracticeComparison();
   releaseWakeLock(); leaveModals();
   hideOtherScreens(); // (round 25: drills, lead and bidding practice stayed up under the home screen)
-  Net.close(); clearTimeout(robotTimer); robotTimer = null;
+  Net.close(); stopRobot();
   T = null; selCard = null; selLevel = null; pendingCall = null;
   clearTableSpeech();
   DD.queue.length = 0; // stop analysing the table you left
@@ -1094,16 +1082,16 @@ function goHome() {
   $('tableView').classList.add('hidden'); $('home').classList.remove('hidden');
   history.replaceState(null, '', location.pathname);
   renderPracticeBtn(); Daily.renderHome(); /* feature: daily */
-  loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000);
+  startLobby();
 }
 function leaveTable() {
   // leaving an online board you're playing in empties your seat and stops the game: ask first
-  if (T && !T.local && mySeat(T) && (T.phase === 'auction' || T.phase === 'play') && !T.masked && !$('modalRoot').firstChild) {
-    const m = modal(`<h3>Leave during the board?</h3><p>Your seat will be empty, and the game stops until someone sits there or adds a robot.</p><div class="row"><button class="btn primary" id="leaveYes">Leave</button><button class="btn" data-close="1">Stay</button></div>`, true);
-    m.querySelector('#leaveYes').addEventListener('click', () => { closeModal(); leaveNow(); });
-    return;
-  }
-  leaveNow();
+  if (T && !T.local && mySeat(T) && (T.phase === 'auction' || T.phase === 'play') && !T.masked && !$('modalRoot').firstChild) askLeave('Your seat will be empty, and the game stops until someone sits there or adds a robot.', 'Leave', leaveNow);
+  else leaveNow();
+}
+function askLeave(text, yes, go) {
+  const m = modal(`<h3>Leave during the board?</h3><p>${text}</p><div class="row"><button class="btn primary" id="leaveYes">${yes}</button><button class="btn" data-close="1">Stay</button></div>`, true);
+  m.querySelector('#leaveYes').addEventListener('click', () => { closeModal(); go(); });
 }
 function leaveNow() {
   flushPractice();
@@ -1127,8 +1115,7 @@ window.addEventListener('hashchange', async () => {
   if (/^[A-Z]{5}$/.test(code) && me.name) openOnline(code);
   else if (swResume()) { } /* feature: swreload: back to the practice table after an update */
   else if (/^[A-Z]{5}$/.test(code)) $('codeInput').value = code;
-  loadLobby();
-  clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000);
+  startLobby();
   // modal28: the dialogs' ✕ is not in the page's font, so the first dialog's layout looked for a font that has it
   // (about 20 ms at 4x CPU in the first hand record or Your progress of each visit). Lay a ✕ out once when idle instead.
   (window.requestIdleCallback || setTimeout)(() => { const x = document.createElement('span'); x.className = 'sr'; x.setAttribute('aria-hidden', 'true'); x.textContent = '✕'; document.body.appendChild(x); x.offsetWidth; x.remove(); }, { timeout: 4000 });

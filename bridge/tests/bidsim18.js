@@ -1,5 +1,5 @@
 // Round 18's bidsim copy, now folded into tests/bidsim.js (round 19): the same deals (seededRand('bidsim18-' + seed))
-// and card play (the old BOT_OFF list, 'fin'/'second' off and 'holdup' on), so round 18's sums and counts reproduce.
+// and card play (the old BOT_OFF list, 'fin'/'second' off; round 18 also had 'holdup' on, a rule js/bots.js dropped in round 39).
 // The printed SE is bidsim.js's (clustered by deal). For new measurements use tests/bidsim.js (shipped card play).
 // Usage: node tests/bidsim18.js [boards=2000] feature[,feature|k:name=value] [seed=99] [workers=cores-2]
 process.env.BIDSIM_PREFIX = process.env.BIDSIM_PREFIX || 'bidsim18-';

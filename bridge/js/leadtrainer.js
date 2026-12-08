@@ -132,6 +132,7 @@ const ltDescKey = (auction, vul) => (vul || '') + '|' + auction.map(a => a.by + 
 function ltCallDescs(auction, vul) {
   let r = auction.map(() => ({ text: null, alert: null }));
   try {
+    auction = auction.map(({ by, call }) => ({ by, call })); // system readings only, as callDescriptions: not a robot's own alert (a judgement double)
     const metas = auctionMetas(auction, vul);
     r = auction.map((a, i) => ({ text: describeCall(auction, i, vul, metas), alert: (metas[i] && metas[i].alert) || null }));
   } catch (e) { /* no explanations rather than no auction */ }

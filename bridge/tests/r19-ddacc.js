@@ -26,7 +26,7 @@ if (isMainThread) {
   const wasmDir = path.join(__dirname, '..', 'js', 'wasm'), create = require(path.join(wasmDir, 'compiled.js'));
   let solve = null;
   const play0 = (t, s, off) => { globalThis.BOT_EXP = ['end']; globalThis.BOT_OFF = off; const c = B.botPlay(t, s); globalThis.BOT_EXP = globalThis.BOT_OFF = undefined; return c; };
-  const OFFR = ['trlead', 'holdup', 'roll'];
+  const OFFR = ['roll'];
   parentPort.on('message', async g => {
     if (g < 0) return process.exit(0);
     const rand = seededRand(workerData.seed + ':' + g);

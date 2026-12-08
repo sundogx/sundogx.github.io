@@ -5,7 +5,7 @@ Object.assign(globalThis, require(R + 'engine.js')); const B = require(R + 'bots
 Object.assign(globalThis, require(R + 'ddplay.js')); const L = require(R + 'leads.js');
 const fs = require('fs'); const recs = fs.readFileSync(process.argv[2], 'utf8').split('\n').filter(Boolean).map(JSON.parse).filter(r => r.ct);
 const play = +process.argv[3] || 0, KN = process.env.KN || 'artrd';
-const offDef = ['trlead', 'holdup'];
+const offDef = [];
 let n = 0, s = 0, s2 = 0, ch = 0, p = 0, p2 = 0; const slice = {};
 function playOut(r, card) { const t = { hands: r.hands, auction: r.auction, contract: r.ct, vul: r.vul, play: { tricks: [] }, phase: 'play' };
   applyPlay(t.play, r.ct, r.leader, card); for (let i = 1; i < 52; i++) { const se = playTurn(t.play, r.ct); applyPlay(t.play, r.ct, se, B.botPlay(t, se)); } return tricksWon(t.play, r.ct).decl; }

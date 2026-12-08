@@ -89,6 +89,8 @@ function ddNewWorker() {
   ddGiveWasm(w);
   return w;
 }
+const ddKill = w => { try { w.terminate(); } catch (e) { } }; // (a worker already gone, or none)
+const sgn = v => (v > 0 ? '+' : '') + v; // a score or IMPs with its sign
 const ddCores = () => (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
 // Hand-record analysis waits while a robot is thinking (RobotDD, LeadDD below), so it doesn't slow the robot down.
 const ddRobotBusy = () => RobotDD.wait.size > 0 || LeadDD.wait.size > 0;
@@ -103,7 +105,7 @@ function makeWorker() {
   };
   w.onerror = () => { // drop this worker, retry its job once on a new one, and give up only if that fails too
     const j = w.job; w.job = null;
-    try { w.terminate(); } catch (e) { }
+    ddKill(w);
     DD.workers = DD.workers.filter(x => x !== w);
     const jf = j && DD.cache.get(j.k);
     if (jf && jf.failed) pumpDD(); // its deal already failed on another worker: drop it, don't count it again
@@ -129,7 +131,7 @@ function ddFail() { // give up for now; try again when the connection returns or
   onDDUpdate();
 }
 // stop the analysis workers, so one still solving can't report into an entry made afresh after a retry
-function ddDropWorkers() { for (const w of DD.workers) { w.onmessage = w.onerror = null; try { w.terminate(); } catch (e) { } } DD.workers = []; }
+function ddDropWorkers() { for (const w of DD.workers) { w.onmessage = w.onerror = null; ddKill(w); } DD.workers = []; }
 function ddRetry() { if (DD.failed) { DD.failed = false; ddDropWorkers(); if (T) renderSide(true); } }
 window.addEventListener('online', ddRetry);
 /* feature: perf */ // Each solver worker holds 20-30 MB. When the analysis has nothing left to do for a while (most of a board, as
@@ -203,8 +205,8 @@ function ddHTML(h) {
   }
   let parLine = '';
   if (par) {
-    const sg = v => (v > 0 ? '+' : '') + v, im = toImps(h.scoreNS - par.scoreNS);
-    parLine = `<p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sg(par.scoreNS)}.${h.declTricks == null ? '' : ` At the table N-S ${sg(h.scoreNS)}${im ? `, ${sg(im)} IMP${Math.abs(im) === 1 ? '' : 's'} against par` : ', the par score'}.`}</p>`;
+    const im = toImps(h.scoreNS - par.scoreNS);
+    parLine = `<p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sgn(par.scoreNS)}.${h.declTricks == null ? '' : ` At the table N-S ${sgn(h.scoreNS)}${im ? `, ${sgn(im)} IMP${Math.abs(im) === 1 ? '' : 's'} against par` : ', the par score'}.`}</p>`;
   }
   return `<table class="ddt"><tr><td></td>${cols.map(c => `<th scope="col" class="${isRed(c) ? 'red' : ''}">${SYM[c]}</th>`).join('')}</tr>${rows}</table>
     <p class="note">Numbers are the level each declarer makes with perfect play by everyone; a dash means not even one level.${en.done ? '' : ' Still analysing…'}</p>
@@ -219,9 +221,10 @@ function ddHTML(h) {
 const PlayDD = { w: null, cache: new Map(), queue: [], cur: null, failed: false };
 function reviewKey(h) { return handsKey(h.hands) + '#' + h.tricks.map(tr => tr.cards.map(pc => pc.card).join('')).join('|'); }
 function reviewFlat(h) { const f = []; h.tricks.forEach((tr, k) => tr.cards.forEach((pc, j) => f.push({ ...pc, trick: k, pos: j, leader: tr.leader }))); return f; }
-function reviewWorker() {
-  if (PlayDD.w) return PlayDD.w;
-  // a worker from a few lines here, with the solver scripts the robots use (engine.js, ddplay.js, wasm/compiled.js)
+// A worker from a few lines here, with the solver scripts the robots use (the page's minified copies of engine.js and
+// ddplay.js, wasm/compiled.js, precached by sw.js): it solves one position a message ({ k, i, job }), answering { k, i, r }.
+// Also the worker of Your mistakes (js/drills.js drWorker). Returns its blob URL.
+function ddJobWorkerURL() {
   const u = p => JSON.stringify(new URL('js/' + p, location.href).href);
   const src = `importScripts(${u('wasm/compiled.js')}, ${u('min/engine.js')}, ${u('min/ddplay.js')});
 let mod = null, solve = null;
@@ -233,17 +236,19 @@ self.onmessage = async e => {
     self.postMessage({ k: m.k, i: m.i, r: await solve(m.job) });
   } catch (err) { self.postMessage({ k: m.k, i: m.i, error: String(err && err.message || err) }); }
 };`;
-  const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-  const w = PlayDD.w = new Worker(url);
+  return URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+}
+function reviewWorker() {
+  if (PlayDD.w) return PlayDD.w;
+  const w = PlayDD.w = new Worker(ddJobWorkerURL());
   w.addEventListener('error', e => e.preventDefault()); /* feature: stab3 */
   ddGiveWasm(w);
   w.onmessage = e => {
     const m = e.data, en = PlayDD.cache.get(m.k), j = PlayDD.cur; PlayDD.cur = null;
     if (m.error) { reviewFail(); return; }
     if (en && j) {
-      const legalHere = j.legal, best = Math.max(...legalHere.map(c => m.r[c] ?? -1));
-      const got = m.r[j.card];
-      en.res[m.i] = got === undefined || best < 0 ? { loss: 0, best: [] } : { loss: Math.max(0, best - got), best: legalHere.filter(c => m.r[c] === best), legal: legalHere, tricks: got };
+      const legal = j.legal, best = Math.max(...legal.map(c => m.r[c] ?? -1)), got = m.r[j.card];
+      en.res[m.i] = got === undefined || best < 0 ? { loss: 0, best: [] } : { loss: Math.max(0, best - got), best: legal.filter(c => m.r[c] === best), legal, tricks: got };
       en.n++; if (en.n >= en.res.length) en.done = true;
       onReviewUpdate(m.k);
     }
@@ -254,7 +259,7 @@ self.onmessage = async e => {
 }
 function reviewFail() {
   PlayDD.failed = true; PlayDD.queue = []; PlayDD.cur = null;
-  try { if (PlayDD.w) PlayDD.w.terminate(); } catch (e) { } PlayDD.w = null;
+  ddKill(PlayDD.w); PlayDD.w = null;
   for (const [k, en] of PlayDD.cache) if (!en.done) PlayDD.cache.delete(k);
   if (T && openRecord !== null) onReviewUpdate(null);
 }
@@ -291,13 +296,12 @@ function ddRunOf(legal, hands, trick) {
   for (let r = rs[0]; r <= rs[rs.length - 1]; r++) if (others.has(s + RANKS[r]) && !legal.includes(s + RANKS[r])) return false;
   return true;
 }
-let reviewWait = 0;
-let reviewIdle = 0;
+let reviewWait = 0, reviewIdle = 0;
 function pumpReview() {
   clearTimeout(reviewIdle); reviewIdle = 0;
   if (!PlayDD.cur && !PlayDD.queue.length && PlayDD.w) reviewIdle = setTimeout(() => { // feature: perf: nothing to check: free its memory
     reviewIdle = 0; if (PlayDD.cur || PlayDD.queue.length || !PlayDD.w) return;
-    try { PlayDD.w.terminate(); } catch (e) { } PlayDD.w = null;
+    ddKill(PlayDD.w); PlayDD.w = null;
   }, DD_IDLE_MS);
   if (PlayDD.cur || PlayDD.failed || !PlayDD.queue.length) return;
   if (ddRobotBusy()) { if (!reviewWait) reviewWait = setTimeout(() => { reviewWait = 0; pumpReview(); }, 300); return; } // a robot is thinking: it goes first (one poll at a time)
@@ -306,7 +310,7 @@ function pumpReview() {
   let i = want ? PlayDD.queue.findIndex(j => j.k === want) : -1; if (i < 0) i = 0;
   const j = PlayDD.cur = PlayDD.queue.splice(i, 1)[0];
   if (!PlayDD.cache.has(j.k)) { PlayDD.cur = null; pumpReview(); return; }
-  try { reviewWorker().postMessage({ k: j.k, i: j.i, job: { trump: j.job.trump, first: j.job.first, trick: j.job.trick, pbn: j.job.pbn, hands: j.job.hands, mover: j.job.mover } }); }
+  try { reviewWorker().postMessage({ k: j.k, i: j.i, job: j.job }); }
   catch (e) { reviewFail(); }
 }
 let reviewFrame = 0;
@@ -357,13 +361,13 @@ function recordDocHTML(h, t) {
   (h.auction || []).forEach(a => cells.push(callHTML(a.call) + (a.alert ? '*' : '')));
   const rows = []; for (let i = 0; i < cells.length; i += 4) rows.push('<tr>' + [0, 1, 2, 3].map(j => `<td>${cells[i + j] ?? ''}</td>`).join('') + '</tr>');
   const alerts = (h.auction || []).filter(a => a.alert).map(a => `<li>${callHTML(a.call)} by ${SEAT_NAME[a.by]}: ${esc(a.alert)}</li>`).join('');
-  const result = h.contract ? `${contractText(h.contract)}, ${resultText(h.contract, h.declTricks)} (${h.declTricks} tricks). N-S ${h.scoreNS > 0 ? '+' : ''}${h.scoreNS}` : 'Passed out';
+  const result = h.contract ? `${contractText(h.contract)}, ${resultText(h.contract, h.declTricks)} (${h.declTricks} tricks). N-S ${sgn(h.scoreNS)}` : 'Passed out';
   let dd = '';
   const en = ddEntry(h.hands);
   if (en && en.done) {
     const st = ['N', 'S', 'H', 'D', 'C'];
     dd = `<h3>Double-dummy analysis</h3><table class="grid"><tr><td></td>${st.map(s => `<th scope="col">${s === 'N' ? 'NT' : sym(s)}</th>`).join('')}</tr>${['N', 'S', 'E', 'W'].map(d => `<tr><th scope="row">${d}</th>${st.map(s => { const v = en.table[d][s]; return `<td>${v >= 7 ? v - 6 : '–'}</td>`; }).join('')}</tr>`).join('')}</table>`;
-    const par = parScore(en.table, h.vul); if (par) dd += `<p>Par: ${esc(par.text)}, N-S ${par.scoreNS > 0 ? '+' : ''}${par.scoreNS}</p>`;
+    const par = parScore(en.table, h.vul); if (par) dd += `<p>Par: ${esc(par.text)}, N-S ${sgn(par.scoreNS)}</p>`;
   }
   let play = '';
   if (h.tricks && h.tricks.length && h.contract) play = `<h3>Play</h3><table class="grid"><tr><th>Trick</th>${SEATS.map(s => `<th>${s}</th>`).join('')}</tr>${h.tricks.map((tr, k) => {
@@ -442,7 +446,7 @@ function robotDDWorker() {
   return w;
 }
 function robotDDDrop(failed) { // stop this worker; anything waiting gets the heuristic card
-  try { if (RobotDD.w) RobotDD.w.terminate(); } catch (e) { }
+  ddKill(RobotDD.w);
   RobotDD.w = null; if (failed) RobotDD.fails++;
   for (const f of RobotDD.wait.values()) f(null);
   RobotDD.wait.clear();
@@ -459,7 +463,7 @@ function robotDDIdle() {
   robotIdleTimer = setTimeout(() => {
     robotIdleTimer = 0;
     if (ddRobotBusy()) { robotDDIdle(); return; }
-    if (RobotDD.w) { try { RobotDD.w.terminate(); } catch (e) { } RobotDD.w = null; }
+    ddKill(RobotDD.w); RobotDD.w = null;
     leadWorkersClose();
   }, ROBOT_IDLE_MS);
 }
@@ -470,7 +474,7 @@ function robotDDCard(t, seat) {
   return robotDDCardStd(t, seat);
 }
 function robotDDCardStd(t, seat) {
-  let view, prefer, lv;
+  let view, lv;
   try {
     lv = typeof Learn !== 'undefined' ? Learn.robotLevel(t, seat) : null; /* feature: learn: practice robot strength */
     if (lv && lv.heuristic) return Promise.resolve(null); // Beginner: the heuristic card (botPlay, botLead)
@@ -538,12 +542,12 @@ function leadWorkers() {
   while (LeadDD.ws.length < want) {
     const w = ddNewWorker();
     w.onmessage = e => { const f = LeadDD.wait.get(e.data.k); if (f) f(e.data); };
-    w.onerror = () => { LeadDD.ws = LeadDD.ws.filter(x => x !== w); try { w.terminate(); } catch (e) { } };
+    w.onerror = () => { LeadDD.ws = LeadDD.ws.filter(x => x !== w); ddKill(w); };
     LeadDD.ws.push(w);
   }
   return LeadDD.ws;
 }
-function leadWorkersClose() { if (LeadDD.wait.size) return; for (const w of LeadDD.ws) try { w.terminate(); } catch (e) { } LeadDD.ws = []; }
+function leadWorkersClose() { if (LeadDD.wait.size) return; LeadDD.ws.forEach(ddKill); LeadDD.ws = []; }
 function robotDDLead(view, lv) {
   let ws;
   try { ws = leadWorkers(); } catch (e) { return Promise.resolve(null); }

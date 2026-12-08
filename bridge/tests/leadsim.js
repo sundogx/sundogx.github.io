@@ -20,6 +20,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 Object.assign(globalThis, require('../js/engine.js'));
 const B = require('../js/bots.js'); globalThis.shown = B.shown;
+const { botPlayOld } = require('./fixtures/basebots.js'); // the previous heuristic (kept only in the old copies of js/bots.js)
 const D = require('../js/ddplay.js'); Object.assign(globalThis, D);
 const L = require('../js/leads.js');
 
@@ -65,7 +66,7 @@ if (isMainThread && process.argv[2] === 'gen') {
     // OLDLIM=nobal: sOld from the lead sampler without the balanced-hand limit (to measure it), else the play sampler's
     const oldView = process.env.OLDLIM === 'nobal' ? { ...view, limits: Object.fromEntries(Object.entries(limits).map(([s, k]) => [s, { ...k, bal: false }])) } : view;
     if (Kold) for (const h of ddSample(oldView, Kold, seededRand(seed + ':old:' + g))) sOld.push(await solve(ddJob(view, h)));
-    parentPort.postMessage({ g, rec: { g, leader, hand: hands[leader], hands, auction, ct, vul, actual, sNew, sOld, heur: B.botPlayOld(t, leader) } });
+    parentPort.postMessage({ g, rec: { g, leader, hand: hands[leader], hands, auction, ct, vul, actual, sNew, sOld, heur: botPlayOld(t, leader) } });
   });
   (async () => {
     const mod = await WebAssembly.compile(fs.readFileSync(path.join(__dirname, '..', 'js', 'wasm', 'compiled.wasm')));

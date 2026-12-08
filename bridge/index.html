@@ -204,7 +204,7 @@
   const takeRequest = src => { // a request waits for all its files (Conventions needs bidpractice.js too)
     if (!want?.need.includes(src) || !want.need.every(n => ready[n])) return null;
     const request = want; want = null;
-    return request.button.isConnected && !request.button.closest('.hidden, [inert]') ? request : null;
+    return !request.button || (request.button.isConnected && !request.button.closest('.hidden, [inert]')) ? request : null; // no button: a call (lazyOpen)
   };
   const add = (src, i) => {
     if (added[src]) return; added[src] = 1;
@@ -222,19 +222,28 @@
     };
     document.body.appendChild(s);
   };
+  const ask = hit => { // hit: the files a request needs, the screen's last; false if they have all run
+    const need = hit.filter(h => !ready[h.src] && typeof window[h.fn] !== 'function');
+    if (!need.length) return false;
+    want = { ...hit[hit.length - 1], need: need.map(h => h.src) };
+    need.forEach(h => add(h.src, h.i));
+    return true;
+  };
   // Opening another screen or dismissing the current one cancels the request. The files still load for later use.
   document.addEventListener('click', e => {
     if (!e.target.closest) return;
     // every file the tap needs; the screen is the last one's (Conventions, not Bidding practice)
-    const hit = L.map(([src, sel, fn], i) => ({ src, fn, i, button: fn && e.target.closest(sel) })).filter(h => h.button);
-    const need = hit.filter(h => !ready[h.src] && typeof window[h.fn] !== 'function');
-    if (need.length) {
-      want = { ...hit[hit.length - 1], need: need.map(h => h.src) };
-      need.forEach(h => add(h.src, h.i));
-      return;
-    }
+    if (ask(L.map(([src, sel, fn], i) => ({ src, fn, i, button: fn && e.target.closest(sel) })).filter(h => h.button))) return;
     if (e.target.closest('button, a, [role="button"]')) want = null;
   }, true);
+  // round 39: code that opens one of these screens itself (Your progress's Practise links) calls lazyOpen('startX'), not
+  // startX(): it runs the function now if its files have run, else asks for them as a tap on the screen's button would
+  // (the same files: Conventions needs bidpractice.js too) and runs it once they have
+  window.lazyOpen = name => {
+    const t = L.findIndex(l => l[2] === name), tok = t < 0 ? [] : L[t][1].split(/,\s*/);
+    if (t >= 0 && ask(L.map(([src, sel, fn], i) => ({ src, fn, i, button: null, hit: fn && i <= t && sel.split(/,\s*/).some(x => tok.includes(x)) })).filter(h => h.hit))) return;
+    if (typeof window[name] === 'function') window[name]();
+  };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') want = null; }, true);
   window.addEventListener('popstate', () => { want = null; });
   L.slice(0, LATER).forEach(([src], i) => add(src, i));

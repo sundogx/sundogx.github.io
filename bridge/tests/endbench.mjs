@@ -31,7 +31,7 @@ for (let b = 0; b < +N; b++) {
 Object.assign(globalThis, require(resolve(here, '../js/engine.js')));
 const B = require(resolve(file));
 globalThis.shown = B.shown;
-const modes = [['server', {}, false], ['page', {}, true], ['pool10', { END_POOL: 10, END_LAYOUTS: 30 }, false], ['noeauc', { BOT_OFF: ['trlead', 'holdup', 'rolldef', 'eauc'] }, false]];
+const modes = [['server', {}, false], ['page', {}, true], ['pool10', { END_POOL: 10, END_LAYOUTS: 30 }, false], ['noeauc', { BOT_OFF: ['rolldef', 'eauc'] }, false]];
 const lines = [], ms = {};
 for (const [name, knobs, local] of modes) {
   Object.assign(globalThis, knobs);

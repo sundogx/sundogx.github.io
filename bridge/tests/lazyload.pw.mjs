@@ -111,5 +111,56 @@ for (const [name, open, sel, id, on] of [['bidpractice', null, '#bidPracticeBtn'
   check(!errs.length, `conventions first: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }
+// round 39: Your progress's Practise links go through the loader (lazyOpen): each screen's file is held back until
+// after the tap; the tap closes the window and the screen opens once the file has run (Conventions waits for
+// bidpractice.js too)
+for (const [fn, files, on] of [['startBidPractice', ['bidpractice'], 'BP.on && !BP.conv'], ['startConventions', ['bidpractice', 'conventions'], 'BP.on && !!BP.conv'],
+  ['startFlashcards', ['flashcards'], 'FC.on'], ['startLeadTrainer', ['leadtrainer'], 'LT.on'], ['startCounting', ['counting'], 'CT.on'],
+  ['startDefence', ['defence'], 'DF.on'], ['startDeclarer', ['declarer'], 'DC.on'], ['startScoring', ['scoring'], 'SQ.on'], ['startHandEval', ['handeval'], 'HE.on']]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  let release; const gate = new Promise(r => { release = r; });
+  for (const f of files) await ctx.route(`**/js/min/${f}.js`, async route => { await gate; route.continue(); });
+  await page.addInitScript(() => {
+    const d = new Date(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, c = [3, 4];
+    localStorage.setItem('bridge-prog', JSON.stringify({ v: 1, goal: 10, days: { [k]: { bid: c, conv: c, fc: c, mist: c, lead: c, count: c, def: c, decl: c, score: c, eval: c } } }));
+  });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => document.getElementById('progBtn').click());
+  const go = page.locator(`.pgbox [data-proggo="${fn}"]`);
+  await go.waitFor({ timeout: 15000 }).catch(() => { });
+  check(await page.evaluate(f => typeof window[f] !== 'function', fn), `progress ${fn}: not loaded at the tap`);
+  await go.click({ timeout: 3000 }).catch(() => { });
+  await sleep(300);
+  check(await page.locator('.pgbox').count() === 0 && !(await page.evaluate(s => { try { return !!eval(s); } catch (e) { return false; } }, on)), `progress ${fn}: the tap closes the window; the screen waits for its file`);
+  release();
+  await page.waitForFunction(s => { try { return !!eval(s); } catch (e) { return false; } }, on, { timeout: 15000 }).catch(() => { });
+  check(await page.evaluate(s => { try { return !!eval(s); } catch (e) { return false; } }, on), `progress ${fn}: Practise opens it once its file has run`);
+  check(await page.locator('#home').isHidden(), `progress ${fn}: home hidden`);
+  await page.waitForLoadState('load'); await sleep(300);
+  check(!errs.length, `progress ${fn}: no page errors ${errs.join(' | ')}`);
+  await ctx.close();
+}
+// a Practise request is cancelled as a tap's is (Escape here)
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  let release; const gate = new Promise(r => { release = r; });
+  await ctx.route('**/js/min/bidpractice.js', async route => { await gate; route.continue(); });
+  await page.addInitScript(() => {
+    const d = new Date(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    localStorage.setItem('bridge-prog', JSON.stringify({ v: 1, goal: 10, days: { [k]: { bid: [3, 4] } } }));
+  });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => document.getElementById('progBtn').click());
+  await page.locator('.pgbox [data-proggo="startBidPractice"]').click({ timeout: 15000 }).catch(() => { });
+  await page.keyboard.press('Escape');
+  release();
+  await page.waitForFunction(() => typeof startBidPractice === 'function', null, { timeout: 15000 }).catch(() => { });
+  await sleep(100);
+  check(await page.locator('#home').isVisible() && !(await page.evaluate(() => typeof BP !== 'undefined' && BP.on)), 'Escape cancels a Practise request made before its file ran');
+  await ctx.close();
+}
 await browser.close(); await srv.close();
 C.done();

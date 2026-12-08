@@ -68,8 +68,7 @@ function leadLimits(auction, seat, vul, X) {
 // (leadView, LEAD_W, fitted on the old reading) is unchanged.
 function leadNatural(auction, vul) {
   const suit = auction.map(a => /^[1-7][CDHS]$/.test(a.call) ? a.call[1] : '');
-  const OFF = typeof globalThis !== 'undefined' && globalThis.BOT_OFF || [];
-  if (OFF.includes('artrd') || !suit.some(x => x)) return suit;
+  if ((globalThis.BOT_OFF || []).includes('artrd') || !suit.some(x => x)) return suit;
   let metas = null;
   try { const f = typeof auctionMetas === 'function' ? auctionMetas : typeof _metas === 'function' ? _metas : null; if (f) metas = f(auction, vul); } catch (e) { metas = null; }
   if (!metas) return suit;
@@ -184,26 +183,23 @@ function leadPrior(hand, auction, contract, seat, W, vul, art) {
 // lead against the average lead from the same hand (ridge, lambda 300) on 30,000 robot auctions (seed p16a). Held out on
 // 30,000 fresh boards (seed p16b): +0.059 +- 0.022 IMPs a board against notrump (+0.018 +- 0.0065 over all boards), 31% of
 // notrump leads changed. Refits for suit contracts measured worse than LEAD_W.S, so those stay. The double-dummy lead's prior
-// keeps LEAD_W (in tricks; a refit gained nothing there, round 10). BOT_OFF 'lwb' (test knob): the old notrump weights.
-const LEAD_WB16 = {
-  N: [0.119, 0.45, -0.006, 0.084, 0.029, 0.409, -0.076, 0.735, 0.006, -0.418, -0.466, -0.261, -0.131, 0.15, 1.071, -0.045, -0.275, -0.364, 0.179, 0.217, 0, 0, 0, 0, -0.288],
-};
-// Against suit contracts (round 24): LEAD_FEATURES (incl. the round-24 level/doubling ones) fitted to the choice itself, the
-// expected DD IMPs of a softmax(5 x score) lead against botLead's (Adam, ridge 0.03 toward LEAD_W.S), on 80,000 robot
-// auctions (seeds r24la, r24lb; tests/r24-leadfit.js soft). Fit on r24la alone and held out on r24lb (27,800 suit boards):
-// +0.018 +- 0.007 IMPs a suit board; on fresh r24lc: see HANDOFF-r24-leads24.md. Mostly: fewer unsupported A/K/Q and
-// trump leads, more AK, sequences, singletons, doubletons and partner's suit. Notrump refits measured flat (+0.010 +- 0.011),
-// so N keeps the round-16 weights. BOT_OFF 'lw24' (test knob): the round-16 weights (LEAD_W.S against suits).
+// keeps LEAD_W (in tricks; a refit gained nothing there, round 10).
 const LEAD_WB = {
-  N: LEAD_WB16.N,
+  N: [0.119, 0.45, -0.006, 0.084, 0.029, 0.409, -0.076, 0.735, 0.006, -0.418, -0.466, -0.261, -0.131, 0.15, 1.071, -0.045, -0.275, -0.364, 0.179, 0.217, 0, 0, 0, 0, -0.288],
+  // Against suit contracts (round 24): LEAD_FEATURES (incl. the round-24 level/doubling ones) fitted to the choice itself, the
+  // expected DD IMPs of a softmax(5 x score) lead against botLead's (Adam, ridge 0.03 toward LEAD_W.S), on 80,000 robot
+  // auctions (seeds r24la, r24lb; tests/r24-leadfit.js soft). Fit on r24la alone and held out on r24lb (27,800 suit boards):
+  // +0.018 +- 0.007 IMPs a suit board; on fresh r24lc: see HANDOFF-r24-leads24.md. Mostly: fewer unsupported A/K/Q and
+  // trump leads, more AK, sequences, singletons, doubletons and partner's suit. Notrump refits measured flat (+0.010 +- 0.011),
+  // so N keeps the round-16 weights. BOT_OFF 'lw24' (test knob): the round-16 weights (LEAD_W.S against suits).
   S: [-0.066, 0.047, 0.466, 0.192, -0.148, 0.277, 0.056, 0.576, -0.103, -0.581, -0.282, -0.299, -0.001, 0.166, 0.395, -0.033, -0.254, -0.206, -0.038, -0.025, -0.278, -0.02, 0.058, 0.123, -0.114,
     0.032, -0.169, -0.092, -0.06, -0.003, 0.033, 0.031, -0.037, 0.018, -0.007, 0.086, 0.059, 0.015, -0.023, -0.133],
 };
 const LEAD_WB_NO_RUFF = LEAD_WB.S.map((w, i) => ['single', 'singleHigh'].includes(LEAD_FEATURES[i]) ? 0 : w);
 // The heuristic robot's opening lead.
 function botLead(hand, auction, contract, seat, vul) {
-  const OFF = typeof globalThis !== 'undefined' && globalThis.BOT_OFF || [], off = OFF.includes('lwb'), off24 = OFF.includes('lw24');
-  let W = off24 ? (contract.strain === 'N' && !off ? LEAD_WB16.N : null) : contract.strain === 'N' ? (off ? null : LEAD_WB.N) : LEAD_WB.S;
+  const OFF = globalThis.BOT_OFF || [];
+  let W = contract.strain === 'N' ? LEAD_WB.N : OFF.includes('lw24') ? null : LEAD_WB.S;
   // The singleton bonuses reward the chance to ruff a return of the suit.
   if (W === LEAD_WB.S && !OFF.includes('lruffvoid') && !hand.some(c => c[0] === contract.strain)) W = LEAD_WB_NO_RUFF;
   const p = leadPrior(hand, auction, contract, seat, W, vul, true);

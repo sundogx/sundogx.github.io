@@ -96,17 +96,14 @@ async function act(fn) {
 }
 
 // ---------- robots ----------
-function amDriver(t) {
-  if (t.local) return true;
-  return false; // online: the server plays the robots
-}
+function stopRobot() { clearTimeout(robotTimer); robotTimer = null; }
 function scheduleRobot() {
   // practice: start the solver workers during the auction so the opening lead and first cards aren't cold
   if (T && T.local && T.phase === 'auction' && typeof robotDDWarm === 'function') robotDDWarm();
   if (robotTimer || !T || (practiceStale && isPractice(T))) return; // (a practice that went on in another tab: app.js)
   const ts = turnSeat(T); if (!ts || T.claim) return;
   const o = occupant(T, controllerOf(T, ts));
-  if (!o || o.kind !== 'robot' || !amDriver(T)) return;
+  if (!o || o.kind !== 'robot' || !T.local) return; // online: the server plays the robots
   const tr = T.play && T.play.tricks[T.play.tricks.length - 1];
   const m = speedMult() * (dummyIdle(T) ? 0.5 : 1), pause = T.phase === 'auction' ? 500 * m : (tr && tr.cards.length === 4 ? trickHoldMs() + 300 * m : 900 * m); // a robot's card waits at least this long (raised from 550 ms, owner 2026-11-20)
   // card play: the solver thinks (in a worker, at most ~1.5 s) while the robot's usual pause runs
@@ -145,14 +142,15 @@ function myLegal(t, seat) {
 }
 // a11y25: a card or a call in words for the live region ("ace of spades", "1 heart"); ♥ was read as "black heart suit"
 const RANK_WORD = { A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: '10' };
-const cardWords = c => `${RANK_WORD[c[1]] || c[1]} of ${({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[suitOf(c)]}`;
+const cardWords = c => `${RANK_WORD[c[1]] || c[1]} of ${STRAIN_WORD[suitOf(c)]}`;
 const callWords = call => call === 'P' ? 'Pass' : call === 'X' ? 'Double' : call === 'XX' ? 'Redouble'
   : `${call[0]} ${call[1] === 'N' ? 'notrump' : ({ C: 'club', D: 'diamond', H: 'heart', S: 'spade' })[call[1]] + (call[0] === '1' ? '' : 's')}`;
 // the same as a name for a call shown as text: it starts with what is shown (speech input says "click XX" or "click 1NT")
+const callAction = call => call === 'P' ? 'Pass' : call === 'X' ? 'Double' : call === 'XX' ? 'Redouble' : 'Bid ' + callText(call); // a button's or a hint's words
 const callLabel = call => call === 'X' ? 'X, double' : call === 'XX' ? 'XX, redouble' : call[1] === 'N' ? call[0] + 'NT, notrump' : callWords(call);
 function cardHTML(c, cls = '', attrs = '') {
   const s = suitOf(c), r = rankLabel(c[1]);
-  return `<button class="card ${isRed(s) ? 'red' : ''} s-${s} ${cls}" ${attrs}${/\bdim\b/.test(cls) ? ' aria-disabled="true"' : ''} aria-label="${r} of ${({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[s]}"><span class="cr">${r}</span><span class="cs">${SYM[s]}</span><span class="cb">${SYM[s]}</span></button>`;
+  return `<button class="card ${isRed(s) ? 'red' : ''} s-${s} ${cls}" ${attrs}${/\bdim\b/.test(cls) ? ' aria-disabled="true"' : ''} aria-label="${r} of ${STRAIN_WORD[s]}"><span class="cr">${r}</span><span class="cs">${SYM[s]}</span><span class="cb">${SYM[s]}</span></button>`;
 }
 function rowsHTML(cards, legal = [], seat = '', order = UI_SUITS) {
   return `<div class="rows">${order.map(s => {
@@ -203,9 +201,8 @@ function plateHTML(t, seat) {
   const vul = t.board && isVul(t.vul, seat);
   const turn = turnSeat(t) === seat && !t.claim;
   const mine = mySeat(t), you = mine === seat;
-  const tag = ''; // dummy is clear from the face-up hand, so no label
   const yt = turn ? playerTurnLabel(t, seat, mine) : '';
-  return `<span class="plate ${vul ? 'vul' : ''} ${turn ? 'turn' : ''} ${yt ? 'act' : ''}"><span class="sl" title="${SEAT_NAME[seat]}${vul ? ', vulnerable' : ''}">${seat}</span><span class="nm">${esc(you ? 'You' : seatLabel(t, seat))}</span>${tag}${yt ? `<span class="sr">${yt}</span>` : ''}${awayTag(t, seat)}${typeof Mini !== 'undefined' && Mini.on(t) ? Mini.tag(t, seat) /* feature: minibridge */ : typeof ShowPoints !== 'undefined' ? ShowPoints.tag(t, seat) : '' /* feature: showpoints */}${turn && t.phase !== 'done' && (!t.local || t.boardLimit) ? ` <span class="clk" data-since="${t.lastActAt || serverNow()}"></span>` : ''}</span>`;
+  return `<span class="plate ${vul ? 'vul' : ''} ${turn ? 'turn' : ''} ${yt ? 'act' : ''}"><span class="sl" title="${SEAT_NAME[seat]}${vul ? ', vulnerable' : ''}">${seat}</span><span class="nm">${esc(you ? 'You' : seatLabel(t, seat))}</span>${yt ? `<span class="sr">${yt}</span>` : ''}${awayTag(t, seat)}${typeof Mini !== 'undefined' && Mini.on(t) ? Mini.tag(t, seat) /* feature: minibridge */ : typeof ShowPoints !== 'undefined' ? ShowPoints.tag(t, seat) : '' /* feature: showpoints */}${turn && t.phase !== 'done' && (!t.local || t.boardLimit) ? ` <span class="clk" data-since="${t.lastActAt || serverNow()}"></span>` : ''}</span>`;
 }
 /* feature: perf */ // the card size (--cw, --ch) is read once per layout: only the two media queries in style.css that set it can change
 // it. Their change events come before the next frame's layout, and then redraw the felt and your hand at the new size.
@@ -542,7 +539,7 @@ function renderFelt() {
     }
     if (typeof ClaimRest !== 'undefined' && center.includes('data-claimrest')) ClaimRest.announce(t); /* feature: claimrest */
     const ts = turnSeat(t);
-    if (t.phase === 'play' && !t.claim && ts && !occupant(t, controllerOf(t, ts))) bn += `<div class="banner"><h2>Game paused</h2>${SEAT_NAME[controllerOf(t, ts)]} is empty. Sit there or add a robot.</div>`;
+    if (t.phase === 'play' && !t.claim && ts && !occupant(t, controllerOf(t, ts))) bn += pausedBanner(controllerOf(t, ts));
     if (t.claim) bn += claimBanner(t);
     bn += awayBanner(t) + undoBanner(t);
     if (t.phase === 'done' && !drawerMode.matches) bn += resultBanner(t);
@@ -550,7 +547,7 @@ function renderFelt() {
   if (t.phase === 'auction') {
     const ts = turnSeat(t);
     if (t.masked) { /* nothing to show */ }
-    else if (!occupant(t, ts)) bn += `<div class="banner"><h2>Game paused</h2>${SEAT_NAME[ts]} is empty. Sit there or add a robot.</div>`;
+    else if (!occupant(t, ts)) bn += pausedBanner(ts);
     else bn += awayBanner(t);
     bn += undoBanner(t);
   }
@@ -661,13 +658,13 @@ const speedMult = () => ({ slow: 1.6, normal: 1, fast: 0.45 })[Prefs.speed] || 1
 const dummyIdle = t => !!(t && t.local && t.phase === 'play' && t.contract && mySeat(t) === partnerOf(t.contract.declarer));
 const trickHoldMs = () => T && T.local ? Math.round(TRICK_HOLD_MS * speedMult() * (dummyIdle(T) ? 0.6 : 1)) : TRICK_HOLD_MS;
 const trickHold = { key: null, until: 0, timer: null };
+const nPlayed = t => t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0); // cards played so far
+const pausedBanner = seat => `<div class="banner"><h2>Game paused</h2>${SEAT_NAME[seat]} is empty. Sit there or add a robot.</div>`;
 function claimBanner(t) {
   const c = t.claim, mine = mySeat(t);
   const left = 13 - completedTricks(t.play).length;
-  let btns = '';
-  if (mine && c.need.includes(mine) && !c.acc[mine]) btns = `<div class="row"><button class="btn primary" data-claim="yes">Accept</button><button class="btn" data-claim="no">Reject</button></div>`;
-  else if (mine === c.by) btns = `<div class="row"><button class="btn" data-claim="cancel">Withdraw claim</button></div>`;
-  else btns = '<p class="note">Waiting for the opponents to respond.</p>';
+  const btns = mine && c.need.includes(mine) && !c.acc[mine] ? `<div class="row"><button class="btn primary" data-claim="yes">Accept</button><button class="btn" data-claim="no">Reject</button></div>`
+    : mine === c.by ? `<div class="row"><button class="btn" data-claim="cancel">Withdraw claim</button></div>` : '<p class="note">Waiting for the opponents to respond.</p>';
   return `<div class="banner"><h2>${SEAT_NAME[c.by]} claims</h2><div class="big">${c.tricks} of ${left}</div><p class="note">The claimer's cards are shown to the opponents.</p>${btns}</div>`;
 }
 function resultBanner(t) {
@@ -688,12 +685,12 @@ function resultBanner(t) {
   if (typeof Chal !== 'undefined') go = Chal.resultButtons(t, go); /* feature: challenge */
   // one compact panel: contract and result, tricks and score, then the buttons (it must fit the middle of a phone's table)
   return `<div class="banner result"><h2>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h2>
-    <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br>` : ''}${label} <b class="sc">${sideScore > 0 ? '+' : ''}${sideScore}</b>${h.vs ? `<br>${vsText(h)}` : ''}</div>
+    <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br>` : ''}${label} <b class="sc">${sgn(sideScore)}</b>${h.vs ? `<br>${vsText(h)}` : ''}</div>
     ${go}
     <div class="row sub"><button class="btn small" data-record="${i}">Hand record</button>${h.tricks && h.tricks.length ? `<button class="btn small" data-review="${i}" aria-label="Review the play">Review</button>` : ''}</div></div>`;
 }
 // a deal played again: N-S here against N-S on the board it repeats
-const vsText = h => `Board ${h.vs.board} again: ${h.vs.imps ? `N-S ${h.vs.imps > 0 ? '+' : ''}${h.vs.imps} IMP${Math.abs(h.vs.imps) === 1 ? '' : 's'}` : 'no swing'}`;
+const vsText = h => `Board ${h.vs.board} again: ${h.vs.imps ? `N-S ${sgn(h.vs.imps)} IMP${Math.abs(h.vs.imps) === 1 ? '' : 's'}` : 'no swing'}`;
 // the host can move players between boards (not in a team match, where the rooms' seats make the teams)
 const movesOK = t => !t.local && !t.match && isHost(t) && (t.phase === 'done' || t.phase === 'waiting');
 // Phones: the contract and the trick count sit under your hand (the sidebar is out of sight there); a phone held
@@ -834,7 +831,7 @@ function renderBidBox() {
   reading.classList.toggle('hidden', !text);
   if (reading.textContent !== text) reading.textContent = text;
   cf.classList.toggle('hidden', !pendingCall);
-  setHTML(cf, pendingCall ? `<button class="btn primary" data-confirmcall="1"${text ? ' aria-describedby="bbMeaning"' : ''}${bidValue(pendingCall) >= 0 ? ` aria-label="Bid ${callLabel(pendingCall)}"` : ''}>${pendingCall === 'P' ? 'Pass' : pendingCall === 'X' ? 'Double' : pendingCall === 'XX' ? 'Redouble' : 'Bid ' + callText(pendingCall)}</button><button class="btn" data-cancelcall="1">Cancel</button>` : '');
+  setHTML(cf, pendingCall ? `<button class="btn primary" data-confirmcall="1"${text ? ' aria-describedby="bbMeaning"' : ''}${bidValue(pendingCall) >= 0 ? ` aria-label="Bid ${callLabel(pendingCall)}"` : ''}>${callAction(pendingCall)}</button><button class="btn" data-cancelcall="1">Cancel</button>` : '');
   if ((bidFocus || kbdNav) && (keep || (kbdNav && focusLost() && !$('modalRoot').firstChild))) {
     const el = area.querySelector(bidFocus || '[data-level]:not(:disabled)');
     (el && !el.disabled ? el : area.querySelector('[data-call="P"]')).focus({ preventScroll: true });
@@ -896,32 +893,29 @@ function renderResultsPane(t) {
   // the par column (online tables) needs every board analysed; practice shows no par here, and its boards are analysed
   // as they end (render) or when opened, so a continued practice doesn't solve its 60 saved boards again /* feature: perf */
   t.history.forEach(h => { if (h.scoreNS > 0) ns += h.scoreNS; else ew -= h.scoreNS; if (!t.local) requestDD(h.hands, false); });
-  const sgn = v => (v > 0 ? '+' : '') + v;
   let head, rowsR, summary = '', note = 'Tap a board to see its hand record.';
   if (t.local) {
     // your table against a table of four robots playing the same deals, board by board, in IMPs
     head = '<th>Bd</th><th>You</th><th class="num">N-S</th><th>Robots</th><th class="num">N-S</th><th class="num">IMPs</th>';
-    const res = c => c ? cShort(c.contract) + (c.contract ? ' ' + resultText(c.contract, c.declTricks) : '') : '';
     rowsR = t.history.map((h, i) => {
       const o = h.other; const im = o ? toImps(h.scoreNS - o.scoreNS) : null;
       if (im !== null) { imps += im; impN++; }
-      return `<tr class="click" data-record="${i}" tabindex="0" aria-label="Board ${h.board}${h.replayOf ? `, board ${h.replayOf} dealt again` : ''}: hand record"><td>${h.board}${againMark(h)}</td><td>${res(h)}</td><td class="num">${h.scoreNS}</td><td>${o ? res(o) : ''}</td><td class="num">${o ? o.scoreNS : ''}</td><td class="num"><b>${im === null ? '' : im ? sgn(im) : '0'}</b></td></tr>`;
+      return `<tr class="click" data-record="${i}" tabindex="0" aria-label="Board ${h.board}${h.replayOf ? `, board ${h.replayOf} dealt again` : ''}: hand record"><td>${h.board}${againMark(h)}</td><td>${resShort(h)}</td><td class="num">${h.scoreNS}</td><td>${o ? resShort(o) : ''}</td><td class="num">${o ? o.scoreNS : ''}</td><td class="num"><b>${im === null ? '' : im ? sgn(im) : '0'}</b></td></tr>`;
     }).reverse();
     note = 'IMPs against four robots playing the same deals. Tap a board to see its hand record.';
     if (typeof Mini !== 'undefined' && Mini.on(t)) note = Mini.resultsNote; /* feature: minibridge */
   } else if (t.match) {
     const other = otherRoom && otherRoom.history || [];
-    const openNS = (bd) => (t.match.room === 'Open' ? t.history : other).find(h => h.board === bd);
-    const closedNS = (bd) => (t.match.room === 'Open' ? other : t.history).find(h => h.board === bd);
+    const [openH, closedH] = t.match.room === 'Open' ? [t.history, other] : [other, t.history];
     head = `<th>Bd</th><th>Open</th><th class="num">N-S</th><th>Closed</th><th class="num">N-S</th><th class="num">IMPs</th>`;
     const boards = [...new Set([...t.history, ...other].map(h => h.board))].sort((x, y) => y - x);
     let t1 = 0, t2 = 0;
     rowsR = boards.map(bd => {
-      const o = openNS(bd), c = closedNS(bd);
+      const o = openH.find(h => h.board === bd), c = closedH.find(h => h.board === bd);
       const im = o && c ? toImps(o.scoreNS - c.scoreNS) : null;
       if (im !== null) { if (im > 0) t1 += im; else t2 -= im; }
       const i = t.history.findIndex(h => h.board === bd);
-      return `<tr ${i >= 0 ? `class="click" data-record="${i}" tabindex="0"` : ''}><td>${bd}</td><td>${o ? cShort(o.contract) + (o.contract ? ' ' + resultText(o.contract, o.declTricks) : '') : '…'}</td><td class="num">${o ? o.scoreNS : ''}</td><td>${c ? cShort(c.contract) + (c.contract ? ' ' + resultText(c.contract, c.declTricks) : '') : '…'}</td><td class="num">${c ? c.scoreNS : ''}</td><td class="num">${im === null ? '' : im > 0 ? im + ' T1' : im < 0 ? -im + ' T2' : '0'}</td></tr>`;
+      return `<tr ${i >= 0 ? `class="click" data-record="${i}" tabindex="0"` : ''}><td>${bd}</td><td>${o ? resShort(o) : '…'}</td><td class="num">${o ? o.scoreNS : ''}</td><td>${c ? resShort(c) : '…'}</td><td class="num">${c ? c.scoreNS : ''}</td><td class="num">${im === null ? '' : im > 0 ? im + ' T1' : im < 0 ? -im + ' T2' : '0'}</td></tr>`;
     });
     summary = `<div class="totals"><span>Team 1: ${t1} IMPs</span><span>Team 2: ${t2} IMPs</span></div><p class="note" style="margin:-4px 0 8px">Team 1 sits N-S in the Open room and E-W in the Closed room.</p>`;
     note = 'A board is scored once both rooms have finished it.';
@@ -968,6 +962,7 @@ function renderResultsPane(t) {
 }
 let resLast = null; // the results table as last drawn (renderResultsPane)
 const cShort = c => contractHTML(c, true);
+const resShort = h => cShort(h.contract) + (h.contract ? ' ' + resultText(h.contract, h.declTricks) : ''); // "3NT E =" for the results pane
 // a deal played again: a small "=3" after the board number, the board it repeats
 const againMark = h => h.replayOf ? `<span class="again" title="Board ${h.replayOf} dealt again">=${h.replayOf}</span>` : '';
 function renderTop() {
@@ -1051,7 +1046,7 @@ const srSay = { key: '', calls: 0, cards: 0, phase: '', turn: '', q: [], timer: 
 function clearTableSpeech() { srSay.key = srSay.claim = ''; srSay.q.length = 0; clearTimeout(srSay.timer); }
 function srAnnounce(t) {
   const el = $('srLive'); if (!el || !t) return;
-  const key = t.id + ':' + t.board, nCards = t.play ? t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0) : 0, mine = mySeat(t);
+  const key = t.id + ':' + t.board, nCards = t.play ? nPlayed(t) : 0, mine = mySeat(t);
   const seat = t.masked ? null : turnSeat(t), cue = playerTurnLabel(t, seat, mine);
   const turn = cue ? `${key}:${t.phase}:${seat}:${t.auction.length}:${nCards}` : '';
   const who = s => s === mine ? 'You' : SEAT_NAME[s];
@@ -1085,7 +1080,7 @@ function srAnnounce(t) {
   srSay.claim = ck;
   if (t.phase === 'done' && srSay.phase !== 'done' && !fresh) {
     const h = t.history[t.history.length - 1];
-    if (h && h.contract) { const sc = !mine || sideOf(mine) === 'NS' ? h.scoreNS : -h.scoreNS; say.push(`${contractWords(h.contract)}: ${h.declTricks} tricks for declarer. ${mine ? 'Your side' : 'North-South'} ${sc > 0 ? '+' : ''}${sc}.`); }
+    if (h && h.contract) { const sc = !mine || sideOf(mine) === 'NS' ? h.scoreNS : -h.scoreNS; say.push(`${contractWords(h.contract)}: ${h.declTricks} tricks for declarer. ${mine ? 'Your side' : 'North-South'} ${sgn(sc)}.`); }
   }
   if (turn && turn !== srSay.turn) say.push(cue + '.');
   Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase, turn });

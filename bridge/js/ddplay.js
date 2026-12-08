@@ -141,7 +141,7 @@ function ddXpenHcp(view, vul, opts) {
   d.lim.hcpMin = Math.min(d.lim.hcpMin, d.before().hcpMin);
 }
 
-// The same two readings for one hidden seat's limits k from ddAuctionLimits (js/bots.js endgame, endLimits0; round 17):
+// The same two readings for one hidden seat's limits k from ddAuctionLimits (js/bots.js endgame, endLimits; round 17):
 // only when this seat made the defenders' penalty double of the final contract.
 function ddEndXpen(auction, seat, vul, k) {
   const ct = finalContract(auction); if (!ct || !ct.doubled) return k;

@@ -1,4 +1,4 @@
-// OLDOFF=a,b: BOT_OFF for the old heuristic (with BASE=js/bots.js: OLDOFF=trlead,holdup,roll is the shipped code without
+// OLDOFF=a,b: BOT_OFF for the old heuristic (with BASE=js/bots.js: OLDOFF=roll is the shipped code without
 // the rollouts). (round 19 copy of tests/r18-stim.js: env ROLL_*=x set globalThis.ROLL_* (js/bots.js botRollout knobs); reports
 // the rollout's calls, cards played and decisions changed per board, and its time per call)
 // (round 18 copy of tests/heurstim.js: SIDE=decl|def plays only the base and that side's playout, half the time)

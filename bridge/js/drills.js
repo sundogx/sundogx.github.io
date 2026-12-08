@@ -140,18 +140,7 @@ function drFound() { drSave(); if (!DR.cur) drNext(!document.activeElement || do
 // ---- Solving a position for every legal card ----
 function drWorker() {
   if (DR.w) return DR.w;
-  const u = p => JSON.stringify(new URL('js/' + p, location.href).href);
-  const src = `importScripts(${u('wasm/compiled.js')}, ${u('min/engine.js')}, ${u('min/ddplay.js')}); // the page's minified copies, precached by sw.js (perf10, perf11)
-let mod = null, solve = null;
-self.onmessage = async e => {
-  const m = e.data;
-  if (m.wasm) { mod = mod || m.wasm; return; }
-  try {
-    if (!solve) { if (!mod) mod = await WebAssembly.compile(await (await fetch(${u('wasm/compiled.wasm')})).arrayBuffer()); solve = ddSolver(create_dds_module, mod); }
-    self.postMessage({ k: m.k, r: await solve(m.job) });
-  } catch (err) { self.postMessage({ k: m.k, error: String(err && err.message || err) }); }
-};`;
-  DR.url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  DR.url = ddJobWorkerURL(); // the play review's worker (js/analysis.js)
   const w = DR.w = new Worker(DR.url);
   if (typeof ddGiveWasm === 'function') ddGiveWasm(w);
   // a worker already dropped (Leave, then back within a moment) must not touch the new one (perf12 review)
@@ -159,10 +148,12 @@ self.onmessage = async e => {
   w.onerror = () => { if (DR.w !== w) return; const fs = [...DR.wait.values()]; DR.wait.clear(); drDropWorker(); for (const f of fs) f({ error: 'worker failed' }); };
   return w;
 }
+// a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25)
+const drKill = w => { w.onmessage = null; w.onerror = e => e.preventDefault(); try { w.terminate(); } catch (e) { } };
 // the worker and its blob URL go when the screen closes, or after a while with nothing to solve (frees the solver's memory)
 function drDropWorker() {
   clearTimeout(DR.idle); DR.idle = 0;
-  if (DR.w) { const w = DR.w; DR.w = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } }
+  if (DR.w) { drKill(DR.w); DR.w = null; }
   if (DR.url) { try { URL.revokeObjectURL(DR.url); } catch (e) { } DR.url = null; }
 }
 function drIdle() {
@@ -247,7 +238,7 @@ function leaveDrills(toHome = true) {
   if (!toHome) return;
   drEl('home').classList.remove('hidden');
   { const b = drEl('drillsBtn'); if (b) b.focus({ preventScroll: true }); }
-  if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
+  if (typeof startLobby === 'function') startLobby();
 }
 
 const drQueueNow = () => drQueue(drS().items, DR.kind, Date.now(), DR.anyway).filter(it => drRec(it.rec));
@@ -283,6 +274,8 @@ function drRenderProgress() {
   el.textContent = parts.join(' · ');
   if (!DR.cur && !DR.pick) drRender(true);
 }
+// a table of four robots for the auction box (its calls explained by the robots' system)
+const drView = (auction, phase) => ({ seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction, phase });
 const drKindText = { decl: 'Declarer play', def: 'Defence', lead: 'Opening lead', bid: 'Bidding' };
 function drRender(quiet) {
   drRenderScore();
@@ -323,8 +316,7 @@ function drRender(quiet) {
   const centre = trickCards.length ? `<div class="tr cmp">${trickCards.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.card === DR.pick ? 'dr-you' : '', 'tabindex="-1"')}</div>`).join('')}</div>`
     : `<div class="tr"><span class="lbl">${SEAT_NAME[mover]} to lead</span></div>`;
   tab.innerHTML = `<div class="replay dr-table"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div></div>`;
-  const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: h.auction, phase: 'done' };
-  auc.innerHTML = `<div class="dr-auc">${auctionGridHTML(view, h.auction.slice(), h.dealer, h.vul, you)}</div>${drPlayedHTML(h, it.i)}`;
+  auc.innerHTML = `<div class="dr-auc">${auctionGridHTML(drView(h.auction, 'done'), h.auction.slice(), h.dealer, h.vul, you)}</div>${drPlayedHTML(h, it.i)}`;
   box.innerHTML = DR.pick ? drResultHTML(it, r, pos) : '';
   if (!quiet) drRenderProgress();
 }
@@ -366,6 +358,13 @@ function drResultHTML(it, r, pos) {
     <p class="note">Tricks for ${side} in the whole board, double dummy (every hand known), after each card. ${right ? `Learned after ${DR.LEARNED} right in a row.` : 'This problem comes back.'}</p>${btns}</div>`;
 }
 
+// an answer: grade the problem, count it in the score, save
+function drAnswered(it, right) {
+  const s = drS(), live = s.items.find(x => x.k === it.k) || it;
+  drGrade(live, right, Date.now());
+  s.st.n++; if (right) { s.st.good++; s.st.streak++; s.st.bestStreak = Math.max(s.st.bestStreak, s.st.streak); } else s.st.streak = 0;
+  drSave(); if (typeof progLog === 'function') progLog('mist', right); // feature: progress
+}
 function drChoose(card) {
   const it = DR.cur; if (!it || DR.pick) return;
   const r = drRec(it.rec), pos = drPosition(r.h, it.i);
@@ -373,10 +372,7 @@ function drChoose(card) {
   DR.pick = card;
   const grade = () => {
     const right = DR.sol ? DR.sol[card] === Math.max(...pos.legal.filter(c => c in DR.sol).map(c => DR.sol[c])) : it.best.includes(card);
-    const s = drS(), live = s.items.find(x => x.k === it.k) || it;
-    drGrade(live, right, Date.now());
-    s.st.n++; if (right) { s.st.good++; s.st.streak++; s.st.bestStreak = Math.max(s.st.bestStreak, s.st.streak); } else s.st.streak = 0;
-    drSave(); if (typeof progLog === 'function') progLog('mist', right); // feature: progress
+    drAnswered(it, right);
   };
   if (DR.sol || DR.solErr) { grade(); drRender(); drFocus(); return; }
   drRender();
@@ -432,25 +428,26 @@ const drDDScore = (c, dd, vul) => c ? scoreNS(c, dd[c.declarer][c.strain], vul) 
 const drSign = seat => seat === 'N' || seat === 'S' ? 1 : -1;
 const drBidNeedsCheck = r => !!(r && r.h && Array.isArray(r.h.auction) && r.h.hands && r.h.hands[r.seat] && r.h.hands[r.seat].length === 13
   && auctionOver(r.h.auction) && r.h.auction.some(a => a.by === r.seat));
+const drCall = (call, by, alert) => alert ? { call, by, alert } : { call, by };
 // the auction bid on by the robots for all four hands
 function drRobotsOn(h, auction) {
   const au = auction.slice();
   while (!auctionOver(au) && au.length < 80) {
     const by = auctionTurn(h.dealer, au), r = botCall(h.hands[by], by, h.dealer, au, h.vul);
-    au.push(r.alert ? { call: r.call, by, alert: r.alert } : { call: r.call, by });
+    au.push(drCall(r.call, by, r.alert));
   }
   return au;
 }
 // `call` in place of auction[i], the robots bidding on: { auction, contract, ns } (N-S score double dummy)
 function drBidJudge(h, i, call, dd, alert) {
-  const by = h.auction[i].by, au = drRobotsOn(h, h.auction.slice(0, i).concat([alert ? { call, by, alert } : { call, by }]));
+  const by = h.auction[i].by, au = drRobotsOn(h, h.auction.slice(0, i).concat([drCall(call, by, alert)]));
   const c = finalContract(au);
   return { auction: au, contract: c, ns: drDDScore(c, dd, h.vul) };
 }
 // a kept robot auction (calls from auction[i] on) back as { auction, contract, ns }
 function drBidKept(h, i, calls, dd, alert) {
   const au = h.auction.slice(0, i);
-  for (const call of calls.split(' ')) { const by = auctionTurn(h.dealer, au); au.push(au.length === i && alert ? { call, by, alert } : { call, by }); }
+  for (const call of calls.split(' ')) { const by = auctionTurn(h.dealer, au); au.push(drCall(call, by, au.length === i && alert)); }
   const c = finalContract(au);
   return { auction: au, contract: c, ns: drDDScore(c, dd, h.vul) };
 }
@@ -537,7 +534,7 @@ function drBidPost(w, r, dd) {
 }
 function drBidDrop() {
   clearTimeout(DR.bidle); DR.bpend.clear(); DR.bids.clear();
-  if (DR.bw) { const w = DR.bw; DR.bw = null; w.onmessage = null; w.onerror = e => e.preventDefault(); /* a load error after the drop (importScripts cut off by terminate) is not an uncaught page error (round 25) */ try { w.terminate(); } catch (e) { } }
+  if (DR.bw) { drKill(DR.bw); DR.bw = null; }
 }
 
 // the problem: your hand, the auction so far (every call explained by the system), the bidding box
@@ -548,8 +545,7 @@ function drBidRender(it, quiet) {
     Dealer ${SEAT_NAME[h.dealer]}, ${vulText(h.vul)}. You are ${SEAT_NAME[you]}.${DR.pick ? '' : ' <b>What do you bid?</b>'}</p>`;
   tab.innerHTML = DR.pick ? '' : `<div class="bp-hand">${typeof bpHandHTML === 'function' ? bpHandHTML(h.hands[you]) : sortForHand(h.hands[you]).map(cardText).join(' ')}</div><div class="dr-bbox"></div>`;
   if (!DR.pick) drBidBox();
-  const view = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: before, phase: DR.pick ? 'done' : 'auction' };
-  auc.innerHTML = `<div class="dr-auc">${auctionGridHTML(view, before, h.dealer, h.vul, you)}</div><p class="note">Tap a call for what it means.</p>`;
+  auc.innerHTML = `<div class="dr-auc">${auctionGridHTML(drView(before, DR.pick ? 'done' : 'auction'), before, h.dealer, h.vul, you)}</div><p class="note">Tap a call for what it means.</p>`;
   box.innerHTML = DR.pick ? drBidResultHTML(it, r) : '';
   drRenderScore();
   if (!quiet) drRenderProgress();
@@ -565,7 +561,7 @@ function drBidBox() {
 // what the robots' system says a call in your seat means
 function drMeans(h, i, call, alert) {
   const by = h.auction[i].by;
-  return describeCall(h.auction.slice(0, i).concat([alert ? { call, by, alert } : { call, by }]), i, h.vul) || '';
+  return describeCall(h.auction.slice(0, i).concat([drCall(call, by, alert)]), i, h.vul) || '';
 }
 function drBidChoose(call) {
   const it = DR.cur; if (!it || it.kind !== 'bid' || DR.pick) return;
@@ -581,10 +577,7 @@ function drBidChoose(call) {
   const diff = toImps(drSign(r.seat) * (rob.ns - mine.ns)); // IMPs your call loses against the robots' (0 when as good)
   const right = call === it.rcall || diff <= 0;
   DR.pick = call; DR.level = null; DR.bres = { rob, mine, ralert, diff, right, dd };
-  const s = drS(), live = s.items.find(x => x.k === it.k) || it;
-  drGrade(live, right, Date.now());
-  s.st.n++; if (right) { s.st.good++; s.st.streak++; s.st.bestStreak = Math.max(s.st.bestStreak, s.st.streak); } else s.st.streak = 0;
-  drSave(); if (typeof progLog === 'function') progLog('mist', right); // feature: progress
+  drAnswered(it, right);
   drRender(); drFocus();
 }
 function drBidResultHTML(it, r) {
@@ -603,7 +596,7 @@ function drBidResultHTML(it, r) {
   rows.push(row('At the table', it.card, drMeans(h, i, it.card), tableC, tableNS));
   const par = typeof parScore === 'function' ? parScore(dd, h.vul) : null, o = h.other;
   const hand = s => `<div><div class="lbl">${SEAT_NAME[s]}${s === r.seat ? ' · You' : ''}</div>${rowsHTML(h.hands[s], [], s)}</div>`;
-  const grid = (au, label) => { const v = { seats: Object.fromEntries(SEATS.map(s => [s, { kind: 'robot' }])), auction: [], phase: 'done' }; return `<details class="dr-tricks"><summary>${label}</summary><div class="dr-auc">${auctionGridHTML(v, au.slice(), h.dealer, h.vul, r.seat)}</div></details>`; };
+  const grid = (au, label) => { const v = drView([], 'done'); return `<details class="dr-tricks"><summary>${label}</summary><div class="dr-auc">${auctionGridHTML(v, au.slice(), h.dealer, h.vul, r.seat)}</div></details>`; };
   return `<div class="bp-res">${head}
     <p>At the table you bid ${C(it.card)}, and the board cost ${imps(it.loss)} against the robots' call.</p>
     <table class="bp-cmp dr-bcmp"><tr><th></th><th>Call</th><th>Means</th><th>Contract</th><th class="num">You</th></tr>${rows.join('')}</table>

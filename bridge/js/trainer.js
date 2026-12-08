@@ -93,7 +93,8 @@ const trCard = c => (typeof cardText === 'function' ? cardText(c) : SYM[c[0]] + 
 const trSort = cs => cs.slice().sort((a, b) => SUITS.indexOf(a[0]) - SUITS.indexOf(b[0]) || rankOf(b) - rankOf(a));
 const trN = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // the calls of an auction explained, in a worker (= callDescriptions, js/render.js)
-const trDescs = (a, v) => { try { const ms = auctionMetas(a, v); return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } };
+const trDescs = (a0, v) => { try { const a = a0.map(({ by, call }) => ({ by, call })), ms = auctionMetas(a, v); // system readings only, as callDescriptions (js/render.js): a robot's own alert (a judgement double) is shown from the call itself
+  return a.map((x, i) => ({ text: describeCall(a, i, v, ms), alert: (ms[i] && ms[i].alert) || null })); } catch (er) { return null; } };
 // a suit symbol, hearts and diamonds red
 const trSuit = s => `<span class="${s === 'H' || s === 'D' ? 'red ' : ''}s-${s}">${SYM[s]}</span>`;
 // Sampled check: per card, the weighted average tricks for the side to play over layouts consistent with the auction
