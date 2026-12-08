@@ -32,19 +32,19 @@ for (const [line, re] of CASES) {
     try {
       renderAuctionPane(T);
       const el = document.querySelector(`#pane-auction .agrid [data-ai="${auc.length - 1}"]`);
-      out = { me: mySeat(T), title: el && el.getAttribute('title') };
+      out = { me: mySeat(T), meaning: el?.dataset.alert };
       if (el) { hideExplain(); el.click(); const p = document.getElementById('explainPop'); out.pop = p && p.textContent; hideExplain(); }
     } finally { T.auction = old; T.phase = oldPhase; renderAuctionPane(T); }
     return out;
   }, line);
-  check(r.me === 'S' && re.test(r.title || '') && r.pop === r.title, `${line}: title "${r.title}", bubble "${r.pop}"`);
+  check(r.me === 'S' && re.test(r.meaning || '') && r.pop === r.meaning, `${line}: meaning "${r.meaning}", bubble "${r.pop}"`);
 }
 const doubles = await page.evaluate(() => {
   const calls = [{ by: 'N', call: 'P' }, { by: 'E', call: '1H' }, { by: 'S', call: 'X' }];
   const typed = { ...calls[2], robot: false, alert: 'Penalty: expects to beat 1♥' };
   const t = { ...T, auction: [...calls.slice(0, 2), typed] };
   const own = new DOMParser().parseFromString(auctionGridHTML(t, t.auction, 'N', 'None', 'S'), 'text/html');
-  const first = own.querySelector('[data-ai="2"]')?.title;
+  const first = own.querySelector('[data-ai="2"]')?.dataset.alert;
   const second = callDescriptions(calls, 'None')[2].text;
   return { first, second };
 });

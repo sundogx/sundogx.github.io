@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { chromium, serve } from './lib/pw.mjs';
 
 // Exercise current source without rebuilding shared generated assets.
-const sources = Object.fromEntries(['analysis', 'bidpractice'].map(name =>
+const sources = Object.fromEntries(['analysis', 'render', 'bidpractice'].map(name =>
   [`/js/min/${name}.js`, readFileSync(new URL(`../js/${name}.js`, import.meta.url))]));
 const srv = await serve({ route(path, req, res) {
   if (!sources[path]) return false;
@@ -41,19 +41,48 @@ try {
         };
       });
       const practice = page.locator('#bidPractice');
-      await activate(page.locator('#bidPracticeBtn'));
+      const start = page.getByRole('button', { name: 'Bidding practice', exact: true });
+      if (mobile) await activate(start);
+      else await start.press('Enter');
+      assert.equal(await page.getByRole('region', { name: 'Bidding practice', exact: true }).isVisible(), true);
 
       const southCalls = () => page.evaluate(() => BP.auction.filter(call => call.by === 'S').length);
-      const level = practice.locator('[data-bplevel]:enabled').first();
-      const strain = practice.locator('.st [data-bpcall]:enabled').first();
+      const box = practice.getByRole('group', { name: 'Bidding box' });
+      const level = box.getByRole('group', { name: 'Bid level' }).locator('button:enabled').first();
+      const strain = box.getByRole('group', { name: 'Bid strain' }).locator('button:enabled').first();
+      const tooltip = page.locator('#bidTooltip');
       const preview = practice.locator('#bpMeaning');
       const confirm = practice.locator('[data-bpconfirm]');
-      await activate(level);
-      const hover = await strain.getAttribute('title');
+      const cancel = practice.getByRole('group', { name: 'Confirm call' }).getByRole('button', { name: 'Cancel', exact: true });
+      const leave = practice.getByRole('button', { name: 'Leave', exact: true });
+      assert.equal(await level.evaluate(el => el === document.activeElement), true, 'entering practice focuses the first legal level');
+      if (mobile) await activate(level);
+      else {
+        await leave.focus();
+        await page.keyboard.press('p');
+        assert.equal(await confirm.count(), 0, 'single-character bidding shortcuts are scoped to the bidding box');
+        await level.focus();
+        await page.keyboard.press(await level.getAttribute('aria-keyshortcuts'));
+      }
+      assert.equal(await level.getAttribute('aria-pressed'), 'true', 'the selected level has a pressed state');
+      assert.equal(await strain.evaluate(el => el === document.activeElement), true, 'selecting a level focuses its first legal strain');
+      const hover = await strain.getAttribute('data-bid-preview');
       assert.match(hover, /Your robot partner reads this as:/);
-      if (!mobile) await strain.hover();
-      await activate(strain);
+      assert.equal(await strain.getAttribute('aria-description'), hover);
+      assert.equal(await strain.getAttribute('title'), null);
+      if (!mobile) {
+        assert.equal(await tooltip.textContent(), hover, 'keyboard focus reveals the same explanation');
+        await level.focus();
+        await strain.hover();
+        assert.equal(await tooltip.textContent(), hover, 'mouse hover reveals the explanation without focus');
+        await level.hover();
+        await strain.focus();
+      }
+      if (mobile) await activate(strain);
+      else await page.keyboard.press(await strain.getAttribute('aria-keyshortcuts'));
+      assert.equal(await tooltip.count(), 0, 'opening confirmation dismisses the tooltip for the replaced candidate');
       assert.equal(await southCalls(), 0, 'selecting a bid leaves the auction unchanged');
+      assert.equal(await strain.getAttribute('aria-pressed'), 'true');
       assert.match(await preview.textContent(), /Your robot partner reads this as:/);
       assert.equal(await preview.textContent(), hover, 'hover and confirmation show the same explanation');
       assert.equal(await practice.locator('#bpChoice').evaluate(el => {
@@ -71,14 +100,30 @@ try {
         assert.equal(await confirm.evaluate(el => el === document.activeElement), true, 'rotation preserves focus while keeping confirmation visible');
         await page.setViewportSize(viewport);
       }
-      if (mobile) await activate(practice.getByRole('button', { name: 'Cancel', exact: true }));
-      else await page.keyboard.press('Escape');
+      if (mobile) await activate(cancel);
+      else {
+        await page.keyboard.press('Tab');
+        assert.equal(await cancel.evaluate(el => el === document.activeElement), true, 'Cancel follows Confirm in tab order');
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await confirm.evaluate(el => el === document.activeElement), true);
+        await leave.focus();
+        await page.keyboard.press('Escape');
+      }
       assert.equal(await preview.count(), 0, 'cancelling clears the preview');
       assert.equal(await southCalls(), 0, 'cancelling leaves the auction unchanged');
       assert.equal(await strain.evaluate(el => el === document.activeElement), true);
-      await activate(strain);
-      if (mobile) await activate(confirm);
-      else await page.keyboard.press('Enter');
+      assert.equal(await strain.getAttribute('aria-pressed'), 'false');
+      if (mobile) {
+        await activate(strain);
+        await activate(confirm);
+      } else {
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        assert.equal(await southCalls(), 0, 'holding Enter must not submit the candidate it just selected');
+        assert.equal(await confirm.evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Enter');
+      }
       assert.equal(await southCalls(), 1, 'confirming submits exactly one bid');
 
       const finishWithPasses = async (board, confirmation) => {
@@ -112,7 +157,6 @@ try {
         window.testPracticeHeading = el;
         window.testPracticeNext = document.querySelector('[data-bpnext]');
       });
-      const leave = practice.getByRole('button', { name: 'Leave', exact: true });
       if (mobile) await leave.focus();
       else {
         await page.keyboard.press('Tab');
@@ -138,16 +182,20 @@ try {
       await page.evaluate(() => { Prefs.confirmBid = false; window.testPracticeAnalysis = 'pending'; });
       if (mobile) await activate(next);
       else {
+        await page.keyboard.press('n');
+        assert.equal(await page.evaluate(() => BP.board), 1, 'Next deal shortcut is scoped to the review');
+        await next.focus();
         await page.evaluate(() => showOptions());
         await page.keyboard.press('n');
         assert.equal(await page.evaluate(() => BP.board), 1, 'shortcuts do not submit actions behind a dialog');
         await page.keyboard.press('Escape');
+        assert.equal(await next.evaluate(el => el === document.activeElement), true);
         await page.keyboard.press('n');
       }
       if (mobile) await activate(level);
       else await page.keyboard.press(await level.getAttribute('data-bplevel'));
-      assert.match(await strain.getAttribute('title'), /Your robot partner reads this as:/,
-        'hover explanations are available with confirmation turned off');
+      assert.match(await strain.getAttribute('data-bid-preview'), /Your robot partner reads this as:/,
+        'candidate explanations are available with confirmation turned off');
       if (!mobile) {
         const call = await strain.getAttribute('data-bpcall');
         await page.keyboard.press(call[1].toLowerCase());
@@ -191,11 +239,21 @@ try {
       assert.doesNotMatch(restarted, /East: 2 hearts\./, 'the replaced calls are removed from the announcement queue');
       if (!mobile) {
         await page.evaluate(() => { BP.auction = [{ by: 'N', call: '1N' }, { by: 'E', call: '2H' }]; bpRender(); });
+        await practice.getByRole('button', { name: 'X, double', exact: true }).focus();
         await page.keyboard.press('x');
         assert.equal(await page.evaluate(() => BP.auction.find(a => a.by === 'S').call), 'X');
+        await robotCalls.first().hover();
+        assert.equal(await tooltip.textContent(), await robotCalls.first().getAttribute('data-alert'));
+        // A click without pointer movement leaves the mouse over the old call.
+        await leave.evaluate(el => el.click());
+        assert.equal(await tooltip.count(), 0, 'leaving practice dismisses the posted call tooltip');
+      } else {
+        await activate(leave);
       }
+      assert.equal(await practice.isHidden(), true);
+      assert.equal(await start.evaluate(el => el === document.activeElement), true, 'leaving practice returns focus home');
       assert.deepEqual(errors, []);
-      console.log(`ok ${name} ${viewport.width}×${viewport.height}: confirmation, review focus, score update, analysis failure, and next deal`);
+      console.log(`ok ${name} ${viewport.width}×${viewport.height}: bid keyboard and confirmation, review focus, score update, analysis failure, and next deal`);
     } finally {
       await context.close();
     }

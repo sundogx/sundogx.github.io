@@ -290,6 +290,7 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .agrid .c[data-alert]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .explain .rs { color: #ff7a70; } /* red suits stay red on the dark bubble */
 .explain { position: absolute; z-index: 40; max-width: min(280px, calc(100vw - 16px)); background: #1b1b1b; color: #fff; font-size: 13px; line-height: 1.35; padding: 7px 10px; border-radius: 6px; box-shadow: 0 3px 10px #0006; pointer-events: none; }
+.bid-tooltip { pointer-events: auto; overflow-wrap: anywhere; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #srH1:not(.on) { display: none; } /* shown while the home screen (with its own h1) is hidden: js/render.js sets .on (perf28: '#home:not(.hidden) ~ #srH1' made each home/screen switch restyle the page, 2-5 ms at 4x CPU) */
 /* the auction on the table stays inside the middle; after about three rounds it scrolls (latest calls shown) under a fixed W N E S row */

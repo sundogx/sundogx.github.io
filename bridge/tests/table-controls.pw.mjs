@@ -87,7 +87,17 @@ try {
   const explained = page.locator('#felt .agrid [data-ai]');
   const firstCall = explained.nth(0), nextCall = explained.nth(1);
   await page.keyboard.press('Escape');
+  await firstCall.hover();
+  const tooltip = page.locator('#bidTooltip');
+  C.check(await tooltip.textContent() === await firstCall.getAttribute('data-alert'),
+    'hovering an auction call opens its explanation');
+  await tooltip.hover();
+  C.check(await tooltip.isVisible(), 'the pointer can move onto the explanation to read it');
+  await page.keyboard.press('Escape');
+  C.check(await tooltip.isHidden(), 'Escape dismisses the hover explanation');
   await firstCall.focus();
+  C.check(await tooltip.textContent() === await firstCall.getAttribute('data-alert'),
+    'keyboard focus reveals the same explanation');
   await page.keyboard.press('Enter');
   await nextCall.focus();
   await page.keyboard.press('Enter');

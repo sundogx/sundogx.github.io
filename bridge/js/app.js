@@ -9,6 +9,7 @@
 let modalReturn = null;
 function setBackgroundInert(on) { $('main').inert = on; } // ux3: all of <main>, so the practice, explorer and lead screens behind a dialog are inert too (they were focusable)
 function closeModal() {
+  hideBidTooltip();
   $('modalRoot').innerHTML = ''; openRecord = null; replayDraw = null; setBackgroundInert(false);
   const r = modalReturn; modalReturn = null;
   if (r && r.isConnected) r.focus({ preventScroll: true });
@@ -16,6 +17,7 @@ function closeModal() {
   if (kbdNav && r && document.activeElement !== r && r.closest && r.closest('#moreBox') && $('moreBtn').offsetParent) $('moreBtn').focus({ preventScroll: true });
 }
 function modal(html, bare) { // bare: a question with its own answer buttons (one of them cancels), so no ✕
+  hideBidTooltip();
   if (!$('modalRoot').firstChild) modalReturn = document.activeElement;
   // one close button, ✕ at the top right, which stays in view while a long window (the hand record) scrolls
   // the title (a leading h3 in every caller's html) is an h2: under the page's h1, h3 skipped a level (round 26)
@@ -643,10 +645,14 @@ document.addEventListener('click', e => { if (e.target.closest('[data-options]')
 // results rows and explained calls act like buttons for the keyboard
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('explainPop')) { hideExplain(); e.stopImmediatePropagation(); return; }
+  if (e.key === 'Escape' && hideBidTooltip()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.key !== 'Enter' && e.key !== ' ') return;
+  // Selection moves focus onto Confirm. Holding the same key should leave that call pending.
+  if (e.repeat && e.target.closest?.('#bidArea [data-confirmcall]')) { e.preventDefault(); return; }
   const el = e.target.closest && e.target.closest('tr[data-record], .agrid [data-alert]');
   if (!el || el !== e.target) return;
   e.preventDefault(); e.stopImmediatePropagation();
+  if (e.repeat) return;
   if (el.dataset.alert) toggleExplain(el, el.dataset.alert);
   else showRecord(+el.dataset.record);
 }, true);
@@ -899,7 +905,7 @@ $('side').querySelector('[role="tablist"]').addEventListener('keydown', e => {
 });
 let resizeFrame = 0, resizeW = window.innerWidth;
 // turning the phone redraws the table under a call's bubble: close it (not when only the height changes, as when the address bar slides)
-window.addEventListener('resize', () => { if (window.innerWidth !== resizeW) { resizeW = window.innerWidth; hideExplain(); } if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; if (T) { renderFelt(); renderHand(); } }); });
+window.addEventListener('resize', () => { hideBidTooltip(); if (window.innerWidth !== resizeW) { resizeW = window.innerWidth; hideExplain(); } if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; if (T) { renderFelt(); renderHand(); } }); });
 window.matchMedia('(orientation: portrait)').addEventListener('change', () => {
   const choice = $('bbChoice');
   if (pendingCall && choice.contains(document.activeElement)) choice.scrollIntoView({ block: 'nearest', inline: 'nearest' });

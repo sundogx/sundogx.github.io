@@ -305,27 +305,37 @@ function alertKind(a, auction, i) {
 function isRobotText(a) { return /^(Penalty|Takeout|Responsive double|Reopening double|Two lowest|Quantitative|Redouble|Strong and artificial|20-21|22-24|25-27|Limit raise|Two over one|Invites game|Jump shift|Reverse|4 spades|4 hearts|Minimum, no fit|Maximum, no fit|Stayman: asks|Shows 4|No 4-card major|Completes the transfer|Game forcing|Invitational|To play|Positive|Waiting|Support, |Feature ask|Preemptive|Forcing one round|Natural|Balancing|Michaels|15-18 points|Weak jump overcall|Converts the double|Cue bid|Constructive|Strong hand, takeout|Defends their|Wants to defend|[0-9] (or [0-9] )?key cards|[0-9] key cards|[0-9], [0-9] or [0-9] key cards|Roman Key Card|Asks for the .* queen|Has the|No .* queen|Grand slam try|Control bid|3-card .* support|5 .* and 4 of the other major|Negative double|Unusual 2NT|Weak two|Maximum|Minimum|Lead-directing)/.test(a); }
 // Keep the explanation tied to its call while the reader moves through the auction.
 let explainTimer = null, explanation = null;
+const explanationAnchor = (anchor, r = anchor.getBoundingClientRect()) => ({
+  anchor, top: r.top + window.scrollY, left: r.left + window.scrollX,
+});
+function nestedScrollMovedAnchor(e, position) {
+  if (!(e.target instanceof Element) || !e.target.contains(position.anchor)) return false;
+  const now = explanationAnchor(position.anchor);
+  return now.top !== position.top || now.left !== position.left;
+}
 function dismissExplainOnPointer(e) {
   if (explanation && !explanation.anchor.contains(e.target)) hideExplain();
 }
 function dismissExplainOnScroll(e) {
   // Document scrolling moves the absolutely positioned bubble with its anchor. Nested scrolling does not.
-  if (!explanation || !(e.target instanceof Element) || !e.target.contains(explanation.anchor)) return;
-  const r = explanation.anchor.getBoundingClientRect();
   // A focus change may have scrolled the auction before the bubble opened, with its event still queued.
-  if (r.top + window.scrollY !== explanation.top || r.left + window.scrollX !== explanation.left) hideExplain();
+  if (explanation && nestedScrollMovedAnchor(e, explanation)) hideExplain();
+}
+function placeExplanation(r, d, gap) {
+  const w = d.offsetWidth, x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  const height = d.offsetHeight, maxTop = window.innerHeight - height - 8;
+  const preferred = r.bottom + gap <= maxTop || r.top < window.innerHeight - r.bottom ? r.bottom + gap : r.top - height - gap;
+  const y = Math.max(8, Math.min(preferred, maxTop));
+  d.style.left = x + window.scrollX + 'px'; d.style.top = y + window.scrollY + 'px';
 }
 function showExplain(el, text) {
   hideExplain();
+  hideBidTooltip();
   const r = el.getBoundingClientRect(), d = document.createElement('div');
-  explanation = { anchor: el, top: r.top + window.scrollY, left: r.left + window.scrollX };
+  explanation = explanationAnchor(el, r);
   d.className = 'explain'; d.id = 'explainPop'; d.setAttribute('role', 'status'); d.innerHTML = redSym(esc(text));
   document.body.appendChild(d);
-  const w = d.offsetWidth, x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
-  const height = d.offsetHeight, maxTop = window.innerHeight - height - 8;
-  const preferred = r.bottom + 6 <= maxTop || r.top < window.innerHeight - r.bottom ? r.bottom + 6 : r.top - height - 6;
-  const y = Math.max(8, Math.min(preferred, maxTop));
-  d.style.left = x + window.scrollX + 'px'; d.style.top = y + window.scrollY + 'px';
+  placeExplanation(r, d, 6);
   explainTimer = setTimeout(hideExplain, 6000);
   document.addEventListener('pointerdown', dismissExplainOnPointer, true);
   window.addEventListener('scroll', dismissExplainOnScroll, { capture: true, passive: true });
@@ -343,6 +353,55 @@ function hideExplain() {
   window.removeEventListener('scroll', dismissExplainOnScroll, true);
   $('explainPop')?.remove();
 }
+
+// A visible preview for mouse and keyboard. The candidate's description or the posted call's
+// label already contains the same words for screen readers, so the bubble adds no second announcement.
+let bidTooltip = null;
+const bidTooltipTarget = node => node?.closest?.('[data-bid-preview], .agrid [data-alert]');
+function hideBidTooltip() {
+  if (!bidTooltip) return false;
+  bidTooltip.bubble.remove();
+  bidTooltip = null;
+  window.removeEventListener('scroll', scrollBidTooltip, true);
+  return true;
+}
+function scrollBidTooltip(e) {
+  if (bidTooltip && nestedScrollMovedAnchor(e, bidTooltip)) hideBidTooltip();
+}
+function showBidTooltip(anchor, keyboard) {
+  if (!anchor || explanation) return;
+  if (bidTooltip?.anchor === anchor) {
+    if (keyboard) bidTooltip.keyboard = true;
+    return;
+  }
+  hideBidTooltip();
+  const r = anchor.getBoundingClientRect(), bubble = document.createElement('div');
+  bubble.className = 'explain bid-tooltip';
+  bubble.id = 'bidTooltip';
+  bubble.setAttribute('aria-hidden', 'true');
+  bubble.innerHTML = redSym(esc(anchor.dataset.bidPreview || anchor.dataset.alert));
+  document.body.appendChild(bubble);
+  placeExplanation(r, bubble, 0);
+  bidTooltip = { ...explanationAnchor(anchor, r), bubble, keyboard };
+  window.addEventListener('scroll', scrollBidTooltip, { capture: true, passive: true });
+}
+document.addEventListener('pointerover', e => {
+  if (e.pointerType === 'mouse') showBidTooltip(bidTooltipTarget(e.target), false);
+});
+document.addEventListener('pointerout', e => {
+  if (!bidTooltip || bidTooltip.keyboard || e.pointerType !== 'mouse') return;
+  const { anchor, bubble } = bidTooltip;
+  if ((anchor.contains(e.target) || bubble.contains(e.target)) &&
+      !anchor.contains(e.relatedTarget) && !bubble.contains(e.relatedTarget)) hideBidTooltip();
+});
+document.addEventListener('pointerdown', hideBidTooltip, true);
+document.addEventListener('focusin', e => {
+  const anchor = bidTooltipTarget(e.target);
+  if (anchor?.matches(':focus-visible')) showBidTooltip(anchor, true);
+});
+document.addEventListener('focusout', e => {
+  if (bidTooltip?.keyboard && bidTooltip.anchor === e.target) hideBidTooltip();
+});
 // What every call means by the robots' system (bidding.js), worked out once per auction and vulnerability:
 // render runs about once a card, so the explanations are cached by the calls made so far.
 const callDescCache = new Map();
@@ -403,7 +462,7 @@ function auctionGridHTML(t, auction = t.auction, dealer = t.dealer, vul = t.vul,
     // the level is always black; only the suit symbol takes its suit's colour
     const txt = isBid ? `${a.call[0]}<span class="sy ${a.call[1] !== 'N' ? (red ? 'red' : 'blk') + ' s-' + a.call[1] : ''}">${SYM[a.call[1]]}</span>` : callText(a.call);
     const cls = !text ? '' : ak && ak.kind === 'alert' ? 'alert' : 'expl';
-    cells.push(`<div class="c ${kind} ${cls}" ${text ? `role="button" tabindex="0" aria-label="${esc(callLabel(a.call) + ', ' + SEAT_NAME[a.by] + '. ' + expl)}" data-alert="${esc(expl)}" data-ai="${i}" title="${esc(expl)}"` : `role="img" aria-label="${callLabel(a.call)}, ${SEAT_NAME[a.by]}"`}>${txt}</div>`);
+    cells.push(`<div class="c ${kind} ${cls}" ${text ? `role="button" tabindex="0" aria-label="${esc(callLabel(a.call) + ', ' + SEAT_NAME[a.by] + '. ' + expl)}" data-alert="${esc(expl)}" data-ai="${i}"` : `role="img" aria-label="${callLabel(a.call)}, ${SEAT_NAME[a.by]}"`}>${txt}</div>`);
   });
   if (t.phase === 'auction' && auction === t.auction) cells.push('<div class="c">?</div>');
   return `<div class="agrid">${cells.join('')}</div>`;
@@ -677,8 +736,8 @@ const bidAuctionKey = (t, seat) => [t.id, t.board, t.boardStart, t.dealer, t.vul
   ...t.auction.map(a => a.by + a.call)].join('|');
 let bidPreviewMemo;
 function bidPreview(t, seat, legal) {
-  // Use the practice hint's table restrictions and the public auction only.
-  if (!t.local || t.challenge || !builtInRobotPartner(t, seat)) return () => '';
+  // This explains the public auction and system, including when the partner is an online robot.
+  if (t.challenge || !builtInRobotPartner(t, seat)) return () => '';
   return practiceCallPreview(t.auction, seat, t.vul, legal);
 }
 function practiceCallPreview(calls, seat, vul, legal) {
@@ -698,6 +757,11 @@ function practiceCallPreview(calls, seat, vul, legal) {
     }
     return cache.get(call);
   };
+}
+function bidPreviewAttributes(text) {
+  if (!text) return '';
+  const escaped = esc(text);
+  return ` data-bid-preview="${escaped}" aria-description="${escaped}"`;
 }
 function renderBidBox() {
   const t = T, mine = mySeat(t);
@@ -721,20 +785,17 @@ function renderBidBox() {
   const legal = show ? legalCalls(t.dealer, t.auction) : [];
   if (pendingCall && (pendingAuction !== bidAuctionKey(t, mine) || !legal.includes(pendingCall))) pendingCall = null;
   const preview = show ? bidPreview(t, mine, legal) : () => '';
-  const title = call => {
-    const text = preview(call);
-    return text ? ` title="${esc(text)}"` : '';
-  };
+  const attrs = call => bidPreviewAttributes(preview(call));
   const minLevel = [1, 2, 3, 4, 5, 6, 7].find(l => STRAINS.some(s => legal.includes(l + s)));
   if (selLevel && !STRAINS.some(s => legal.includes(selLevel + s))) selLevel = null;
   const hc = show && hint && hint.call && hint.key === hintKey(t) ? hint.call : null;
   setHTML($('bbLevels'), [1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${selLevel === l ? 'sel' : ''} ${hc && hc[0] === String(l) ? 'hint' : ''}" data-level="${l}" aria-pressed="${selLevel === l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join(''));
   setHTML($('bbStrains'), STRAINS.map(s => {
     const ok = selLevel && legal.includes(selLevel + s);
-    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${strainLabel(selLevel, s)}"${ok ? title(selLevel + s) : ' disabled'}>${SYM[s]}</button>`;
+    return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s} ${ok && pendingCall === selLevel + s ? 'sel' : ''} ${hc && hc[1] === s && (!selLevel || selLevel === +hc[0]) ? 'hint' : ''}" data-strain="${s}" aria-label="${strainLabel(selLevel, s)}"${ok ? attrs(selLevel + s) : ' disabled'}>${SYM[s]}</button>`;
   }).join(''));
   const ps = c => (pendingCall === c ? 'sel' : '') + (hc === c ? ' hint' : '');
-  setHTML($('bbSpecial'), `<button class="bcard pass ${ps('P')}" data-call="P"${show ? title('P') : ' disabled'}>Pass</button><button class="bcard dbl ${ps('X')}" data-call="X" aria-label="X, double"${legal.includes('X') ? title('X') : ' disabled'}>X</button><button class="bcard rdbl ${ps('XX')}" data-call="XX" aria-label="XX, redouble"${legal.includes('XX') ? title('XX') : ' disabled'}>XX</button>`);
+  setHTML($('bbSpecial'), `<button class="bcard pass ${ps('P')}" data-call="P"${show ? attrs('P') : ' disabled'}>Pass</button><button class="bcard dbl ${ps('X')}" data-call="X" aria-label="X, double"${legal.includes('X') ? attrs('X') : ' disabled'}>X</button><button class="bcard rdbl ${ps('XX')}" data-call="XX" aria-label="XX, redouble"${legal.includes('XX') ? attrs('XX') : ' disabled'}>XX</button>`);
   if (!show) return;
   const cf = $('bbConfirm');
   const text = preview(pendingCall);
@@ -920,6 +981,7 @@ function render() {
   $('tableView').classList.toggle('bidding', bidSeated(T));
   renderTop(); showWatchers(); renderOnline(); renderFelt(); renderHand(); renderBidBox(); renderSide(); tick(); srAnnounce(T);
   if (explanation && !explanation.anchor.isConnected) hideExplain();
+  if (bidTooltip && !bidTooltip.anchor.isConnected) hideBidTooltip();
   if (keep && (!document.activeElement || document.activeElement === document.body)) { const el = document.querySelector(keep); if (el) el.focus({ preventScroll: true }); }
   // a11y25: keyboard users whose focus was lost (the card they played, the home screen's button) get it back where the next
   // action is: a card to play, or Next board. Only after a key press, so mouse and touch users see no change.

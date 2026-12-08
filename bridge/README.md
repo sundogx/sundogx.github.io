@@ -292,7 +292,7 @@ The hand analysis runs DDS (Bo Haglund and Soren Hein, Apache-2.0) compiled to W
 
 ## Robot bidding system
 
-In the table's **Auction**, hover over or tap an outlined call to read its meaning. At a practice table with the built-in 2/1 robots or in **Bidding practice**, choose a level and hover over a legal strain to preview its meaning. Turn on **Options → Confirm before bidding** to see the meaning after selecting a call and before submitting it, including on touch and keyboard.
+In the table's **Auction**, hover over, focus, or tap an outlined call to read its meaning. When partnering a built-in 2/1 robot at a table or in **Bidding practice**, choose a level in the bidding box and hover over or focus a legal bid to preview its meaning. **Escape** dismisses an open explanation. Turn on **Options → Confirm before bidding** to see the meaning on touch when you select a call, before submitting it.
 
 Open **More → System card** to search conventions by name or call. Searches accept forms such as `2♣`, `2C`, `2 clubs`, and `1 no-trump`. **Example** deals a matching hand in the background. **Another** keeps the current example visible while it deals a replacement.
 

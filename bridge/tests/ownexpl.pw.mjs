@@ -21,7 +21,7 @@ for (let k = 0; k < 120 && mine < 3; k++) {
   if (mine === 0) {
     await page.locator('#bbLevels [data-level]:enabled').first().tap();
     const strain = page.locator('#bidArea [data-strain]:enabled').first();
-    firstPreview = await strain.getAttribute('title');
+    firstPreview = await strain.getAttribute('data-bid-preview');
     check(firstPreview?.startsWith('Your robot partner reads this as:'), 'a legal strain has a hover explanation');
     const stable = await page.evaluate(() => {
       const buttons = [...$('bidArea').querySelectorAll('button')];
@@ -29,21 +29,22 @@ for (let k = 0; k < 120 && mine < 3; k++) {
       return [...$('bidArea').querySelectorAll('button')].every((button, i) => button === buttons[i]);
     });
     check(stable, 'unchanged redraws keep the bidding controls in place');
-    const restricted = await page.evaluate(() => {
+    const { online, restricted } = await page.evaluate(() => {
       const seat = mySeat(T), partner = partnerOf(seat);
       const legal = legalCalls(T.dealer, T.auction), bid = legal.find(c => bidValue(c) >= 0);
       const variants = [
-        { ...T, local: false },
         { ...T, challenge: {} },
         { ...T, seats: { ...T.seats, [partner]: { kind: 'human' } } },
       ];
-      const previews = variants.map(table => bidPreview(table, seat, legal)(bid));
+      const online = bidPreview({ ...T, local: false }, seat, legal)(bid);
+      const restricted = variants.map(table => bidPreview(table, seat, legal)(bid));
       localStorage.setItem('bridge-ben', '1');
-      try { previews.push(bidPreview(T, seat, legal)(bid)); }
+      try { restricted.push(bidPreview(T, seat, legal)(bid)); }
       finally { localStorage.removeItem('bridge-ben'); }
-      return previews;
+      return { online, restricted };
     });
-    check(restricted.every(text => text === ''), 'preview is disabled online, in challenges, and with human or BEN partners');
+    check(online === firstPreview, 'the online bidding box uses the same meaning with a built-in robot partner');
+    check(restricted.every(text => text === ''), 'preview is disabled in challenges and with human or BEN partners');
     await strain.tap();
     check(await page.locator('#bbMeaning').isVisible() &&
       await page.locator('#bbMeaning').textContent() === firstPreview, 'selected bid shows its meaning at phone width');
@@ -75,8 +76,11 @@ for (let k = 0; k < 120 && mine < 3; k++) {
     check(await page.locator('#bbMeaning').isHidden() && await page.evaluate(() => T.auction.length) === s.n,
       'keyboard activation of Cancel hides the preview and keeps the bid unsubmitted');
     check(await strain.evaluate(el => document.activeElement === el), 'Cancel returns focus to the selected strain');
-    await page.keyboard.press('Enter');
-    check(await confirm.isVisible(), 'Enter on the strain selects it again');
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    check(await confirm.isVisible() && await page.evaluate(() => T.auction.length) === s.n,
+      'holding Enter selects the strain and leaves the bid unsubmitted');
     await page.evaluate(() => {
       // A replacement deal can have the same board number and auction.
       T.boardStart += 1;
@@ -91,13 +95,13 @@ for (let k = 0; k < 120 && mine < 3; k++) {
   mine++;
 }
 await sleep(400);
-const cells = await page.evaluate(() => { const out = []; T.auction.forEach((a, i) => { if (a.by !== 'S') return; const c = document.querySelector(`#pane-auction .agrid [data-ai="${i}"]`) || document.querySelector(`.agrid [data-ai="${i}"]`); out.push({ call: a.call, t: c ? c.getAttribute('title') : null }); }); return out; });
+const cells = await page.evaluate(() => { const out = []; T.auction.forEach((a, i) => { if (a.by !== 'S') return; const c = document.querySelector(`#pane-auction .agrid [data-ai="${i}"]`) || document.querySelector(`.agrid [data-ai="${i}"]`); out.push({ call: a.call, t: c?.dataset.alert ?? null }); }); return out; });
 console.log(JSON.stringify(cells));
 const bid = cells.find(c => /^[1-7]/.test(c.call));
 check(bid && bid.t && bid.t.startsWith('Your robot partner reads this as:'), `South's bid ${bid && bid.call} is explained: ${bid && bid.t}`);
 check(firstPreview && bid?.t === firstPreview, 'the posted call shows the same system meaning even with a self-alert');
 const own = await page.evaluate(() => {
-  const explained = [...document.querySelectorAll('.agrid [data-ai]')].filter(e => e.title.startsWith('Your robot partner reads this as:'));
+  const explained = [...document.querySelectorAll('.agrid [data-ai]')].filter(e => e.dataset.alert?.startsWith('Your robot partner reads this as:'));
   const indices = new Set(explained.map(e => Number(e.dataset.ai)));
   return { count: indices.size, southOnly: [...indices].every(i => T.auction[i]?.by === 'S') };
 });

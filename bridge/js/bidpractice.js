@@ -16,7 +16,8 @@ function bpBuild() {
   if (bpEl('bidPractice')) return;
   const s = document.createElement('section');
   s.id = 'bidPractice'; s.className = 'hidden';
-  s.innerHTML = `<div class="topbar"><span class="tt">Bidding practice</span><span class="code" id="bpScore"></span>
+  s.setAttribute('aria-labelledby', 'bpTitle');
+  s.innerHTML = `<div class="topbar"><span class="tt" id="bpTitle">Bidding practice</span><span class="code" id="bpScore"></span>
     <label class="row note bp-unc"><input type="checkbox" id="bpUnc"> Uncontested</label>
     <button class="btn small" id="bpLeave">Leave</button></div>
     <div class="bp-wrap"><div class="bp-main"><div id="bpInfo" class="note"></div><div id="bpHand" class="bp-hand"></div>
@@ -24,6 +25,7 @@ function bpBuild() {
   bpEl('home').after(s);
   if (typeof Conv !== 'undefined') Conv.bpBuild(s); /* feature: conventions (the Deals menu) */
   s.addEventListener('click', bpClick);
+  s.addEventListener('keydown', bpKeydown);
   window.matchMedia('(orientation: portrait)').addEventListener('change', () => {
     if (!BP.on || !BP.pending) return;
     const choice = bpEl('bpChoice');
@@ -62,6 +64,7 @@ function leaveBidPractice() {
   BP.on = false;
   clearTableSpeech();
   hideExplain();
+  hideBidTooltip();
   bpEl('bidPractice').classList.add('hidden'); bpEl('home').classList.remove('hidden');
   { const b = bpEl('bidPracticeBtn'); if (b) b.focus({ preventScroll: true }); } /* feature: a11y */
   if (typeof loadLobby === 'function') { loadLobby(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) loadLobby(); }, 30000); }
@@ -96,8 +99,8 @@ function bpCall(call, confirmed = false) {
   if (!BP.on || BP.done || auctionTurn(BP.dealer, BP.auction) !== 'S' || !legalCalls(BP.dealer, BP.auction).includes(call)) return;
   if (Prefs.confirmBid && !confirmed) {
     BP.pending = call;
-    bpEl('bpBox').innerHTML = bpBoxHTML();
-    bpFocusBox('[data-bpconfirm]');
+    bpRenderBox();
+    bpFocusBox('[data-bpconfirm]', { preventScroll: true });
     bpRevealChoice();
     return;
   }
@@ -124,8 +127,8 @@ function bpRender() {
   bpEl('bpHand').innerHTML = bpHandHTML(BP.hands.S);
   const view = { seats: bpRobots, auction: BP.auction, phase: BP.done ? 'done' : 'auction' };
   // finished: every call explained by the system (a copy of the auction, so the grid reads it as a record)
+  bpRenderBox();
   bpEl('bpAuction').innerHTML = auctionGridHTML(view, BP.done ? BP.auction.slice() : BP.auction, BP.dealer, BP.vul, 'S');
-  bpEl('bpBox').innerHTML = BP.done ? '' : bpBoxHTML();
   if (!BP.done) bpEl('bpResult').innerHTML = '';
   else bpRenderResult();
   // a11y25: the robots' calls for screen readers (render.js srQueue), each once
@@ -142,9 +145,13 @@ function bpRender() {
     BP.srN = BP.auction.length; srQueue(say);
   }
 }
-function bpFocusBox(selector = 'button') {
+function bpFocusBox(selector = 'button', options) {
   const b = bpEl('bpBox')?.querySelector(`${selector}:not(:disabled)`);
-  if (b) b.focus({ preventScroll: true });
+  if (b) b.focus(options);
+}
+function bpRenderBox() {
+  hideBidTooltip();
+  bpEl('bpBox').innerHTML = BP.done ? '' : bpBoxHTML();
 }
 function bpHandHTML(cards) {
   return UI_SUITS.map(s => {
@@ -158,29 +165,29 @@ function bpBoxHTML() {
   const lv = BP.level;
   const pending = BP.pending;
   const preview = practiceCallPreview(BP.auction, 'S', BP.vul, legal);
-  const title = call => {
-    const text = preview(call);
-    return text ? ` title="${esc(text)}"` : '';
-  };
+  const callAttrs = (call, key) => legal.includes(call) ? ` aria-keyshortcuts="${key}"${bidPreviewAttributes(preview(call))}` : ' disabled';
   const selected = call => Prefs.confirmBid ? ` aria-pressed="${pending === call}"` : '';
   const selClass = call => pending === call ? ' sel' : '';
-  return `<div class="bbox"><div class="lv">${[1, 2, 3, 4, 5, 6, 7].map(l => `<button class="bcard ${lv === l ? 'sel' : ''}" data-bplevel="${l}" ${!minLevel || l < minLevel ? 'disabled' : ''}>${l}</button>`).join('')}</div>
-    <div class="st">${STRAINS.map(s => {
+  return `<div class="bbox" role="group" aria-label="Bidding box"><div class="lv" role="group" aria-label="Bid level">${[1, 2, 3, 4, 5, 6, 7].map(l => {
+    const state = minLevel && l >= minLevel ? `aria-keyshortcuts="${l}"` : 'disabled';
+    return `<button class="bcard ${lv === l ? 'sel' : ''}" data-bplevel="${l}" aria-pressed="${lv === l}" ${state}>${l}</button>`;
+  }).join('')}</div>
+    <div class="st" role="group" aria-label="Bid strain">${STRAINS.map(s => {
       const call = lv ? lv + s : '';
-      return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}${selClass(call)}" data-bpcall="${call}" aria-label="${strainLabel(lv, s)}"${selected(call)}${legal.includes(call) ? title(call) : ' disabled'}>${SYM[s]}</button>`;
+      return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}${selClass(call)}" data-bpcall="${call}" aria-label="${strainLabel(lv, s)}"${selected(call)}${callAttrs(call, s)}>${SYM[s]}</button>`;
     }).join('')}</div>
-    <div class="sp"><button class="bcard pass${selClass('P')}" data-bpcall="P"${selected('P')}${title('P')}>Pass</button><button class="bcard dbl${selClass('X')}" data-bpcall="X" aria-label="X, double"${selected('X')}${legal.includes('X') ? title('X') : ' disabled'}>X</button><button class="bcard rdbl${selClass('XX')}" data-bpcall="XX" aria-label="XX, redouble"${selected('XX')}${legal.includes('XX') ? title('XX') : ' disabled'}>XX</button></div>
+    <div class="sp"><button class="bcard pass${selClass('P')}" data-bpcall="P"${selected('P')}${callAttrs('P', 'P')}>Pass</button><button class="bcard dbl${selClass('X')}" data-bpcall="X" aria-label="X, double"${selected('X')}${callAttrs('X', 'X')}>X</button><button class="bcard rdbl${selClass('XX')}" data-bpcall="XX" aria-label="XX, redouble"${selected('XX')}${callAttrs('XX', 'X')}>XX</button></div>
     ${pending ? bpConfirmHTML(pending, preview(pending)) : ''}</div>`;
 }
 function bpConfirmHTML(call, meaning) {
   const label = (bidValue(call) >= 0 ? 'Bid ' : '') + callWords(call);
-  return `<div id="bpChoice">${meaning ? `<p class="note" id="bpMeaning" role="status">${esc(meaning)}</p>` : ''}
-    <div class="confirmrow"><button class="btn primary" data-bpconfirm="1"${meaning ? ' aria-describedby="bpMeaning"' : ''}>${esc(label)}</button><button class="btn" data-bpcancel="1">Cancel</button></div></div>`;
+  return `<div id="bpChoice" role="group" aria-label="Confirm call">${meaning ? `<p class="note" id="bpMeaning">${esc(meaning)}</p>` : ''}
+    <div class="confirmrow"><button class="btn primary" data-bpconfirm="1"${meaning ? ' aria-describedby="bpMeaning"' : ''}>${esc(label)}</button><button class="btn" data-bpcancel="1" aria-keyshortcuts="Escape">Cancel</button></div></div>`;
 }
 function bpCancelCall() {
   const call = BP.pending;
   BP.pending = null;
-  bpEl('bpBox').innerHTML = bpBoxHTML();
+  bpRenderBox();
   bpFocusBox(`[data-bpcall="${call}"]`);
 }
 const bpCallHTML = call => bidValue(call) >= 0 ? `${call[0]}${call[1] === 'N' ? 'NT' : `<span class="${isRed(call[1]) ? 'red ' : ''}s-${call[1]}">${SYM[call[1]]}</span>`}` : callText(call);
@@ -201,7 +208,7 @@ function bpRenderResult() {
       <thead><tr><th scope="col">You</th><th scope="col">Robot</th><th scope="col">Robot's call means</th></tr></thead>
       <tbody>${rows.join('')}</tbody></table>
     <p class="note">Robots' auction: ${BP.robotAuction.map(a => bpCallHTML(a.call)).join(' ')}</p>${typeof Conv !== 'undefined' ? Conv.bpResultHTML(BP) : ''}
-    <div class="row"><button class="btn primary" data-bpnext="1">Next deal</button></div></div>`;
+    <div class="row"><button class="btn primary" data-bpnext="1" aria-keyshortcuts="N">Next deal</button></div></div>`;
   // The comparison and its controls stay in place when double-dummy analysis resolves.
   bpAnalysisUpdated();
   bpEl('bpReview').focus();
@@ -232,7 +239,7 @@ function bpClick(e) {
   const b = e.target.closest('button, [data-alert]'); if (!b) return;
   const d = b.dataset;
   if (b.id === 'bpLeave') leaveBidPractice();
-  else if (d.bplevel) { BP.level = +d.bplevel; BP.pending = null; bpEl('bpBox').innerHTML = bpBoxHTML(); bpFocusBox('.st button'); }
+  else if (d.bplevel) { BP.level = +d.bplevel; BP.pending = null; bpRenderBox(); bpFocusBox('.st button'); }
   else if (d.bpcall) bpCall(d.bpcall);
   else if (d.bpconfirm && BP.pending) bpCall(BP.pending, true);
   else if (d.bpcancel) bpCancelCall();
@@ -241,24 +248,33 @@ function bpClick(e) {
   else return;
   e.stopPropagation();
 }
-document.addEventListener('keydown', e => {
-  if (!BP.on || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
-      e.target.isContentEditable || /input|textarea|select/i.test(e.target.tagName || '') || bpEl('modalRoot').firstChild) return;
-  const box = bpEl('bpBox'), key = e.key.toUpperCase();
-  if (e.key === 'Escape' && BP.pending && box.contains(e.target)) {
-    e.preventDefault(); e.stopImmediatePropagation(); bpCancelCall();
+function bpKeydown(e) {
+  if (!BP.on || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
+      e.target.isContentEditable || e.target.matches('input, textarea, select') || bpEl('modalRoot').firstChild) return;
+  const inBox = bpEl('bpBox').contains(e.target);
+  if (e.repeat) {
+    // Enter activates buttons on keydown. Require a fresh press when selection moves focus to Confirm.
+    if (inBox && e.key === 'Enter') e.preventDefault();
     return;
   }
+  if (e.key === 'Escape' && BP.pending) {
+    e.preventDefault(); e.stopPropagation(); bpCancelCall();
+    return;
+  }
+  const key = e.key.toUpperCase();
   if (BP.done) {
-    if (key === 'N') { e.preventDefault(); bpNext(); bpFocusBox(); }
+    if (key === 'N' && e.target.matches('#bpReview, [data-bpnext]')) {
+      e.preventDefault(); e.stopPropagation(); bpNext(); bpFocusBox();
+    }
     return;
   }
+  if (!inBox) return;
   let selector;
   if (/^[1-7]$/.test(key)) selector = `[data-bplevel="${key}"]`;
   else if (BP.level && STRAINS.includes(key)) selector = `[data-bpcall="${BP.level}${key}"]`;
   else if (key === 'P') selector = '[data-bpcall="P"]';
   else if (key === 'X') selector = ':is([data-bpcall="X"], [data-bpcall="XX"])';
-  const button = selector && box.querySelector(`${selector}:not(:disabled)`);
-  if (button) { e.preventDefault(); button.click(); }
-});
+  const button = selector && bpEl('bpBox').querySelector(`${selector}:not(:disabled)`);
+  if (button) { e.preventDefault(); e.stopPropagation(); button.click(); }
+}
 { const b = bpEl('bidPracticeBtn'); if (b) b.addEventListener('click', () => startBidPractice()); }
