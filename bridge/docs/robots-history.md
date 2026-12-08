@@ -2,6 +2,72 @@
 
 Moved here from `bridge/README.md` (round 28) so the README stays readable. The text is unchanged; the README keeps each feature's description and a summary of these results. Rounds 10-32 are summarised at the end ([Rounds 10-32](#rounds-10-32-bidding-and-card-play)); the full notes (local files, not in the repository) are `HANDOFF.md`, the reviews `REVIEW-r*.md` and the branch notes `HANDOFF-r<round>-<name>.md` in the top folder of the working copy.
 
+## Three-card preference after a two-over-one
+
+In a quiet two-over-one game force, a raise of opener's second major may show three cards. Opener's second major can be four cards, so neither the preference nor opener's placement in game establishes an eight-card fit. `node tests/bid-partner-regression.js` covers two four-opposite-three hands that now stop in a making game and a five-opposite-three hand that still reaches a making slam.
+
+Paired trials held the `87e47d1` baseline auction fixed until the qualifying rebid, then changed the system for one partnership. In 150,000 deals with seed `partner-unseen-a` and 250,000 deals with seed `partner-unseen-b`, 132 and 234 final contracts changed. Double-dummy gains were 178 ± 93 and 356 ± 138 IMPs. With the baseline cardplay heuristic they were 612 ± 102 and 877 ± 140 IMPs. Repeating both seeds with the updated cardplay heuristic reproduced the double-dummy results and yielded 656 ± 103 and 847 ± 142 IMPs in heuristic play. The uncertainty is one estimated standard error. The trials cover that auction family and use robot partners and opponents.
+
+A follow-up tried placing the contract in a known four-opposite-at-least-three major when opener lacked a stopper in the fourth suit and otherwise chose notrump. On `partner-fourth-dev`, 25 final contracts changed out of 180,000 deals. The variant gained 9 ± 26 IMPs double dummy and lost 58 ± 35 IMPs in heuristic replay. The robot continues to use the original placement rule.
+
+## Let the shorter trump hand ruff
+
+When both declaring hands are void and the shorter trump hand can take a sure ruff, second hand can discard a loser and preserve trumps in the longer hand. `node tests/play-heuristic-regression.js` checks two positions with a one-trick double-dummy gain and a position where declarer must ruff immediately.
+
+On 49,643 paired contracts with identical deals, auctions, and baseline defence, the heuristic change gained 28 tricks and averaged +0.0027 ± 0.0008 IMPs per contract. The uncertainty is one estimated standard error. This trial covers heuristic play and did not measure how frequently the browser sampler chooses this line. Run these commands from `bridge/` to compare the declaring side against the original heuristic using the same seed.
+
+```sh
+baseline_dir=$(mktemp -d)
+git show 87e47d1:bridge/js/bots.js > "$baseline_dir/bots.js"
+BASE="$baseline_dir/bots.js" SIDE=decl node tests/r19-stim.js 50000 cmp b420-ruff-holdout 4
+```
+
+A fresh run with `100000 cmp b420-ruff-fresh-2 4` in the same command averaged +0.003 ± 0.001 IMPs per contract at the harness's displayed precision across 99,386 contracts. Declarer took a different number of tricks on 98 of them.
+
+## Preparing the practice comparison
+
+A worker precomputes the ordinary practice robot comparison after the opening trick. An early finish or an unavailable result still uses the synchronous calculation. In `node tests/practice-compare.pw.mjs`, all 30 paired records agreed offline. In Chrome at 4× CPU throttling, the comparison's median main-thread time fell from 7 ms to below the timer's resolution when the worker result was ready. Median background preparation was 45.5 ms, including worker startup and delivery. The timing covers only the scoring step.
+
+## Browser and server warm-up measurements
+
+The DDS worker shares a single WASM instance between warm-up and the first job. A controlled overlap in `node tests/dds-worker-regression.pw.mjs` reproduced a second instantiation with the old worker. In 24 paired Chrome trials, the new warm-up used 11.7 ms less at the median. Leads queued during warm-up got their first result 11.2 ms sooner at the median. When warm-up had already finished, their first result arrived 1.8 ms later. The lead choices matched in each pair. The timing covers desktop Chrome.
+
+On the server, dropping one warm-up rollout saved 3.44 ms of median startup CPU in a 56-seed trial with three fresh Node processes per seed. First-dummy alarm p95 moved from 9.65 to 9.79 ms, and runs above 10 ms rose from four to six of 165 per arm. Both rollouts remain enabled. Run `node tests/warm-probe.mjs` with baseline and candidate builds to compare startup and first-dummy alarm CPU with mocked Durable Object storage.
+
+An experimental combined startup script reduced median cold readiness from 4.81 to 2.28 seconds over three paired Slow 4G Chrome trials. The scratch server used HTTP/1.1, where serial script requests wait on a limited connection pool. The live site can multiplex requests, so this trial leaves the production effect unresolved.
+
+In four paired trials on a loopback HTTP/2 server, the same grouping reduced median cold readiness from 2.50 to 2.31 seconds and largest contentful paint from 2.54 to 2.32 seconds. Median main-thread script time rose from 68 to 95 ms. Moving the config script out of the head, with or without a preload, painted the page title about 0.53 seconds sooner and delayed readiness by 33–46 ms. The production script order stays in use. The synthetic bundle kept its individual script files in the service-worker cache, so the page's transfer measurements leave total offline install and update cost unresolved. The trials used one emulated mobile connection in Chrome, 4× CPU throttling, and a local TLS server with no CDN.
+
+Use the same built tree for both arms. From `bridge/`, run the benchmark with the Playwright `NODE_PATH` in `tests/README.md` and a throwaway loopback certificate.
+
+```sh
+bench_tls=$(mktemp -d)
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+  -keyout "$bench_tls/key.pem" -out "$bench_tls/cert.pem"
+node tests/loadperf.pw.mjs --runs=4 --cert="$bench_tls/cert.pem" \
+  --key="$bench_tls/key.pem" --experiment=startup-bundle
+```
+
+Use `--experiment=config-bottom` or `--experiment=config-preload` to compare config placement. The harness also checks a second visit and opens practice screens offline for both arms.
+
+## Rendering the Undo button
+
+The table checks for an undoable move by walking backwards through play or the auction. Only an actual Undo changes the recorded tricks and chat. A seeded comparison agreed on 8,960 seat and position combinations, including which moves can be undone and the resulting auction or play. On 256 rendered positions per viewport, the toolbar, play area, and screenshots matched in Chrome. The median toolbar render dropped from 0.017 to 0.009 ms per play update at 4× CPU throttling. The test isolates a small per-update cost and has no bearing on network latency.
+
+Run these commands from `bridge/` to compare against the last live renderer and table model.
+
+```sh
+undo_baseline=$(mktemp -d)
+git show 67e9b7d:bridge/js/render.js > "$undo_baseline/render.js"
+git show 67e9b7d:bridge/js/table.js > "$undo_baseline/table.js"
+node tests/renderplay-perf.pw.mjs --before="$undo_baseline/render.js" \
+  --before-table="$undo_baseline/table.js" --samples=11
+```
+
+## Refreshing analysis results
+
+An open hand record updates as cells arrive. The results list updates when a board finishes analysing or the solver reports a failure. With 60 saved boards and a scripted burst of 600 partial updates in Chrome at 4× throttling, the median callback time fell from 58.7 ms to about 0.1 ms across 11 pairs. This isolates the results refresh with a stubbed renderer and measures neither live frame time nor solver throughput. The completed results still refresh the list and save late MiniBridge comparisons, as exercised by `node tests/ddfail31.pw.mjs`.
+
 ## Lebensohl after a diamond overcall
 
 After 1NT (2♦) 2NT – 3♣ – 3♦, responder shows a diamond stopper and a four-card major. Opener now shows a major below 3NT, leaving room to find a fit or settle in notrump. Four fixed auctions run with `node tests/lebfittest.js`.
@@ -25,6 +91,8 @@ The browser sampler's prior was tested separately. Removing the bonus changed th
 Run `node tests/leadsamplebench.js 350000 lead-void-dec08-c 6 40` from `bridge/` for the audit and one cohort. The paired runs use the same 48 sampled layouts on both sides. The true-deal evaluation assumes perfect cardplay and the benchmark bypasses the browser's time budget.
 
 A separate timing trial compared the current deadline with a 1.10-second page deadline and a 0.95-second solver budget. Across 104 paired deals in warmed Chrome phone emulation with two lead workers, the visible opening-lead p95 fell from 1.84 to 1.11 seconds. Time through the first follow fell from 2.31 to 1.55 seconds. Seven opening leads changed for a combined gain of four double-dummy IMPs, and neither arm fell back to the heuristic. Doubling one worker's solve time added two fallbacks in a separate 12-deal stress check. The default deadline remains in use. This timing trial had no cold starts or physical phones.
+
+On a modeled slow-device profile with 51 paired deals, a 1.50-second cap reduced p95 from 2.20 to 1.50 seconds and raised the number of heuristic fallbacks from seven to 13. Variants that required balanced samples across both workers fell back on 19 and 20 deals. The cap keeping every completed layout gained two double-dummy IMPs and tied the default in heuristic replay. The timing depends on how many layouts finish before the deadline and used injected solver delays in Chrome.
 
 ## A human partner’s three of a major after our 1NT overcall
 

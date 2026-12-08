@@ -734,10 +734,9 @@ const bidActive = () => !$('bidArea').classList.contains('hidden') && !$('bidAre
 const bidAuctionKey = (t, seat) => [t.id, t.board, t.boardStart, t.dealer, t.vul, seat,
   ...t.auction.map(a => a.by + a.call)].join('|');
 let bidPreviewMemo;
+const canPreviewBids = (t, seat) => !t.challenge && builtInRobotPartner(t, seat);
 function bidPreview(t, seat, legal) {
-  // This explains the public auction and system, including when the partner is an online robot.
-  if (t.challenge || !builtInRobotPartner(t, seat)) return () => '';
-  return practiceCallPreview(t.auction, seat, t.vul, legal);
+  return canPreviewBids(t, seat) ? practiceCallPreview(t.auction, seat, t.vul, legal) : () => '';
 }
 function practiceCallPreview(calls, seat, vul, legal) {
   const key = [seat, vul, ...calls.map(a => a.by + a.call)].join('|');
@@ -762,11 +761,45 @@ function bidPreviewAttributes(text) {
   const escaped = esc(text);
   return ` data-bid-preview="${escaped}" aria-description="${escaped}"`;
 }
+function showBidMeanings(t, seat, level, source) {
+  const { auction, dealer, vul } = t;
+  const legal = legalCalls(dealer, auction);
+  const levels = [...new Set(legal.filter(c => bidValue(c) >= 0).map(c => +c[0]))];
+  const special = legal.filter(c => bidValue(c) < 0);
+  const preview = practiceCallPreview(auction, seat, vul, legal);
+  const m = modal(`<h3 id="bidMeaningsTitle">Bid meanings</h3>${levels.length ? `<label class="row" for="bidMeaningsLevel">Bid level <select id="bidMeaningsLevel">${levels.map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>` : ''}<dl class="bid-meaning-list" id="bidMeaningsList"></dl>`);
+  m.setAttribute('aria-labelledby', 'bidMeaningsTitle');
+  m.dataset.meaningSource = source;
+  m.dataset.meaningKey = bidAuctionKey(t, seat);
+  const select = $('bidMeaningsLevel'), list = $('bidMeaningsList');
+  const draw = () => {
+    const bids = select ? legal.filter(c => c[0] === select.value) : [];
+    list.innerHTML = [...bids, ...special].map(call => {
+      const text = preview(call);
+      return text ? `<dt>${redSym(esc(callText(call)))}</dt><dd>${redSym(esc(text))}</dd>` : '';
+    }).join('');
+  };
+  if (select) {
+    if (levels.includes(level)) select.value = String(level);
+    select.addEventListener('change', draw);
+    select.focus({ preventScroll: true });
+  }
+  draw();
+}
+function closeStaleBidMeanings(source, key) {
+  const m = $('modalRoot').firstElementChild;
+  if (m?.dataset.meaningSource === source && m.dataset.meaningKey !== key) closeModal();
+}
 function renderBidBox() {
   const t = T, mine = mySeat(t);
   // While you sit in the auction the box stays in place (greyed out between your turns), so the page doesn't jump.
   const seated = bidSeated(t);
   const show = seated && turnSeat(t) === mine;
+  const meanings = seated && canPreviewBids(t, mine);
+  const meaningBtn = $('tableBidMeanings');
+  meaningBtn.classList.toggle('hidden', !meanings);
+  meaningBtn.disabled = !show;
+  closeStaleBidMeanings('table', show && meanings ? bidAuctionKey(t, mine) : null);
   const area = $('bidArea'), ae = document.activeElement;
   // the button that had the focus (keyboard users), to put it back after the box is redrawn
   let keep = ae && area.contains(ae) && ['level', 'strain', 'call', 'confirmcall', 'cancelcall'].find(k => ae.dataset[k] !== undefined);
@@ -894,24 +927,22 @@ function renderResultsPane(t) {
     note = 'A board is scored once both rooms have finished it.';
   } else {
     head = '<th>Bd</th><th>Contract</th><th>Res</th><th class="num">N-S</th><th class="num">Par</th><th class="num">IMPs</th>';
+    const per = new Map(); // handles seat changes and reverses the E-W score for each player
     rowsR = t.history.map((h, i) => {
-      const par = parFor(h);
+      const entry = ddEntry(h.hands), par = parFor(h, entry);
+      const parText = par ? par.scoreNS : (DD.failed || entry?.failed ? '–' : '…');
       const im = par ? toImps(h.scoreNS - par.scoreNS) : null;
-      if (im !== null) { imps += im; impN++; }
-      return `<tr class="click" data-record="${i}" tabindex="0"><td>${h.board}${againMark(h)}</td><td>${cShort(h.contract)}</td><td>${h.contract ? resultText(h.contract, h.declTricks) : ''}</td><td class="num">${h.scoreNS}</td><td class="num">${par ? par.scoreNS : DD.failed ? '–' : '…'}</td><td class="num">${im === null ? '' : sgn(im)}</td></tr>`;
+      if (im !== null) {
+        imps += im; impN++;
+        if (h.players) for (const s of SEATS) {
+          const p = h.players[s]; if (!p || p.kind !== 'human') continue;
+          const e = per.get(p.id) || { name: p.name, imps: 0, n: 0 }; e.name = p.name;
+          e.imps += sideOf(s) === 'NS' ? im : -im; e.n++; per.set(p.id, e);
+        }
+      }
+      return `<tr class="click" data-record="${i}" tabindex="0"><td>${h.board}${againMark(h)}</td><td>${cShort(h.contract)}</td><td>${h.contract ? resultText(h.contract, h.declTricks) : ''}</td><td class="num">${h.scoreNS}</td><td class="num">${parText}</td><td class="num">${im === null ? '' : sgn(im)}</td></tr>`;
     }).reverse();
     if (impN) summary = `<p class="note" style="margin:-4px 0 8px">N-S ${sgn(imps)} IMPs against par over ${impN} board${impN === 1 ? '' : 's'}.</p>`;
-    // each person over the boards they played (people may change seats between boards); E-W's sign is flipped
-    const per = new Map();
-    t.history.forEach(h => {
-      const par = parFor(h); if (!par || !h.players) return;
-      const im = toImps(h.scoreNS - par.scoreNS);
-      for (const s of SEATS) {
-        const p = h.players[s]; if (!p || p.kind !== 'human') continue;
-        const e = per.get(p.id) || { name: p.name, imps: 0, n: 0 }; e.name = p.name;
-        e.imps += sideOf(s) === 'NS' ? im : -im; e.n++; per.set(p.id, e);
-      }
-    });
     if (per.size) summary += `<table class="reslist people"><tr><th>Player</th><th class="num">Boards</th><th class="num">IMPs</th></tr>${[...per.entries()].sort((a, b) => b[1].imps - a[1].imps).map(([id, e]) => `<tr><td>${esc(id === me.id ? 'You' : e.name)}</td><td class="num">${e.n}</td><td class="num">${e.imps ? sgn(e.imps) : '0'}</td></tr>`).join('')}</table>`;
     if (!DD.failed) note += ' Par fills in once the analysis finishes.';
   }
@@ -946,8 +977,7 @@ function renderTop() {
   setText($('tCode'), t.local ? '' : (t.private ? 'Private, code ' : 'Code ') + t.id);
   $('lastTrickBtn').disabled = !(t.play && completedTricks(t.play).length);
   $('lastTrickBtn').classList.toggle('hidden', $('lastTrickBtn').disabled);
-  const probe = { ...t, play: { ...t.play }, chat: [] };
-  $('undoBtn').disabled = !(mine && !t.undoReq && (t.local || t.allowUndo !== false) && !t.challenge /* feature: challenge */ && doUndo(probe, mine) !== false && (t.phase === 'auction' || t.phase === 'play'));
+  $('undoBtn').disabled = !!(t.undoReq || (!t.local && t.allowUndo === false) || t.challenge || !undoTarget(t, mine));
   $('settingsBtn').classList.toggle('hidden', !isHost(t));
   $('roomBtn').classList.toggle('hidden', !t.match);
   if (t.match) setText($('roomBtn'), `Go to ${t.match.room === 'Open' ? 'Closed' : 'Open'} room`);
@@ -1005,6 +1035,7 @@ function render() {
   if (window.Notify) Notify.onRender(T); /* feature: notify */
   if (typeof AutoPlay !== 'undefined') AutoPlay.onRender(T); /* feature: autoplay */
   if (typeof PlayFrom !== 'undefined') { PlayFrom.render(T); if (PlayFrom.onRender(T)) return; } /* feature: playfrom */
+  preparePracticeComparison(T);
   scheduleRobot();
   autoNext(T); savePractice();
   if (typeof Learn !== 'undefined') Learn.onRender(T); /* feature: learn (before Stats.note: marks aided boards) */

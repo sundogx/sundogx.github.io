@@ -1,5 +1,5 @@
 // Bidding practice review and bid confirmation in Chrome at phone and desktop sizes.
-//   NODE_PATH="$(cat /tmp/bridge-tools-active)/browser/node_modules" node tests/bidpractice.pw.mjs
+//   NODE_PATH=<dir with node_modules/playwright-core> node tests/bidpractice.pw.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium, serve } from './lib/pw.mjs';
@@ -70,7 +70,26 @@ try {
       assert.ok(hover?.trim());
       assert.equal(await strain.getAttribute('aria-description'), hover);
       assert.equal(await strain.getAttribute('title'), null);
-      if (!mobile) {
+      if (mobile) {
+        await page.evaluate(() => { Prefs.confirmBid = false; });
+        const chosenLevel = await level.getAttribute('data-bplevel');
+        await box.getByRole('button', { name: 'Bid meanings', exact: true }).tap();
+        const dialog = page.getByRole('dialog', { name: 'Bid meanings' });
+        assert.ok((await dialog.locator('dd').allTextContents()).includes(hover));
+        const levelMenu = dialog.getByLabel('Bid level');
+        assert.equal(await levelMenu.inputValue(), chosenLevel);
+        const firstBids = await dialog.locator('dt').allTextContents();
+        await levelMenu.selectOption({ index: 1 });
+        assert.notDeepEqual(await dialog.locator('dt').allTextContents(), firstBids);
+        assert.equal(await southCalls(), 0, 'browsing meanings does not submit a call');
+        await page.setViewportSize({ width: viewport.height, height: viewport.width });
+        assert.equal(await dialog.locator('.box').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'the list fits after rotation');
+        assert.notDeepEqual(await dialog.locator('dt').allTextContents(), firstBids, 'rotation preserves the browsed level');
+        await page.setViewportSize(viewport);
+        await dialog.getByRole('button', { name: 'Close', exact: true }).tap();
+        assert.equal(await level.getAttribute('aria-pressed'), 'true', 'browsing meanings preserves the bidding-box level');
+        await page.evaluate(() => { Prefs.confirmBid = true; });
+      } else {
         assert.equal(await tooltip.textContent(), hover, 'keyboard focus reveals the same explanation');
         await level.focus();
         await strain.hover();

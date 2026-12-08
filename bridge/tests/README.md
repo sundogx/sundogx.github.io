@@ -63,6 +63,8 @@ knobs cleared).
 | `minitest.js` | MiniBridge rules and robot play with no auction | `node tests/minitest.js 200` | 0.2 s | npm |
 | `ddtest.js` | WebAssembly DD solver vs brute force; reused vs fresh instance; ddView/ddDeals/ddSample | `node tests/ddtest.js 200` | 6 s | npm |
 | `bidfuzz.js` | Robots facing random (human) calls: legal, no throw, auctions end | `node tests/bidfuzz.js 1000` | 0.3 s | npm |
+| `bid-partner-regression.js` | Three-card preference for opener's second major after a quiet two-over-one | `node tests/bid-partner-regression.js` | <1 s | npm |
+| `play-heuristic-regression.js` | Positions where the long trump hand discards to a sure ruff and where declarer must ruff immediately | `node tests/play-heuristic-regression.js` | <1 s | npm |
 | `describe.js` | Every robot call has a sane explanation (describeCall); fixed auctions: illegal calls, a human's king ask or to-play call after a key-card answer | `node tests/describe.js 500` | 0.4 s | npm |
 | `rulesfuzz.js` | Rules vs independent reference implementations (scoring, rotation, legality, par, PBN) | `node tests/rulesfuzz.js 600` | 2.5 s | npm |
 | `sharetest.js` | Deal links, PBN and LIN import (js/share.js) | `node tests/sharetest.js` | 0.1 s | npm |
@@ -72,7 +74,7 @@ knobs cleared).
 | `convtest.js` | Convention practice: every convention found, robots' auctions re-bid, key call, judging | `node tests/convtest.js [n]` | 2.5 s | npm (from round 25) |
 | `alerttest.js` | Alert marks (render.js `alertKind`) as the system card has them: RKCB and all key-card replies not alerted, Kickback and the hearts queen ask alerted; Kickback steps in suit symbols | `node tests/alerttest.js [deals]` | 2 s | npm (from round 31) |
 | `claimnote32.js` | js/table.js robotClaimNote keeps a table's noted robot-claim answer through 15 later notes of other tables (only the oldest is dropped) | `node tests/claimnote32.js` | <1 s | npm (from round 32) |
-| `ddfail31.pw.mjs` | A deal DDS cannot solve (four one-suit hands) is analysed without it, and a failing deal does not turn the analysis off for other boards | `NODE_PATH=... node tests/ddfail31.pw.mjs` | 15 s | by hand |
+| `ddfail31.pw.mjs` | Four one-suit hands, isolated and global solver failures, live results refresh, and persistence of late MiniBridge comparisons | `NODE_PATH=... node tests/ddfail31.pw.mjs` | 15 s | by hand |
 | `syscardtest.js` | System card (js/card.js) and Convention practice notes (js/conventions.js) checked against bidding.js: each claim's auction read by auctionMetas / describeCall, and robot hands that make the call; `known` = the system itself looks wrong (printed, not failing) | `node tests/syscardtest.js [hands]` | 10 s | npm (from round 29) |
 | `progresstest.js` | Your progress: the practice log, the day's count and goal toast, streaks, calendar, weekly buckets from History boards, trend, 400-day cap | `node tests/progresstest.js` | 0.1 s | npm (from round 27) |
 | `solvertest.js` | Double-dummy solver's pure helpers: hand parsing (spaces, dots with voids, letters, symbols, dashes, errors), reading and filling hands, the solve job, declarer's tricks, best cards, replay | `node tests/solvertest.js [n]` | 0.1 s | npm (from round 30) |
@@ -130,6 +132,9 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `chatreturn.pw.mjs` | Playwright: leave an online table with the chat scrolled up, come back: the chat shows its latest line (phone, desktop) | wrangler, then `node tests/chatreturn.pw.mjs http://localhost:<port>/` | 15 s |
 | `online-sleep.pw.mjs` | Playwright: page sleeps mid-board, reconnects, takes its seat back | wrangler with `TEST_STALE_MS:30000` | ~1 min |
 | `online-client.pw.mjs` | Playwright: the page on flaky networks: offline mid-auction, a silently dead connection mid-play, drops with a claim or undo pending, two tabs, daily results posted after being offline | wrangler with `TEST_STALE_MS:30000`, then `node tests/online-client.pw.mjs http://localhost:<port>/ [--only=offline,dead,pending,tabs,daily]` | ~2 min |
+| `net-reconnect-edge.pw.mjs` | A queued bid survives a second silent connection and is applied once. With `--before-state`, the replacement responds to pings but never sends table state. | `node tests/net-reconnect-edge.pw.mjs http://localhost:<port>/ [--before-state]` | 12–20 s |
+| `table-reconnect-regression.mjs` | A returning player receives a missed result from the other room in a team match | `node tests/table-reconnect-regression.mjs` (starts Miniflare itself) | |
+| `online-bid-hover.pw.mjs` | Bottom bidding-box tooltip with a built-in robot partner on a temporary private table. With `--touch`, the bid list opens without submitting and closes when the auction changes. | `node tests/online-bid-hover.pw.mjs http://localhost:<port>/ [--touch]` | ~5 s |
 | `online-dupmark.test.mjs` | A move with a stale progress mark (a late first copy after a resend) is ignored; moves without a mark still work | `BRIDGE_URL=... node tests/online-dupmark.test.mjs` | ~10 s |
 | `swonline.pw.js` | Playwright: online table + update reload keeps the seat | `node tests/swonline.pw.js http://localhost:8873/` | ~1 min |
 
@@ -139,9 +144,13 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 |---|---|---|
 | `stab.pw.mjs` | Targeted stability: reload mid-board, double taps, ... | 82 s |
 | `bidpractice.pw.mjs` | Robot bid previews, confirmation, rotation, keyboard calls, auction announcements, and delayed analysis with stable review focus | |
+| `practice-compare.pw.mjs` | Offline robot comparison worker, paired board results, stale and early completion fallback, and comparison timing under 4× Chrome throttling | |
+| `bridge-rotation-edge.pw.mjs` | Seven playable cards in one compact Defence practice row remain reachable after rotation | |
+| `dds-worker-regression.pw.mjs` | A double-dummy job arriving during warm-up shares the existing WASM initialization | |
+| `offline-update-edge.pw.mjs` | A service-worker update rejects stale HTML from a retained release while keeping an older tab working | |
 | `table-controls.pw.mjs` | Keyboard control isolation, landscape tabs, auction scroll, and announcements | |
 | `syscard.pw.mjs` | Convention search, example worker and fallback, landscape scroll during replacement, and offline generation | |
-| `renderplay-perf.pw.mjs` | Seeded cardplay replay, card-back churn and timing, optional source A/B | |
+| `renderplay-perf.pw.mjs` | Seeded cardplay replay, card-back churn and toolbar timing. Accepts baseline renderer and table sources for an A/B comparison. | |
 | `ui-stab.pw.mjs` | Round 16 checks: API timeout toast, offline, CLS | ~1 min |
 | `soak.pw.mjs` | Long random soak of practice screens (`--mode`, `--vp`) | as long as asked |
 | `monkey.pw.mjs` | Seeded random UI fuzzer over every screen (`--seeds`, `--vp=both`, `--replay`/`--shrink` an action log, `--regress` for the bug repros); table invariants, stuck screens, errors | ~25 s per 150-step run |
@@ -167,13 +176,13 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `ltdeal.pw.mjs` | Lead practice worker deals = the page's own | ~30 s |
 | `ownexpl.pw.mjs` | Own calls show the partner robot's reading | 8 s |
 | `humexpl35.pw.mjs` | South's calls after a key-card answer (king ask, to play) and an illegal call show the partner robot's reading in the live auction: title and the bubble on a tap | ~5 s |
-| `lazyload.pw.mjs` | Practice files loaded after the home page; early tap opens once | 13 s |
+| `lazyload.pw.mjs` | Practice files load after the home page, early taps open once, cancelled requests stay closed, and failed requests can be retried | |
 | `lobbypoll.pw.mjs` | Lobby polling every 30 s only while visible (fake clock) | 4 s |
 | `dailyposted.pw.mjs` | Daily deals: a board's result is posted once, also when Next is pressed while its post is on its way (round 27) | ~20 s |
 | `dailypend35.pw.mjs` | Daily deals: a claim the server checks over several posts: the page posts again after each 202 and marks the board posted only on the final answer (round 32) | ~15 s |
 | `practicesave.pw.mjs` | Practice save split in two keys; old format loads; save cost | ~30 s |
 | `layout.pw.mjs` | Page perf: no forced layouts, observed sizes = measured | ~1 min |
-| `loadperf.pw.mjs` | Page perf: start-up on slow phone (4x CPU, Slow 4G), repeat and offline visit | ~1 min |
+| `loadperf.pw.mjs` | Slow phone startup (4× CPU, Slow 4G), repeat and offline visits, and paired startup experiments with optional local HTTP/2 | ~1 min |
 | `memsoak.pw.mjs` | Page perf: heap, DOM nodes, listeners, workers over a long session | 8 min (501 s, 3 in parallel) |
 | `practicetabs.pw.mjs` | Practice open in two tabs (the tab left behind doesn't save over the newer table, and takes it when used again); storage full mid-board | 60 s |
 | `qa29.pw.mjs` | Round 29: Convention practice's worker failing (404, no answer, throws), conventions switched mid-search, offline with and without the service worker copy; a slow first visit with early taps on Conventions, Your progress and a hand record, from the table or from History (its bid review comes when bidreview.js does); a late file that failed once loads on the next tap (`--only=fail,hang,throw,switch,practice,slow,offline,latefail`) | ~2 min |

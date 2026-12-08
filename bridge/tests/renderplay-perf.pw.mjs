@@ -1,6 +1,6 @@
-// Replay four seeded deals in Chrome at desktop and phone sizes. Timing covers renderFelt/renderHand
-// plus a separate synchronous style/layout flush. DOM and screenshots use full renders at settled frames.
-// NODE_PATH=<playwright-core node_modules> node tests/renderplay-perf.pw.mjs [--before=/path/to/render.js] [--samples=7]
+// Replay four seeded deals in Chrome at desktop and phone sizes. Time the toolbar, felt and hand, and
+// a synchronous style/layout flush separately. DOM and screenshots use full renders at settled frames.
+// NODE_PATH=<playwright-core node_modules> node tests/renderplay-perf.pw.mjs [--before=/path/to/render.js] [--before-table=/path/to/table.js] [--samples=7]
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -11,13 +11,15 @@ const options = args();
 if (options.shots) mkdirSync(options.shots, { recursive: true });
 const samplesPerVariant = Number(options.samples ?? 7);
 assert(Number.isInteger(samplesPerVariant) && samplesPerVariant > 0, '--samples must be a positive integer');
+assert(!options['before-table'] || options.before, '--before-table requires --before');
 const labels = options.before ? ['before', 'after'] : ['after'];
-const sources = (options.before ? [options.before] : []).concat(path.join(ROOT, 'js/render.js')).map(file => readFileSync(file));
+const sources = new Map([['/js/min/render.js', (options.before ? [options.before] : []).concat(path.join(ROOT, 'js/render.js')).map(file => readFileSync(file))]]);
+if (options['before-table']) sources.set('/js/min/table.js', [options['before-table'], path.join(ROOT, 'js/table.js')].map(file => readFileSync(file)));
 const server = await serve({
   route(p, req, res) {
-    if (p !== '/js/min/render.js') return false;
+    if (!sources.has(p)) return false;
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    res.end(sources[Number(req.headers['x-render-variant']) || 0]);
+    res.end(sources.get(p)[Number(req.headers['x-render-variant']) || 0]);
     return true;
   },
 });
@@ -115,17 +117,20 @@ try {
             return { out, tally };
           },
           measure(laps) {
-            const totals = { render: 0, flush: 0 };
+            const totals = { top: 0, render: 0, flush: 0 };
             for (let lap = 0; lap < laps; lap++) {
               this.start(lap % deals.length);
               for (let step = 0; step < 51; step++) {
                 this.playCard();
                 const start = performance.now();
+                renderTop();
+                const topEnd = performance.now();
                 renderFelt(); renderHand();
                 const end = performance.now();
                 $('felt').getBoundingClientRect();
                 $('myHand').getBoundingClientRect();
-                totals.render += end - start;
+                totals.top += topEnd - start;
+                totals.render += end - topEnd;
                 totals.flush += performance.now() - end;
               }
             }
@@ -173,7 +178,7 @@ try {
       assert.equal(mutations.centerChanges, 0, 'The trick center should stay mounted during play');
       if (label === 'after') assert.equal(mutations.backCardsAdded, 0, 'Playing cards should not rebuild the hidden stacks');
       console.log(JSON.stringify({ device, label, dom: hash(JSON.stringify(checked)), states: checked.flat().length, mutations, screenshots, samples,
-        median: { render: median(samples.map(x => x.render)), flush: median(samples.map(x => x.flush)), total: median(samples.map(x => x.render + x.flush)) },
+        median: { top: median(samples.map(x => x.top)), render: median(samples.map(x => x.render)), flush: median(samples.map(x => x.flush)), total: median(samples.map(x => x.top + x.render + x.flush)) },
       }));
     }
     if (variants.length === 2) {

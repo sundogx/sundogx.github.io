@@ -41,5 +41,45 @@ for (const [btn, check1, name] of [['convBtn', () => typeof BP !== 'undefined' &
   check(!errs.length, `${name}: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }
+{
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  const counting = page.locator('#countingBtn');
+  await counting.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => typeof startCounting === 'function');
+  await sleep(50);
+  check(await page.locator('#home').isVisible(), 'Escape cancels an early request to open Counting');
+  await counting.click({ timeout: 3000 }).catch(() => { });
+  check(await page.locator('#counting').isVisible(), 'Counting can still open normally after the cancelled request');
+  await ctx.close();
+}
+{
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => showOptions());
+  await page.locator('#modalRoot [data-syscard]').click();
+  await page.locator('#modalRoot .modal').click({ position: { x: 2, y: 2 } });
+  await page.waitForFunction(() => typeof showSystemCard === 'function');
+  await sleep(50);
+  check(await page.locator('#modalRoot .modal').count() === 0, 'dismissing Options keeps a late System Card from reopening it');
+  await ctx.close();
+}
+{
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await ctx.route('**/js/min/progress.js', route => route.abort('connectionreset'), { times: 1 });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await page.locator('#progBtn').click();
+  const retry = page.getByText('Could not load that screen. Choose it again to retry.', { exact: true });
+  await retry.waitFor({ timeout: 4000 }).catch(() => { });
+  check(await retry.isVisible(), 'a failed request gives feedback when the user asked to open the screen');
+  if (!(await page.locator('.pgbox').isVisible())) await page.locator('#progBtn').click({ timeout: 3000 }).catch(() => { });
+  await page.locator('.pgbox').waitFor({ timeout: 6000 }).catch(() => { });
+  check(await page.locator('.pgbox').isVisible(), 'tapping the action again opens Your progress');
+  await ctx.close();
+}
 await browser.close(); await srv.close();
 C.done();

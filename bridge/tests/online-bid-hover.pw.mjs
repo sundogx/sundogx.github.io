@@ -1,12 +1,16 @@
 // Verify the bottom bidding box on a temporary private table with three robots.
-// Default to a local Wrangler instance. Pass the deployed URL for a release smoke test.
+// Default to a local Wrangler instance. Pass the deployed URL for a release smoke test, or --touch for the bid list.
 import assert from 'node:assert/strict';
 import { chromium } from './lib/pw.mjs';
 
 const url = new URL(process.argv[2] || 'http://localhost:8954/');
+const touch = process.argv.includes('--touch');
 const local = ['localhost', '127.0.0.1'].includes(url.hostname);
 const browser = await chromium.launch({ channel: 'chrome' });
-const context = await browser.newContext({ viewport: { width: 1280, height: 850 }, serviceWorkers: 'block' });
+const context = await browser.newContext({
+  viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 850 },
+  isMobile: touch, hasTouch: touch, serviceWorkers: 'block',
+});
 if (local) await context.route('**/config.js', route => route.fulfill({ contentType: 'text/javascript', body: "window.BRIDGE_API = '';" }));
 const page = await context.newPage();
 const errors = [];
@@ -27,20 +31,34 @@ try {
   }
   await page.waitForFunction(() => T.phase === 'auction' && turnSeat(T) === 'S');
   const callsBefore = await page.evaluate(() => T.auction.length);
-  await page.locator('#bbLevels button:enabled').first().click();
+  const level = page.locator('#bbLevels button:enabled').first();
+  await level.click();
   const candidate = page.locator('#bbStrains button:enabled').first();
-  await candidate.hover();
-  const tooltip = page.locator('#bidTooltip');
-  await tooltip.waitFor({ state: 'visible', timeout: 4000 });
-  const meaning = await tooltip.textContent();
-  assert.ok(meaning.trim());
+  const meaning = await candidate.getAttribute('aria-description');
+  assert.ok(meaning?.trim());
   assert.doesNotMatch(meaning, /^Your robot partner reads this as/i);
-  assert.equal(await candidate.getAttribute('aria-description'), meaning);
+  if (touch) {
+    await page.getByRole('button', { name: 'Bid meanings', exact: true }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Bid meanings' });
+    await dialog.waitFor();
+    assert.equal(await dialog.getByLabel('Bid level').inputValue(), await level.getAttribute('data-level'));
+    assert.ok((await dialog.locator('dd').allTextContents()).includes(meaning), 'the modal and hover text match');
+  } else {
+    await candidate.hover();
+    const tooltip = page.locator('#bidTooltip');
+    await tooltip.waitFor({ state: 'visible', timeout: 4000 });
+    assert.equal(await tooltip.textContent(), meaning);
+    await page.keyboard.press('Escape');
+    await tooltip.waitFor({ state: 'hidden' });
+  }
   assert.equal(await page.evaluate(() => T.auction.length), callsBefore);
-  await page.keyboard.press('Escape');
-  await tooltip.waitFor({ state: 'hidden' });
+  if (touch) {
+    await page.evaluate(() => doAct('call', 'P'));
+    await page.waitForFunction(n => T.auction.length > n, callsBefore);
+    await page.getByRole('dialog', { name: 'Bid meanings' }).waitFor({ state: 'hidden' });
+  }
   assert.deepEqual(errors, []);
-  console.log(`Online bid hover shows ${JSON.stringify(meaning)} without submitting the call.`);
+  console.log(`Online ${touch ? 'touch bid list' : 'bid hover'} shows ${JSON.stringify(meaning)} without submitting the call.`);
 } finally {
   try {
     if (opened) {

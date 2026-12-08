@@ -150,7 +150,11 @@ function parsePBN(text, pick = 0) { // pick: which of the boards that have a dea
     for (let tok of sect.auction.split(/\s+/)) {
       tok = tok.replace(/[!?]+$/, '').toUpperCase();
       if (!tok || /^=\d+=$/.test(tok) || /^\$\d+$/.test(tok) || tok === '*' || tok === '+' || tok === '-') continue;
-      if (tok === 'AP') { while (calls.length < 3 || calls.slice(-3).some(c => c !== 'P')) calls.push('P'); continue; }
+      if (tok === 'AP') {
+        // A passed-out auction needs four calls. After a bid, three trailing passes suffice.
+        while (calls.length < 4 || calls.slice(-3).some(c => c !== 'P')) calls.push('P');
+        continue;
+      }
       if (tok === 'PASS') calls.push('P'); else if (tok === 'X' || tok === 'XX') calls.push(tok);
       else { const b = /^([1-7])(NT|N|S|H|D|C)$/.exec(tok); if (b) calls.push(b[1] + b[2][0]); }
     }

@@ -1437,6 +1437,14 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
       const pf = of(pCards, led);
       if (pf.length && isMaster(high(pf)) && rankOf(high(pf)) > rankOf(winCard) && !(oppTrumpsLeft() && overruffer(nextSeat(seat)))) skip = true;
     }
+    // When both declaring hands are void, let the shorter hand take the sure ruff.
+    // Keep the longer hand's trumps and use this turn to discard a loser.
+    if (ruffs.length > 1 && !skip && pos === 1 && onDeclSide && !ofN(pCards, led) &&
+        legal.some(x => x[0] !== trump && !isMaster(x))) {
+      const partnerTrumps = of(pCards, trump);
+      if (partnerTrumps.length && partnerTrumps.length < ruffs.length &&
+          (isMaster(low(partnerTrumps)) || voidIn(nextSeat(seat), trump))) skip = true;
+    }
     if (ruffs.length && !skip) return R('L206', low(ruffs));
   }
   // discard: as defender, signal with a high spot in a suit we like, else throw from the weakest suit

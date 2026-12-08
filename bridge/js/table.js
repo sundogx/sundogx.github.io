@@ -70,7 +70,16 @@ function finishBoard(t, declTricks) {
     const o = t.seats[s];
     return [s, !o ? null : o.kind === 'robot' ? { kind: 'robot' } : { kind: 'human', id: o.id, name: o.name, ...(t.subs && t.subs[s] ? { sub: true } : {}) }];
   }));
-  if (t.local) { try { const o = simulateBoard(t.hands, t.dealer, t.vul); rec.other = { auction: o.auction, contract: o.contract, declTricks: o.declTricks, scoreNS: o.scoreNS }; } catch (e) { console.error(e); } }
+  if (t.local) {
+    try {
+      const prepared = typeof readyPracticeComparison === 'function' && readyPracticeComparison(t);
+      if (prepared) rec.other = prepared;
+      else {
+        const { auction, contract, declTricks, scoreNS } = simulateBoard(t.hands, t.dealer, t.vul);
+        rec.other = { auction, contract, declTricks, scoreNS };
+      }
+    } catch (e) { console.error(e); }
+  }
   t.history.push(rec);
   // a practice table keeps its last LOCAL_HISTORY boards in memory (60 are saved); a long session grew it without end.
   // Online tables keep the whole record (the server's copy, team matches). The page's open hand record is an index into it.
@@ -325,30 +334,42 @@ function undoReveals(t, seat) {
   while (i >= 0 && t.auction[i].by !== seat) i--;
   return i >= 0 && (i < t.auction.length - 1 || t.phase === 'play');
 }
-function doUndo(t, seat) {
-  if (!seat || (t.phase !== 'auction' && t.phase !== 'play') || t.claim) return false;
-  const isRobotCtrl = s => { const o = occupant(t, controllerOf(t, s)); return o && o.kind === 'robot'; };
+// Find the last move this player can take back. The UI asks the same question without changing the table.
+function undoTarget(t, seat) {
+  if (!seat || (t.phase !== 'auction' && t.phase !== 'play') || t.claim) return null;
   if (t.phase === 'play') {
-    const flat = []; t.play.tricks.forEach(tr => tr.cards.forEach(pc => flat.push(pc)));
-    if (flat.length) {
-      let i = flat.length - 1;
-      while (i >= 0 && controllerOf(t, flat[i].seat) !== seat) { if (!isRobotCtrl(flat[i].seat)) return false; i--; }
-      if (i < 0) return false; // you haven't played a card yet: nothing of yours to take back (never reopen the auction mid-play)
-      {
-      const keep = flat.slice(0, i);
-      const tricks = [];
-      keep.forEach(pc => { let tr = tricks[tricks.length - 1]; if (!tr || tr.cards.length === 4) { tr = { leader: pc.seat, cards: [] }; tricks.push(tr); } tr.cards.push(pc); });
-      t.play.tricks = tricks;
-      sysMsg(t, `${SEAT_NAME[seat]} took back a card`);
-      return;
+    let played = false;
+    const tricks = t.play.tricks;
+    for (let trick = tricks.length - 1; trick >= 0; trick--) {
+      const cards = tricks[trick].cards;
+      for (let card = cards.length - 1; card >= 0; card--) {
+        played = true;
+        const controller = controllerOf(t, cards[card].seat);
+        if (controller === seat) return { trick, card };
+        if (occupant(t, controller)?.kind !== 'robot') return null;
       }
     }
+    if (played) return null; // no card of yours to undo, and play has already started
   }
-  // auction (or play before the opening lead)
-  let i = t.auction.length - 1;
-  while (i >= 0 && t.auction[i].by !== seat) { const o = occupant(t, t.auction[i].by); if (!o || o.kind !== 'robot') return false; i--; }
-  if (i < 0) return false;
-  t.auction = t.auction.slice(0, i);
+  for (let call = t.auction.length - 1; call >= 0; call--) {
+    const by = t.auction[call].by;
+    if (by === seat) return { call };
+    if (occupant(t, by)?.kind !== 'robot') return null;
+  }
+  return null;
+}
+function doUndo(t, seat) {
+  const target = undoTarget(t, seat);
+  if (!target) return false;
+  if (target.trick !== undefined) {
+    const { trick, card } = target;
+    const tricks = t.play.tricks.slice(0, trick);
+    if (card) tricks.push({ leader: t.play.tricks[trick].leader, cards: t.play.tricks[trick].cards.slice(0, card) });
+    t.play.tricks = tricks;
+    sysMsg(t, `${SEAT_NAME[seat]} took back a card`);
+    return;
+  }
+  t.auction = t.auction.slice(0, target.call);
   t.phase = 'auction'; t.contract = null; t.play = { tricks: [] };
   sysMsg(t, `${SEAT_NAME[seat]} took back a call`);
 }

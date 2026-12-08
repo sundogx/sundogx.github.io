@@ -57,7 +57,7 @@ Stats.note = function (t) {
   const r = { id, date: Date.now(), seat, mode: t.local ? 'practice' : t.match ? 'match' : 'online', table: t.name || '', h: structuredClone(h) };
   r.role = statsRole(r);
   r.score = statsMine(r, h.scoreNS);
-  if (h.other) r.robotImps = toImps(r.score - statsMine(r, h.other.scoreNS));
+  statsFillComparison(r);
   Stats.fillPar(r);
   Stats.open().then(() => {
     if (Stats.list.some(x => x.id === id)) return; // already loaded from the database
@@ -66,6 +66,16 @@ Stats.note = function (t) {
     while (Stats.list.length > Stats.MAX) { const old = Stats.list.shift(); Stats.keys.delete(old.id); Stats.store(s => s.delete(old.id)); }
   });
 };
+// MiniBridge may finish before the solver has chosen the comparison contract. Fill the saved copy too.
+function statsFillComparison(r) {
+  if (r.robotImps !== undefined) return false;
+  if (r.h.mini && !r.h.other && typeof Mini !== 'undefined') Mini.fillOther(r.h);
+  if (!r.h.other) return false;
+  r.robotImps = toImps(r.score - statsMine(r, r.h.other.scoreNS));
+  return true;
+}
+const statsDisplayedImps = r => r.robotImps ?? (r.h.mini ? undefined : r.parImps);
+
 // IMPs against par once the double-dummy table is in (it may come in later; the History view asks again)
 // (feature: history) also keeps the par contract and the contract's double-dummy tricks with the record, for the leak finder
 Stats.fillPar = function (r) {
@@ -97,15 +107,15 @@ function statsSummaryHTML(rs) {
   const dblText = dbl.length ? `${dblMine.length ? `your side declared ${dblMine.length} (${dblMine.filter(r => statsMadeIt(r.h)).length} made)` : ''}${dblMine.length && dblTheirs.length ? ', ' : ''}${dblTheirs.length ? `you defended ${dblTheirs.length} (${dblTheirs.filter(r => !statsMadeIt(r.h)).length} set)` : ''}` : '–';
   return `<table class="reslist stats"><tr><th scope="row">Boards played</th><td>${rs.length}</td></tr>
     <tr><th scope="row">Average IMPs against par</th><td>${avg('parImps')}</td></tr>
-    <tr><th scope="row">Average IMPs against the robot table</th><td>${avg('robotImps')}</td></tr>
+    <tr><th scope="row">Average IMPs against the practice comparison</th><td>${avg('robotImps')}</td></tr>
     <tr><th scope="row">Contracts made as declarer</th><td>${pct(decl.filter(r => statsMadeIt(r.h)).length, decl.length)}</td></tr>
     <tr><th scope="row">Contracts set on defence</th><td>${pct(def.filter(r => !statsMadeIt(r.h)).length, def.length)}</td></tr>
     <tr><th scope="row">Made by level, as declarer</th><td>${levels || '–'}</td></tr>
     <tr><th scope="row">Doubled contracts</th><td>${dblText}</td></tr></table>${statsTrendSVG(rs)}`;
 }
-// a running total of IMPs over the last 50 boards (against the robot table, else par), drawn as one thin line
+// a running total of the displayed IMPs over the last 50 boards, drawn as one thin line
 function statsTrendSVG(rs) {
-  const v = rs.slice(-50).map(r => r.robotImps !== undefined ? r.robotImps : r.parImps).filter(x => x !== undefined);
+  const v = rs.slice(-50).map(statsDisplayedImps).filter(x => x !== undefined);
   if (v.length < 2) return '';
   let s = 0; const cum = [0, ...v.map(x => (s += x))];
   const W = 300, H = 48, lo = Math.min(0, ...cum), hi = Math.max(0, ...cum), span = hi - lo || 1;
@@ -120,7 +130,7 @@ const statsLead = h => h.contract && h.tricks && h.tricks[0] && h.tricks[0].card
 function statsRowsHTML(rs) {
   const roleWord = { declarer: 'Declarer', dummy: 'Dummy', defender: 'Defence', passed: '' };
   const fmt = d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const imp = r => { const v = r.robotImps !== undefined ? r.robotImps : r.parImps; return v === undefined ? '' : (v > 0 ? '+' : '') + v; };
+  const imp = r => { const v = statsDisplayedImps(r); return v === undefined ? '' : (v > 0 ? '+' : '') + v; };
   const lead = r => { const c = statsLead(r.h); return c ? `<span class="s-${c[0]}">${SYM[c[0]]}</span>${rankLabel(c[1])}` : ''; };
   const pick = Stats.picked, shown = rs.slice(-300).reverse();
   /* feature: history */ // a star to flag the board, the opening lead, a note under the row, a tick box while selecting
@@ -133,14 +143,18 @@ function statsRowsHTML(rs) {
 
 Stats.show = async function () {
   await Stats.open();
-  for (const r of Stats.list) if (r.parImps === undefined || !r.par) { if (Stats.fillPar(r)) Stats.put(r); else if (typeof requestDD === 'function') requestDD(r.h.hands, false); }
+  for (const r of Stats.list) {
+    const parChanged = Stats.fillPar(r), comparisonChanged = statsFillComparison(r);
+    if (parChanged || comparisonChanged) Stats.put(r);
+    if ((r.parImps === undefined || !r.par || (r.h.mini && !r.h.other)) && typeof requestDD === 'function') requestDD(r.h.hands, false);
+  }
   const rs = statsFiltered(), f = Stats.filter;
   const sel = (k, opts) => `<select data-histf="${k}">${opts.map(([v, l]) => `<option value="${v}" ${f[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const has = Stats.list.length, any = rs.length ? '' : 'disabled';
   const m = modal(`<h3>History and statistics</h3>
     <div class="row" style="margin-bottom:10px">${sel('date', [['all', 'All dates'], ['today', 'Today'], ['week', 'Last 7 days'], ['month', 'Last 30 days']])}${sel('role', [['all', 'All boards'], ['declarer', 'Declaring'], ['defender', 'Defending'], ['dummy', 'Dummy']])}<label class="hflagf"><input type="checkbox" data-histflagf="1" ${f.flag ? 'checked' : ''}> Flagged</label>${'' /* feature: history */}<button class="btn small" data-progress="1">Your progress</button>${'' /* feature: progress */}</div>
     ${has ? redSym(statsSummaryHTML(rs) + (typeof Leaks !== 'undefined' && rs.length ? `<div id="leakBox">${Leaks.sectionHTML(rs)}</div>` : '') /* feature: history */ + (rs.length ? statsRowsHTML(rs) : '<p class="empty">No boards match.</p>')) : '<p class="empty">Boards you finish appear here.</p>'}
-    <p class="note">Kept in this browser only, newest ${Stats.MAX}. IMPs are against the robot table in practice, against par online.</p>
+    <p class="note">Kept in this browser only, newest ${Stats.MAX}. Practice IMPs compare with the robot table when available. MiniBridge uses the best double-dummy result. Other IMPs use par.</p>
     <div class="row"><button class="btn small" id="histPBN" ${any}>PBN file</button><button class="btn small" id="histPrint" ${any}>Print recap</button><button class="btn small" id="histPick" ${any} aria-pressed="${Stats.picked ? 'true' : 'false'}">${Stats.picked ? 'Done selecting' : 'Select'}</button>${'' /* feature: history */}<button class="btn small" id="histExport" ${has ? '' : 'disabled'}>Export</button><button class="btn small" id="histClear" ${has ? '' : 'disabled'}>Clear all</button></div>
     <p class="note" id="histTarget">${statsTargetText(rs)}</p>`);
   m.querySelectorAll('[data-histf]').forEach(s => s.addEventListener('change', () => { Stats.filter[s.dataset.histf] = s.value; Stats.show().then(() => { const n = $('modalRoot').querySelector(`[data-histf="${s.dataset.histf}"]`); if (n) n.focus(); }); })); /* feature: a11y */
@@ -250,6 +264,7 @@ function statsRecordBar(box, r) {
 // just this board while it is drawn (and while its analysis comes in)
 Stats.record = function (id) {
   const r = Stats.list.find(x => x.id === id); if (!r) return;
+  if (statsFillComparison(r)) Stats.put(r);
   const fake = { id: 'history', name: r.table || 'History', local: r.mode === 'practice', phase: 'history', history: [r.h], auction: [], chat: [], seats: Object.fromEntries(SEATS.map(s => [s, s === r.seat ? { kind: 'human', id: me.id, name: me.name || 'You' } : { kind: 'robot' }])) };
   const real = T;
   T = fake; try { showRecord(0); } finally { T = real; }

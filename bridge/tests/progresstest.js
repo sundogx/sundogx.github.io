@@ -88,5 +88,37 @@ ctx.redSym = s => s; ctx.esc = s => String(s);
 const html = run('Progress.html()');
 ok(/Your progress/.test(html) && /Today: 0 of 10/.test(html) && /from today on/.test(html), 'window markup with no data');
 
-console.log(JSON.stringify({ checks: n, bad }));
-process.exit(bad ? 1 : 0);
+// A saved MiniBridge board can outlive the table that was waiting for the solver.
+async function testMiniBridgeHistory() {
+  let entry, html, requests = 0;
+  const writes = [];
+  const element = { addEventListener() { }, querySelector() { return element; }, querySelectorAll() { return []; } };
+  ctx.modal = value => { html = value; return element; };
+  ctx.$ = () => element;
+  ctx.cShort = () => '1NT';
+  ctx.Leaks = undefined;
+  ctx.ddEntry = () => entry;
+  ctx.requestDD = () => { requests++; };
+  S.put = r => writes.push(structuredClone(r));
+  loadPage('minibridge.js', ctx);
+  const r = {
+    id: 'mini', date: at(0), seat: 'S', mode: 'practice', role: 'declarer', score: 240,
+    par: { ns: 200, c: null, ddT: 9 }, parImps: 1,
+    h: { board: 1, mini: true, hands: {}, vul: 'None', contract: { level: 1, strain: 'N', doubled: 0, declarer: 'S' }, declTricks: 11, scoreNS: 240, other: null },
+  };
+  S.list.push(r);
+  await S.show();
+  ok(requests === 1, 'History asks for an outstanding MiniBridge comparison even when par is saved');
+  ok(/<td class="num">240<\/td><td class="num"><\/td>/.test(html), 'pending MiniBridge comparison cell stays empty');
+  entry = { done: true, table: { S: { N: 9, S: 10, H: 8, D: 7, C: 7 } } };
+  await S.show();
+  ok(r.h.other?.scoreNS === 420 && r.robotImps === -5 && r.parImps === 1, 'MiniBridge uses the 420-point comparison and keeps par separate');
+  ok(/<td class="num">240<\/td><td class="num">-5<\/td>/.test(html), 'History displays -5 IMPs');
+  await S.show();
+  ok(writes.length === 1 && writes[0].h.other?.scoreNS === 420 && writes[0].robotImps === -5, 'the completed comparison persists once');
+}
+
+testMiniBridgeHistory().then(() => {
+  console.log(JSON.stringify({ checks: n, bad }));
+  if (bad) process.exitCode = 1;
+}).catch(e => { console.error(e); process.exitCode = 1; });

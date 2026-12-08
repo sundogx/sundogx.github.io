@@ -1,20 +1,84 @@
 // Convention practice (js/conventions.js) in real Chrome, phone (390 px) and desktop (1280 px), light and dark.
-//   NODE_PATH=<dir with node_modules/playwright-core> node tests/conventions.pw.mjs [--shots=<dir>] [--headed]
+//   NODE_PATH=<dir with node_modules/playwright-core> node tests/conventions.pw.mjs [--opening-only] [--shots=<dir>] [--headed]
 // Home > Conventions opens Bidding practice on a Stayman deal; bidding the robots' calls through the bidding
 // box (taps, then keys) gives a result whose convention part says the key call was right and counts it; a wrong call
 // is counted wrong; the Deals menu changes the deal before your first call; Any deal goes back to random deals;
 // Uncontested keeps E-W silent on a non-competitive convention; Options > Deals in practice > A convention deals a
 // practice board whose robots' auction uses it; the home groups have no empty slot on a phone; no sideways scroll,
 // no page errors; the idle first-deal search on page load runs only for a convention used in the last 14 days.
-import { chromium, serve, args, checks, sleep } from './lib/pw.mjs';
+import { chromium, serve, args, checks, sleep, ROOT } from './lib/pw.mjs';
 import fs from 'node:fs'; import path from 'node:path';
 const A = args();
-const srv = await serve();
+const srv = await serve({
+  route(p, req, res) {
+    // Exercise the owned source in the page and worker without rebuilding the shared minified files.
+    if (p !== '/js/min/conventions.js') return false;
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    fs.createReadStream(path.join(ROOT, 'js/conventions.js')).pipe(res);
+    return true;
+  },
+});
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
 const { check, done } = checks();
 const shots = A.shots ? path.resolve(A.shots) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
 
-for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 'dark']]) {
+{
+  console.log('-- opening a convention deal');
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(srv.base, { waitUntil: 'load' });
+  await page.waitForFunction(() => typeof Conv !== 'undefined');
+  // Hold actual replies at the page boundary so keyboard and pointer actions come first.
+  await page.evaluate(() => {
+    const worker = Conv.worker(), receive = worker.onmessage, send = worker.postMessage.bind(worker);
+    worker.postMessage = message => send({ ...message, seed: 'opening-regression', ms: 5000 });
+    window.convReplies = [];
+    worker.onmessage = event => window.convReplies.push(() => receive.call(worker, event));
+  });
+  const launch = page.locator('#convBtn');
+  const status = page.getByRole('status').filter({ hasText: 'Looking for a Stayman deal' });
+  const release = async () => {
+    await page.waitForFunction(() => window.convReplies.length > 0, null, { timeout: 5000 });
+    await page.evaluate(() => window.convReplies.shift()());
+  };
+  await launch.press('Enter');
+  check(await status.isVisible() && await launch.evaluate(el => el === document.activeElement), 'pending search announces loading and keeps focus on Conventions');
+  await page.keyboard.press('Tab');
+  await release();
+  check(await page.evaluate(() => !BP.on && !Conv.opening && document.activeElement.id === 'flashBtn') && await status.count() === 0, 'Tab cancels the opening and a late reply leaves focus on the next control');
+
+  if (!await page.evaluate(() => BP.on)) {
+    const other = page.locator('#flashBtn');
+    await other.hover();
+    // Some pointer activations leave focus behind. Deliver the reply before the eventual click.
+    await other.evaluate(el => el.addEventListener('mousedown', e => e.preventDefault(), { once: true }));
+    await launch.press('Enter');
+    await page.mouse.down();
+    await release();
+    check(await page.evaluate(() => !BP.on && !Conv.opening && document.activeElement.id === 'convBtn') && await status.count() === 0, 'pointer down on another control cancels before focus or click');
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+  if (!await page.evaluate(() => BP.on)) {
+    await launch.press('Enter');
+    await page.keyboard.press('Escape');
+    check(await page.evaluate(() => !Conv.opening && document.activeElement.id === 'convBtn') && await status.count() === 0, 'Escape clears loading and keeps focus on Conventions');
+    await page.waitForTimeout(1600);
+    check(await page.evaluate(() => !BP.on && !Conv.wFail), 'a canceled opening never runs its timeout fallback or disables the worker');
+    if (!await page.evaluate(() => BP.on)) {
+      await launch.press('Enter');
+      await release();
+      check(await page.evaluate(() => !BP.on && !!Conv.opening) && await status.isVisible(), 'the canceled reply cannot clear or open a newer search');
+      await release();
+      check(await page.evaluate(() => BP.on && BP.conv?.id === 'stayman' && document.activeElement.closest('#bpBox')) && await status.count() === 0, 'the current reply opens its deal, clears loading and focuses the bidding box');
+    }
+  }
+  check(errs.length === 0, `opening search: no page errors (${errs.join(' | ')})`);
+  await ctx.close();
+}
+
+if (!A['opening-only']) for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 'dark']]) {
   const phone = vp === 'phone', W = phone ? 390 : 1280;
   console.log(`-- ${W} px ${scheme}`);
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block', colorScheme: scheme });
@@ -132,7 +196,7 @@ for (const [vp, scheme] of [['phone', 'light'], ['desktop', 'light'], ['phone', 
 // round 29: the search runs in js/conv-worker.js. A seed gives the same deal, auction and tries as Conv.find on the page;
 // Bidding practice's next deal comes from the worker; a tap elsewhere while the first deal is looked for cancels the
 // opening; without the worker the deal is found on the page as before
-{
+if (!A['opening-only']) {
   console.log('-- worker');
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const page = await ctx.newPage(); const errs = [];

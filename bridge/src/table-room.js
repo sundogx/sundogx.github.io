@@ -214,6 +214,7 @@ export class TableRoom extends DurableObject {
       if (cur.uid && cur.uid !== att.uid) { att.hl = 0; att.ol = 0; att.cl = 0; } // a new identity starts its sync from scratch
       else { att.hl = cur.hl || 0; att.hb = cur.hb; att.ol = cur.ol || 0; att.ob = cur.ob; att.cl = cur.cl || 0; }
       this.setAtt(ws, att);
+      this.pullOther(); // a returning player may be the first to reconnect after a missed match update
       G.setMe({ id: att.uid });
       const seat = G.mySeat(this.t);
       if (seat && ((this.t.away && this.t.away[seat]) || (this.t.subs && this.t.subs[seat]) || this.t.seats[seat].name !== att.name)) {
@@ -230,7 +231,6 @@ export class TableRoom extends DurableObject {
       if (SEATS.some(s => { const o = this.t.seats[s]; return o && o.kind === 'human' && !(this.t.away && this.t.away[s]) && !this.here().has(o.id); })) { await this.apply(att, () => { }); return; }
       this.broadcast(); // new viewer gets the table; everyone gets the new watcher count
       this.reportLobby();
-      this.pullOther();
       if (!this.robotPending()) await this.planAlarm(); // someone to play on with an away player: their stand-in may be due
       return;
     }

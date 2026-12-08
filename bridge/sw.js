@@ -5,7 +5,7 @@
 // and takes over at once. Pages that were open keep being served from their old copy (and so do the workers they
 // start), are told a new version is ready and reload themselves at a safe moment (app.js, "feature: swreload");
 // the old copy is deleted once no page or worker uses it. The game server (/api) is never cached.
-const CACHE = 'bridge-v199';
+const CACHE = 'bridge-v200';
 // The page and the solver workers run the minified copies in js/min/ (build.mjs). The two 512 px icons are only read
 // when the app is installed (online), so they are fetched then, not on every first visit (-64 kB). /* feature: perf8, perf10 */
 const CORE = ['./', 'style.min.css', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png', 'js/dds-worker.js', 'js/min/engine.js', 'js/min/par.js', 'js/min/bidding.js', 'js/min/leads.js', 'js/min/bots.js', 'js/min/ddplay.js', 'js/min/table.js', 'js/min/net.js', 'js/min/analysis.js', 'js/min/benbridge.js', 'js/min/deals.js', 'js/min/stats.js', 'js/min/leaks.js', 'js/min/chatsym.js', 'js/min/daily.js', 'js/min/bidpractice.js', 'js/min/card.js', 'js/min/explorer.js', 'js/min/flashcards.js', 'js/min/notify.js', 'js/min/share.js', 'js/min/played.js', 'js/min/suitorder.js', 'js/min/autoplay.js', 'js/min/showpoints.js', 'js/min/skip.js', 'js/min/leadtrainer.js', 'js/min/playfrom.js', 'js/min/rubber.js', 'js/min/minibridge.js', 'js/min/learn.js', 'js/min/dealgen.js', 'js/min/app.js', 'js/min/ux.js', 'js/wasm/compiled.js', 'js/wasm/compiled.wasm'];
@@ -25,13 +25,12 @@ self.addEventListener('install', e => {
       // is copied from that version's saved copy instead of being downloaded again: compiled.wasm (112 kB gzip) and
       // the icons change rarely, a deploy usually touches a few scripts. The copy is used only if its bytes really
       // hash to the new HASH, so each version's copy still holds exactly that version's files. /* feature: perf20 */
-      let prevSha = null;
       if (prev && HASH[u]) {
         try {
           const r = await prev.match(u);
           if (r && r.ok) {
             const buf = await r.arrayBuffer();
-            if ((prevSha = await sha(buf)) === HASH[u]) return c.put(u, new Response(buf, { status: r.status, statusText: r.statusText, headers: r.headers }));
+            if (await sha(buf) === HASH[u]) return c.put(u, new Response(buf, { status: r.status, statusText: r.statusText, headers: r.headers }));
           }
         } catch (err) { }
       }
@@ -39,15 +38,23 @@ self.addEventListener('install', e => {
       // after a deploy (max-age=600), and the HTTP cache may too. One more try past the HTTP cache, then the install
       // fails (nothing is kept for good under this CACHE) and the browser tries again later. A file not in HASH is
       // saved as it comes. The page itself ('./') may be rewritten on the way (antivirus HTTPS scanning, company
-      // proxies), which would fail every install for those people: it is turned down only when it is byte for byte the
-      // previous version's page (a stale copy). /* feature: perf21 */
+      // proxies), which would fail every install for those people. Compare unexpected HTML against every retained
+      // version: during rapid deploys the CDN can serve a page older than the immediate predecessor. /* feature: perf21 */
       const html = u === './' || u.endsWith('.html');
+      let oldHtmlHashes;
       for (const m of HASH[u] ? [mode, 'reload'] : [mode]) {
         const res = await fetch(new Request(u, { cache: m }));
         if (!res.ok) throw new TypeError('install: ' + u + ' ' + res.status);
         if (!HASH[u]) return c.put(u, res);
         const keep = res.clone(), got = await sha(await res.arrayBuffer());
-        if (got === HASH[u] || (html && got !== prevSha)) return c.put(u, keep);
+        if (got === HASH[u]) return c.put(u, keep);
+        if (html) {
+          oldHtmlHashes ??= await Promise.all(keys.filter(k => isVersion(k) && k !== CACHE).map(async cacheName => {
+            const old = await caches.match(u, { cacheName });
+            return old?.ok ? sha(await old.arrayBuffer()) : null;
+          }));
+          if (!oldHtmlHashes.includes(got)) return c.put(u, keep);
+        }
       }
       throw new TypeError('install: ' + u + ' is not the file this version expects (an older copy?)');
     }));
@@ -194,6 +201,7 @@ CORE.push('js/min/render.js'); // the page's main script, part 1 (js/render.js, 
 CORE.push('js/min/progress.js'); // feature: progress (Your progress)
 CORE.push('js/conv-worker.js'); // feature: convworker29 (Convention practice's deal search worker)
 CORE.push('js/syscard-worker.js');
+CORE.push('js/compare-worker.js');
 CORE.push('js/min/solver.js'); // feature: solver (Double-dummy solver)
 CORE.push('js/min/handeval.js'); // feature: handeval (Hand evaluation practice)
 CORE.push('js/min/picture.js'); // feature: picture (an image of a hand record)
@@ -201,4 +209,4 @@ CORE.push('js/min/match8.js'); // feature: match8 (an 8-board match against the 
 CORE.push('js/min/challenge.js'); // feature: challenge (challenge a friend: the same boards, compared in IMPs)
 CORE.push('js/min/claimrest.js'); // feature: claimrest (Claim the rest when every card left is a winner)
 // GENERATED by build.mjs (the content hash of each CORE file, for install above). Do not edit by hand. /* feature: perf20 */
-const HASH = {"./":"b5751eb024fade76","style.min.css":"c6405cd9a66d186e","config.js":"4a8b6bcf2e51c046","manifest.webmanifest":"10aa300be674c1a0","icon-192.png":"fcb25d648d3b0db6","apple-touch-icon.png":"6d2f9111558059fb","js/dds-worker.js":"b4e666ddbc6831ae","js/min/engine.js":"3eb051b7840b753a","js/min/par.js":"d9baa6902fc31a4d","js/min/bidding.js":"35e6a150f1292d38","js/min/leads.js":"e494435edc2508a1","js/min/bots.js":"72a74ac029e64966","js/min/ddplay.js":"d7f7afbbf4b88dc9","js/min/table.js":"42d6824c9e937aa9","js/min/net.js":"e0398371be712b74","js/min/analysis.js":"9332d1513822820e","js/min/benbridge.js":"204fa575daa21770","js/min/deals.js":"a395947c5d797225","js/min/stats.js":"9e30ddf3fd6f274a","js/min/leaks.js":"74d82bab32f71238","js/min/chatsym.js":"67d0ad1d26c1185f","js/min/daily.js":"b0bced4143f0b52e","js/min/bidpractice.js":"90d2086962982dc5","js/min/card.js":"1312f2a39f699b6a","js/min/explorer.js":"d5f0263e7aa65af8","js/min/flashcards.js":"d27ee2991e79f66c","js/min/notify.js":"9560740cc043ff6b","js/min/share.js":"94cb80fb7bc9c3f7","js/min/played.js":"ad1528c1932e5223","js/min/suitorder.js":"f7f32be7ec4573d6","js/min/autoplay.js":"40466b63bf91046f","js/min/showpoints.js":"351c45d0e1e23dea","js/min/skip.js":"ec6264d8011962cc","js/min/leadtrainer.js":"f9588bb300f2644d","js/min/playfrom.js":"e8b1bfad00404b4c","js/min/rubber.js":"385142a81f982253","js/min/minibridge.js":"73ac68382fb46438","js/min/learn.js":"859e5dec2e7fb0b8","js/min/dealgen.js":"9b41cf80b3442968","js/min/app.js":"6d9a625771411d39","js/min/ux.js":"a946cd5c22b3dcd9","js/wasm/compiled.js":"3487df17fb6db7da","js/wasm/compiled.wasm":"69191cddcdeafac9","js/min/drills.js":"298bfd63e28d7ba9","js/min/counting.js":"b7dfef18f219f0c5","js/drbid-worker.js":"1f3b195ee016903a","js/min/scoring.js":"70c51aeb0e0f8eed","js/ltdeal-worker.js":"8c1df5e32ff498dc","js/min/defence.js":"ffa23c193acaa635","js/min/declarer.js":"b2b47c9377ebf4e8","js/min/conventions.js":"052653d2e4ad3435","js/min/bidreview.js":"c7dd6a7ebdae818a","js/min/render.js":"7fc4ab4c4b36e869","js/min/progress.js":"ccc50efc9f0d2635","js/conv-worker.js":"b8cc928c0b9d9174","js/syscard-worker.js":"f3d77b95f7bb7c9a","js/min/solver.js":"a65e337ec2b7a5c2","js/min/handeval.js":"b9b4cc2b76d2fbb9","js/min/picture.js":"ab6c34af4a883ef9","js/min/match8.js":"9fe45d3e48350501","js/min/challenge.js":"323c7ba9bd9567ed","js/min/claimrest.js":"6d1ca0bb8592f171"};
+const HASH = {"./":"c57880e1b20cf634","style.min.css":"6d9b4e18054c6c52","config.js":"4a8b6bcf2e51c046","manifest.webmanifest":"10aa300be674c1a0","icon-192.png":"fcb25d648d3b0db6","apple-touch-icon.png":"6d2f9111558059fb","js/dds-worker.js":"5618d9e799c2dc2d","js/min/engine.js":"3eb051b7840b753a","js/min/par.js":"d9baa6902fc31a4d","js/min/bidding.js":"f9cecdb7602453a5","js/min/leads.js":"e494435edc2508a1","js/min/bots.js":"b347718c8c49bade","js/min/ddplay.js":"d7f7afbbf4b88dc9","js/min/table.js":"a2d01ef94d8c850e","js/min/net.js":"9c5e8e09a982343e","js/min/analysis.js":"94ad3284d74d28ff","js/min/benbridge.js":"204fa575daa21770","js/min/deals.js":"a395947c5d797225","js/min/stats.js":"d55e02985c62e8ff","js/min/leaks.js":"74d82bab32f71238","js/min/chatsym.js":"67d0ad1d26c1185f","js/min/daily.js":"b0bced4143f0b52e","js/min/bidpractice.js":"8209f825b8537e3d","js/min/card.js":"5f79cc5038c35118","js/min/explorer.js":"d5f0263e7aa65af8","js/min/flashcards.js":"d27ee2991e79f66c","js/min/notify.js":"9560740cc043ff6b","js/min/share.js":"fdd5f22cfabbf6ca","js/min/played.js":"ad1528c1932e5223","js/min/suitorder.js":"f7f32be7ec4573d6","js/min/autoplay.js":"40466b63bf91046f","js/min/showpoints.js":"351c45d0e1e23dea","js/min/skip.js":"ec6264d8011962cc","js/min/leadtrainer.js":"f9588bb300f2644d","js/min/playfrom.js":"e8b1bfad00404b4c","js/min/rubber.js":"385142a81f982253","js/min/minibridge.js":"73ac68382fb46438","js/min/learn.js":"859e5dec2e7fb0b8","js/min/dealgen.js":"9b41cf80b3442968","js/min/app.js":"3515acb0ad89adef","js/min/ux.js":"a946cd5c22b3dcd9","js/wasm/compiled.js":"3487df17fb6db7da","js/wasm/compiled.wasm":"69191cddcdeafac9","js/min/drills.js":"298bfd63e28d7ba9","js/min/counting.js":"b7dfef18f219f0c5","js/drbid-worker.js":"1f3b195ee016903a","js/min/scoring.js":"70c51aeb0e0f8eed","js/ltdeal-worker.js":"8c1df5e32ff498dc","js/min/defence.js":"ffa23c193acaa635","js/min/declarer.js":"b2b47c9377ebf4e8","js/min/conventions.js":"43433f8a0e6b7c04","js/min/bidreview.js":"c7dd6a7ebdae818a","js/min/render.js":"f14ad0a8d95f88d0","js/min/progress.js":"ccc50efc9f0d2635","js/conv-worker.js":"b8cc928c0b9d9174","js/syscard-worker.js":"f3d77b95f7bb7c9a","js/compare-worker.js":"0246050fe6fbefe5","js/min/solver.js":"a65e337ec2b7a5c2","js/min/handeval.js":"b9b4cc2b76d2fbb9","js/min/picture.js":"ab6c34af4a883ef9","js/min/match8.js":"9fe45d3e48350501","js/min/challenge.js":"323c7ba9bd9567ed","js/min/claimrest.js":"6d1ca0bb8592f171"};

@@ -268,10 +268,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     bpNext = function () { if (BP.next && BP.next.cvq) BP.next = Conv.settle(BP.next); return baseNext.apply(this, arguments); }; // eslint-disable-line no-func-assign
   }
   // Opening Bidding practice with a convention chosen: the screen opens when the worker has the first deal (or after
-  // 1.5 s, finding it here); a tap on another button meanwhile cancels the opening
+  // 1.5 s, finding it here). Moving to another control or pressing Escape cancels the opening.
   const nextQ = () => { const b = BP.board + 1; return [Conv.id || 'stayman', boardDealer(b), boardVul(b), BP.uncontested]; };
   if (typeof startBidPractice === 'function') {
     const baseStart = startBidPractice;
+    const launchers = '[data-conv], #bidPracticeBtn';
+    const status = document.createElement('div');
+    status.className = 'sr';
+    status.setAttribute('role', 'status');
+    document.body.appendChild(status);
+    let cancelOpening = null;
     startBidPractice = function () { // eslint-disable-line no-func-assign
       if (Conv.opening) return;
       used();
@@ -281,21 +287,43 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       Conv.pre = null;
       if (!q) return baseStart.apply(this, arguments);
       let t = 0;
+      cancelOpening = () => {
+        clearTimeout(t);
+        q.cb = null;
+        Conv.opening = null;
+        cancelOpening = null;
+        status.textContent = '';
+        status.className = 'sr';
+      };
       const go = r => {
         if (Conv.opening !== q) return;
-        Conv.opening = null; clearTimeout(t); q.cb = null;
+        cancelOpening();
         if (r !== undefined) BP.next = Conv.bpFound(board, dealer, vul, r || null, id, r ? null : deal());
         baseStart();
         const s = document.getElementById('bpConv'); if (s) s.value = Conv.id;
       };
       Conv.opening = q;
       if (q.done) return go(q.r);
-      q.cb = go; t = setTimeout(() => { if (!q.done) Conv.wFail = true; go(undefined); }, 1500); // a worker that never answers (died without onerror) is not asked again: later opens search here at once
+      status.className = 'toast';
+      status.textContent = `Looking for a ${Conv.name(id)} deal…`;
+      q.cb = go;
+      t = setTimeout(() => {
+        if (Conv.opening !== q) return;
+        Conv.wFail = true; // don't create another worker if this one goes away
+        go(undefined);
+      }, 1500);
     };
-    document.addEventListener('click', e => { if (Conv.opening && e.target.closest && !e.target.closest('[data-conv], #bidPracticeBtn') && e.target.closest('button, a, [role="button"]')) { Conv.opening.cb = null; Conv.opening = null; } }, true);
+    document.addEventListener('focusin', e => {
+      if (cancelOpening && !e.target.closest?.(launchers)) cancelOpening();
+    }, true);
+    const cancelOnOtherControl = e => {
+      if (cancelOpening && !e.target.closest?.(launchers) && e.target.closest?.('button, a, input, select, textarea, summary, [role="button"]')) cancelOpening();
+    };
+    for (const ev of ['pointerdown', 'click']) document.addEventListener(ev, cancelOnOtherControl, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') cancelOpening?.(); }, true);
     // pointing at or pressing the button starts the search, so the deal is often there by the click
     const warm = e => {
-      const b = e.target.closest && e.target.closest('[data-conv], #bidPracticeBtn'); if (!b || BP.on || BP.next || Conv.opening) return;
+      const b = e.target.closest && e.target.closest(launchers); if (!b || BP.on || BP.next || Conv.opening) return;
       if (!b.matches('[data-conv]') && !Conv.id) return;
       const [id, dealer, vul, unc] = nextQ(); if (!same(Conv.pre, id, dealer, vul, unc)) Conv.pre = Conv.ask(id, dealer, vul, unc);
     };

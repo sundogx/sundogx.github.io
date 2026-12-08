@@ -566,6 +566,13 @@ function natMean(ctx, call) {
   const kb = kbMeaning(ctx, call); if (kb) return kb;
   const km = kcAskMeaning(ctx, call); if (km) return km;
   const pShown = P.mn[st] >= 3;
+  // After a quiet 2/1, responder can prefer opener's four-card second major with three.
+  // Neither that preference nor opener's 4M placement establishes an eight-card fit by itself.
+  if (pShown && MAJ(st) && ctx.quiet && ctx.ours[1]?.m?.tag === '21' &&
+      ctx.seq[2] === '2' + st && ctx.seq[0][1] !== st) {
+    if (lv === 3 && ctx.ours.length === 3) return MM(Me.lo, 37, { mn: { [st]: 3 }, f: 2 });
+    if (lv === 4 && ctx.ours.length === 4 && ctx.seq[3] === '3' + st) return MM(Me.lo, 37, { mn: { [st]: 4 } });
+  }
   // game forcing, a cheap raise of partner's major when game was there to bid: slam interest (fast arrival)
   if (pShown && (MAJ(st) || (lv >= 3 && !BID_OFF('slowm'))) && !BID_OFF('slow') && ctx.quiet && ctx.gf && !ourGame(ctx) && lv === ctx.cheap(st) && lv < gameLevel(st) && ctx.ok(gameLevel(st) + st) && !ctx.ours.some(x => x.m && x.m.agree === st) && pBid)
     return MM(Me.lo + 3, 37, { mn: { [st]: Math.max(3, 8 - P.mn[st]) }, agree: st, f: 2, t: 'slow' });

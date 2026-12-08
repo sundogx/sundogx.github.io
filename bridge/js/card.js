@@ -222,25 +222,30 @@ function showSystemCard() {
   let active = null;
   const cancel = () => {
     if (!active) return;
-    const { stop, button, out, observer } = active;
+    const { stop, button, out, observer, previousAgain, status } = active;
     active = null;
     stop();
     observer.disconnect();
     button.setAttribute('aria-expanded', 'false');
     out.classList.add('hidden');
-    out.textContent = '';
+    previousAgain?.removeAttribute('aria-disabled');
+    status.remove();
   };
   const run = (button, out, previousAgain) => {
     if (active?.out === out) return;
     cancel();
     button.setAttribute('aria-expanded', 'true');
     out.classList.remove('hidden');
+    const status = document.createElement(previousAgain ? 'span' : 'p');
+    status.className = 'note';
+    status.setAttribute('role', 'status');
+    status.textContent = previousAgain ? ' Dealing…' : 'Dealing…';
     if (previousAgain) {
       // Keep the example's height while dealing so a scrolled dialog keeps its position.
       previousAgain.setAttribute('aria-disabled', 'true');
-      previousAgain.insertAdjacentHTML('afterend', ' <span class="note" role="status">Dealing…</span>');
+      previousAgain.after(status);
     } else {
-      out.innerHTML = '<p class="note" role="status">Dealing…</p>';
+      out.replaceChildren(status);
     }
     const observer = new MutationObserver(() => { if (!box.isConnected) cancel(); });
     observer.observe(box.parentNode, { childList: true });
@@ -254,7 +259,7 @@ function showSystemCard() {
       again.addEventListener('click', () => run(button, out, again));
       if (refocus) again.focus({ preventScroll: true });
     });
-    active = { button, out, observer, stop };
+    active = { button, out, observer, stop, previousAgain, status };
   };
   box.querySelectorAll('[data-scex]').forEach(b => b.addEventListener('click', () => {
     const out = box.querySelector('#scout' + b.dataset.scex);

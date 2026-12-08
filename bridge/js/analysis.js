@@ -5,6 +5,46 @@
 const DD = { cache: new Map(), queue: [], workers: [], failed: false };
 const handsKey = h => SEATS.map(s => h[s].join('')).join('|');
 function ddEntry(h) { return DD.cache.get(handsKey(h)); }
+
+// Prepare the ordinary practice result during play. The synchronous comparison still covers a board
+// that ends early, an unavailable worker, or an action running with simulation overrides.
+let practiceComparison = null;
+function practiceComparisonId(t) {
+  return [t.id, t.board, t.boardStart, t.dealer, t.vul].join('|');
+}
+function comparisonOverrides() {
+  return globalThis.BID_OFF || globalThis.BID_K || globalThis.BID_SIDES || globalThis.BID_PENLOG || globalThis.BID_DEBUG ||
+    globalThis.BOT_OFF || globalThis.BOT_EXP;
+}
+function clearPracticeComparison() {
+  practiceComparison?.stop?.();
+  practiceComparison = null;
+}
+function preparePracticeComparison(t) {
+  // Start after the opening trick so the comparison cannot compete with lead sampling.
+  if (!isPractice(t) || t.phase !== 'play' || t.play.tricks[0]?.cards.length !== 4 || t.mini || comparisonOverrides()) return;
+  const id = practiceComparisonId(t);
+  if (practiceComparison?.id === id) return;
+  clearPracticeComparison();
+  const entry = practiceComparison = { id, hands: handsKey(t.hands), result: null };
+  try {
+    const w = new Worker('js/compare-worker.js');
+    const timer = setTimeout(() => entry.stop?.(), 5000);
+    entry.stop = () => { clearTimeout(timer); w.terminate(); entry.stop = null; };
+    w.onmessage = e => {
+      if (practiceComparison === entry) entry.result = e.data;
+      entry.stop?.();
+    };
+    w.addEventListener('error', e => { e.preventDefault(); entry.stop?.(); });
+    w.postMessage({ hands: t.hands, dealer: t.dealer, vul: t.vul });
+  } catch (err) { entry.stop?.(); }
+}
+function readyPracticeComparison(t) {
+  if (!practiceComparison?.result || practiceComparison.id !== practiceComparisonId(t) || comparisonOverrides() ||
+      practiceComparison.hands !== handsKey(t.hands)) return null;
+  return practiceComparison.result;
+}
+
 // Queue one job per strain; the contract's strain (if known) goes first.
 function requestDD(h, urgent, firstStrain) {
   if (DD.failed && Date.now() - (DD.failedAt || 0) > 120e3) ddRetry();
@@ -77,7 +117,7 @@ function ddDealFail(k) {
   const en0 = DD.cache.get(k); if (en0 && en0.failed) { pumpDD(); return; } // one deal counts once (several workers)
   DD.badRun = (DD.badRun || 0) + 1;
   if (DD.badRun >= 3) { ddFail(); return; }
-  const en = DD.cache.get(k); if (en) en.failed = true; // kept, so it isn't queued again
+  if (en0) { en0.failed = true; ddVersion++; } // kept, so it isn't queued again
   DD.queue = DD.queue.filter(x => x.k !== k);
   onDDUpdate(k); pumpDD();
 }
@@ -118,23 +158,32 @@ function pumpDD() {
   }
 }
 let openRecord = null; // index of hand record currently shown
-let ddFrame = 0;
-const ddKeys = new Set();
+let ddFrame = 0, ddKeys = new Set();
 function onDDUpdate(k) { // many messages arrive per board; redraw at most once per frame
   ddKeys.add(k);
   if (ddFrame) return;
-  ddFrame = requestAnimationFrame(() => { ddFrame = 0; const ks = [...ddKeys]; ddKeys.clear(); ks.forEach(redrawDD); });
+  ddFrame = requestAnimationFrame(() => { ddFrame = 0; const keys = ddKeys; ddKeys = new Set(); redrawDD(keys); });
 }
-function redrawDD(k) {
-  if (typeof bpAnalysisUpdated === 'function') bpAnalysisUpdated(k);
-  if (!k || !T) return;
-  if (openRecord !== null && T.history[openRecord] && handsKey(T.history[openRecord].hands) === k) {
-    const el = $('ddBox'); if (el) el.innerHTML = ddHTML(T.history[openRecord]);
+function redrawDD(keys) {
+  if (typeof bpAnalysisUpdated === 'function') for (const k of keys) bpAnalysisUpdated(k);
+  if (!T) return;
+  const unavailable = keys.has(undefined);
+  const record = openRecord === null ? null : T.history[openRecord];
+  if (record && (unavailable || keys.has(handsKey(record.hands)))) {
+    const el = $('ddBox'); if (el) el.innerHTML = ddHTML(record);
   }
-  if (T.history.some(h => handsKey(h.hands) === k)) renderSide();
+  // A hand record shows each solved cell. Results only need a complete table or a failure notice.
+  const finished = new Set([...keys].filter(k => { const en = DD.cache.get(k); return en?.done || en?.failed; }));
+  let resultsChanged = unavailable, comparisonChanged = false;
+  if (finished.size) for (const h of T.history) {
+    if (!finished.has(handsKey(h.hands))) continue;
+    resultsChanged = true;
+    if (h.mini && !h.other && typeof Mini !== 'undefined' && Mini.fillOther(h)) comparisonChanged = true;
+  }
+  if (resultsChanged) renderSide();
+  if (comparisonChanged) savePracticeHistory();
 }
-function parFor(h) {
-  const en = ddEntry(h.hands);
+function parFor(h, en = ddEntry(h.hands)) {
   if (!en || !en.done) return null;
   return parScore(en.table, h.vul);
 }
@@ -145,7 +194,7 @@ function ddHTML(h) {
   if (en.failed) return '<p class="note">Double-dummy analysis isn\'t available for this deal.</p>';
   if (!en.done && openRecord !== null && T.history[openRecord] === h) requestDD(h.hands, true);
   const cols = ['N', 'S', 'H', 'D', 'C'];
-  const rows = ['N', 'S', 'E', 'W'].map(d => `<tr><th>${d}</th>${cols.map(c => { const v = en.table[d][c]; return `<td class="${v >= 7 ? 'mk' : ''}">${v === undefined ? '…' : v >= 7 ? v - 6 : '–'}</td>`; }).join('')}</tr>`).join('');
+  const rows = ['N', 'S', 'E', 'W'].map(d => `<tr><th scope="row">${d}</th>${cols.map(c => { const v = en.table[d][c]; return `<td class="${v >= 7 ? 'mk' : ''}">${v === undefined ? '…' : v >= 7 ? v - 6 : '–'}</td>`; }).join('')}</tr>`).join('');
   const par = en.done ? parScore(en.table, h.vul) : null;
   let played = '';
   if (en.done && h.contract) {
@@ -157,7 +206,7 @@ function ddHTML(h) {
     const sg = v => (v > 0 ? '+' : '') + v, im = toImps(h.scoreNS - par.scoreNS);
     parLine = `<p><b>Par:</b> ${redSym(esc(par.text.replace(/(by \w+)([=+-])/, '$1 $2')))}, N-S ${sg(par.scoreNS)}.${h.declTricks == null ? '' : ` At the table N-S ${sg(h.scoreNS)}${im ? `, ${sg(im)} IMP${Math.abs(im) === 1 ? '' : 's'} against par` : ', the par score'}.`}</p>`;
   }
-  return `<table class="ddt"><tr><th></th>${cols.map(c => `<th class="${isRed(c) ? 'red' : ''}">${SYM[c]}</th>`).join('')}</tr>${rows}</table>
+  return `<table class="ddt"><tr><td></td>${cols.map(c => `<th scope="col" class="${isRed(c) ? 'red' : ''}">${SYM[c]}</th>`).join('')}</tr>${rows}</table>
     <p class="note">Numbers are the level each declarer makes with perfect play by everyone; a dash means not even one level.${en.done ? '' : ' Still analysing…'}</p>
     ${parLine}${played}`;
 }
@@ -314,7 +363,7 @@ function recordDocHTML(h, t) {
   const en = ddEntry(h.hands);
   if (en && en.done) {
     const st = ['N', 'S', 'H', 'D', 'C'];
-    dd = `<h3>Double-dummy analysis</h3><table class="grid"><tr><th></th>${st.map(s => `<th>${s === 'N' ? 'NT' : sym(s)}</th>`).join('')}</tr>${['N', 'S', 'E', 'W'].map(d => `<tr><th>${d}</th>${st.map(s => { const v = en.table[d][s]; return `<td>${v >= 7 ? v - 6 : '–'}</td>`; }).join('')}</tr>`).join('')}</table>`;
+    dd = `<h3>Double-dummy analysis</h3><table class="grid"><tr><td></td>${st.map(s => `<th scope="col">${s === 'N' ? 'NT' : sym(s)}</th>`).join('')}</tr>${['N', 'S', 'E', 'W'].map(d => `<tr><th scope="row">${d}</th>${st.map(s => { const v = en.table[d][s]; return `<td>${v >= 7 ? v - 6 : '–'}</td>`; }).join('')}</tr>`).join('')}</table>`;
     const par = parScore(en.table, h.vul); if (par) dd += `<p>Par: ${esc(par.text)}, N-S ${par.scoreNS > 0 ? '+' : ''}${par.scoreNS}</p>`;
   }
   let play = '';

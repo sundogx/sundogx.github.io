@@ -3,7 +3,7 @@
 // so it can use js/render.js helpers ($, toast, render, T, ...).
 
 const Net = {
-  ws: null, code: null, retry: 0, gotState: false, out: null, outTimer: null, pingTimer: null, lastMsg: 0, onFirst: null, hist: [], other: [], chat: [], chatSent: [],
+  ws: null, code: null, retry: 0, gotState: false, ready: false, helloTimer: null, out: null, outTimer: null, pingTimer: null, lastMsg: 0, messageCount: 0, onFirst: null, hist: [], other: [], chat: [], chatSent: [],
   open(code, onFirst) {
     this.close();
     this.code = code; this.retry = 0; this.gotState = false; this.onFirst = onFirst;
@@ -12,29 +12,37 @@ const Net = {
   connect() {
     const code = this.code;
     const ws = new WebSocket(`${API_BASE ? API_BASE.replace(/^http/, 'ws') : (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host}/api/table/${code}/ws`);
-    this.ws = ws;
+    this.ws = ws; this.ready = false;
     this.hist = []; this.other = []; this.chat = [];
+    // Cloudflare can answer ping before the table has handled hello. Wait for actual table state before sending moves.
+    this.helloTimer = setTimeout(() => {
+      if (this.ws !== ws || this.ready) return;
+      ws.onclose = null; // schedule the retry here, including when the close itself is slow
+      try { ws.close(); } catch (e) { }
+      this.retrySocket(ws);
+    }, HELLO_MS);
     ws.onopen = () => {
       if (this.ws !== ws) return;
-      this.retry = 0; this.lastMsg = Date.now(); setConn('');
+      this.lastMsg = Date.now();
       ws.send(JSON.stringify({ type: 'hello', secret: me.secret, name: me.name }));
       pingAt = Date.now(); ws.send('ping'); // (its pong times the round trip: see sendRtt)
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.check(ws), 25000);
     };
-    let fresh = true; // this connection's first table state not seen yet
     // The round trip of the ping sent with the hello (the runtime answers it, so the page's own network time), told to
     // the table once it knows who we are (after the first state): it sizes how long the table waits for this page's
     // answer to a robot's card (src/table-room.js thinkWait). Older tables ignore the message.
     let pingAt = 0, rtt = null;
     const sendRtt = () => { if (rtt != null && this.ws === ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'rtt', ms: rtt })); rtt = null; } };
     ws.onmessage = e => {
-      if (this.ws === ws) this.lastMsg = Date.now();
-      if (e.data === 'pong') { if (pingAt && this.ws === ws) { rtt = Date.now() - pingAt; pingAt = 0; if (!fresh) sendRtt(); } return; }
       if (this.ws !== ws) return;
+      this.lastMsg = Date.now(); this.messageCount++;
+      if (e.data === 'pong') { if (pingAt) { rtt = Date.now() - pingAt; pingAt = 0; if (this.ready) sendRtt(); } return; }
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m.type === 'state') {
         const first = !this.gotState; this.gotState = true;
+        const back = !this.ready;
+        if (back) { this.ready = true; this.retry = 0; clearTimeout(this.helloTimer); setConn(''); sendRtt(); }
         if (m.hist) this.hist = this.hist.slice(0, m.histFrom).concat(m.hist); // finished boards arrive once
         if (m.other) this.other = m.other;
         this.chat = (m.chatFull ? [] : this.chat).concat(m.chat || []).slice(-120); // only new chat lines arrive
@@ -46,8 +54,7 @@ const Net = {
         if (this.chatQueue && this.chatQueue.length && ws.readyState === 1) { this.chatQueue.forEach(c => { ws.send(JSON.stringify(c)); this.chatSent.push({ msg: c, ws, at: Date.now() }); }); this.chatQueue = []; }
         // a move sent on a connection that turned out to be dead (no close seen yet: a network change, a phone
         // waking up) never arrived if the table is where it was: send it again once, on the new connection
-        const sent = this.sent, back = fresh; fresh = false;
-        if (back) sendRtt();
+        const sent = this.sent;
         if (sent && (sent.ws !== ws || sent.mark !== playMark(T))) {
           this.sent = null;
           if (back && sent.ws !== ws && !this.pending && sent.mark === playMark(T) && Date.now() - sent.at < 120e3) this.pending = sent;
@@ -58,7 +65,12 @@ const Net = {
           if (back) for (const c of this.chatSent) if (c.ws !== ws && ws.readyState === 1) { ws.send(JSON.stringify(c.msg)); c.ws = ws; }
         }
         if (this.out && (outDone(this.out, T) || Date.now() - this.out.at > OUT_MS)) this.setOut(null, true); // the table has answered the move on its way (drawn just below)
-        if (this.pending) { const p = this.pending; this.pending = null; if (p.mark === playMark(T) && ws.readyState === 1) { ws.send(JSON.stringify(p.msg)); if (RESEND.has(p.msg.name)) this.sent = { msg: p.msg, mark: p.mark, ws, at: Date.now() }; } else toast('The table moved on while you were reconnecting, so your move wasn\'t sent.'); }
+        if (this.pending) {
+          const p = this.pending; this.pending = null;
+          // A replacement connection can go silent too. Give the replay the same outbox tracking as a new send.
+          if (p.mark === playMark(T) && ws.readyState === 1) this.sendNow(ws, p.msg);
+          else toast('The table moved on while you were reconnecting, so your move wasn\'t sent.');
+        }
         render();
       } else if (m.type === 'think') { // friends mode: work out a robot's card for the server
         robotDDSolve(m.view, m.prefer).then(card => { if (this.ws === ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'thought', key: m.key, card: card || null })); });
@@ -81,11 +93,17 @@ const Net = {
       // turned away from a table full of onlookers (its error has said so): stop, rather than ask again every 10 s
       // forever with the same toast each time (round 26)
       if (e && e.code === 1008 && e.reason === 'full') { const wasOpen = this.gotState; this.close(); setJoinState(null); if (wasOpen) goHome(); return; }
-      clearInterval(this.pingTimer);
-      setConn('Reconnecting…');
-      const wait = Math.min(10000, 500 * 2 ** this.retry++);
-      setTimeout(() => { if (this.ws === ws) this.connect(); }, wait);
+      this.retrySocket(ws);
     };
+  },
+  retrySocket(ws) {
+    this.ready = false;
+    ws.onopen = ws.onmessage = null;
+    clearTimeout(this.helloTimer);
+    clearInterval(this.pingTimer);
+    setConn('Reconnecting…');
+    const wait = Math.min(10000, 500 * 2 ** this.retry++);
+    setTimeout(() => { if (this.ws === ws) this.connect(); }, wait);
   },
   chatSeen(c) { const v = String(c.msg.args[0] ?? '').trim().slice(0, 200); return this.chat.some(l => l.from === me.id && l.text === v && l.ts >= c.at + clockSkew - 10e3); }, // a sent chat line is in the chat
   // Ping; if nothing has come back for a while the connection may be dead even though it says it is open: start a new
@@ -101,13 +119,14 @@ const Net = {
   // Is the connection alive? A ping always gets a pong: if nothing at all has come back within ms, start a new one
   // (a move made on a dead connection used to wait up to a minute for check() to notice).
   probe(ms) {
-    const ws = this.ws; if (!ws || ws.readyState !== 1) return;
-    const at = Date.now(); ws.send('ping');
-    setTimeout(() => { if (this.ws === ws && ws.readyState === 1 && this.lastMsg < at) this.reconnect(); }, ms);
+    const ws = this.ws; if (!this.ready || !ws || ws.readyState !== 1) return;
+    // The state that triggered a replay can arrive in the same millisecond as this ping.
+    const before = this.messageCount; ws.send('ping');
+    setTimeout(() => { if (this.ws === ws && ws.readyState === 1 && this.messageCount === before) this.reconnect(); }, ms);
   },
   reconnect() {
     const old = this.ws; if (!old || !this.code) return;
-    this.ws = null; clearInterval(this.pingTimer); try { old.close(); } catch (e) { }
+    this.ws = null; clearTimeout(this.helloTimer); clearInterval(this.pingTimer); try { old.close(); } catch (e) { }
     setConn('Reconnecting…'); this.retry = 0; this.connect();
   },
   send(msg) {
@@ -115,12 +134,8 @@ const Net = {
     // a second card, call, undo, claim or Next while the first is still on its way: dropped (see OUT)
     const o = this.out;
     if (msg.type === 'act' && o && o.name === msg.name && T && !outDone(o, T) && Date.now() - o.at < OUT_MS) return false;
-    if (this.ws && this.ws.readyState === 1) {
-      this.ws.send(JSON.stringify(msg));
-      if (msg.type === 'act' && OUT.has(msg.name) && T && !T.local) this.setOut({ name: msg.name, card: msg.name === 'card' ? msg.args[1] : null, t: T, at: Date.now() });
-      if (msg.type === 'act' && msg.name !== 'chat') this.sent = null; // only the latest move may be sent again (a card then an undo: never the card again)
-      if (msg.type === 'act' && RESEND.has(msg.name) && T && !T.local) { this.sent = { msg, mark: playMark(T), ws: this.ws, at: Date.now() }; this.probe(8000); }
-      else if (msg.type === 'act' && msg.name === 'chat') { this.chatSent = this.chatSent.concat({ msg, ws: this.ws, at: Date.now() }).slice(-10); this.probe(8000); }
+    if (this.ready && this.ws?.readyState === 1) {
+      this.sendNow(this.ws, msg);
       return true;
     }
     // Hold one move made while reconnecting; it's sent if the table hasn't changed in the meantime.
@@ -128,6 +143,14 @@ const Net = {
     if (msg.type === 'act' && T && !T.local) { this.sent = null; this.pending = { msg, mark: playMark(T) }; toast('Reconnecting. Your move will be sent as soon as the connection is back.'); return false; }
     toast('Not connected yet. Your move wasn\'t sent, so try again in a moment.');
     return false;
+  },
+  sendNow(ws, msg) {
+    ws.send(JSON.stringify(msg));
+    if (msg.type !== 'act') return;
+    if (OUT.has(msg.name) && T && !T.local) this.setOut({ name: msg.name, card: msg.name === 'card' ? msg.args[1] : null, t: T, at: Date.now() });
+    if (msg.name !== 'chat') this.sent = null; // only the latest move may be sent again (a card then an undo: never the card again)
+    if (RESEND.has(msg.name) && T && !T.local) { this.sent = { msg, mark: playMark(T), ws, at: Date.now() }; this.probe(8000); }
+    else if (msg.name === 'chat') { this.chatSent = this.chatSent.concat({ msg, ws, at: Date.now() }).slice(-10); this.probe(8000); }
   },
   // A move on its way: the page shows it at once (the card picked, the bidding box or the button greyed, see style.css
   // #tableView.out-*) and doesn't send it twice, until the table's answer comes (or OUT_MS).
@@ -140,10 +163,12 @@ const Net = {
   },
   close() {
     if (this.out) this.setOut(null);
-    const ws = this.ws; this.ws = null; this.code = null; this.pending = null; this.sent = null; this.chatQueue = []; this.chatSent = []; clearInterval(this.pingTimer); setConn('');
+    const ws = this.ws; this.ws = null; this.code = null; this.ready = false; this.pending = null; this.sent = null; this.chatQueue = []; this.chatSent = [];
+    clearTimeout(this.helloTimer); clearInterval(this.pingTimer); setConn('');
     if (ws) try { ws.close(1000); } catch (e) { }
   },
 };
+const HELLO_MS = 15000;
 // After a phone sleeps or changes network, check the connection as soon as the page is back.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Net.ws && Net.ws.readyState === 1) { if (Date.now() - Net.lastMsg > 30000) Net.reconnect(); else Net.probe(5000); } });
 window.addEventListener('online', () => { if (Net.ws && Net.code) Net.reconnect(); });

@@ -10,7 +10,7 @@
 //  { k, playSamples: view, opts }  a share of the layouts of a card decision (js/ddplay.js ddDeals, ddSolveDeals),
 //                             streamed one by one ({ k, result, weight }), then { k, done }
 //  { wasm: WebAssembly.Module }    the solver compiled by the page, so each worker needn't compile it
-//  { warm: true }             warm up (make the solver instance, run the sampler and a small solve) before the first real job
+//  { warm: true }             initialize the solver with a small solve before the first real job
 // The solver is DDS (Bo Haglund and Soren Hein, Apache-2.0) compiled to WebAssembly; see wasm/NOTICE.txt and wasm/build.sh.
 // The worker keeps one solver instance for all its solves (ddplay.js ddSolver; tests/ddtest.js checks reuse).
 importScripts('wasm/compiled.js', 'min/engine.js', 'min/bidding.js', 'min/leads.js', 'min/bots.js', 'min/ddplay.js'); // the page's minified copies (build.mjs; same code, and already cached for the page); /* feature: perf10 */ create_dds_module; rules helpers; bidding (what calls show); opening leads; the heuristic robot (the sampler's play model); the sampler
@@ -30,11 +30,20 @@ function robotClaimPre(t, seat) {
     return r;
   } catch (err) { return undefined; }
 }
-let modP = null, solver = null;
+let modP = null, solverP = null;
 const compiled = () => modP || (modP = fetch('wasm/compiled.wasm').then(r => { if (!r.ok) throw new Error('solver not found'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)).catch(err => { modP = null; throw err; }));
-async function getSolver() {
-  if (!solver) { const mod = await compiled(); solver = solver || ddSolver(create_dds_module, mod); }
-  return solver;
+function getSolver(prewarm = false) {
+  if (!solverP) {
+    solverP = compiled().then(async mod => {
+      const solve = ddSolver(create_dds_module, mod);
+      // Let the warm solve finish initializing DDS before any real job uses this solver.
+      if (prewarm) {
+        try { await warm(solve); } catch (err) { } // a real job can still try the solver
+      }
+      return solve;
+    }).catch(err => { solverP = null; throw err; });
+  }
+  return solverP;
 }
 // One strain, all four declarers: declarer's tricks per seat, from DDS's table routine (ddplay.js ddTableRaw, about
 // twice as fast as solving each declarer's opening lead); with an older compiled.wasm that lacks it, one solve
@@ -57,21 +66,17 @@ async function strain(hands, st, report) {
     report(decl, st, 13 - best);
   }
 }
-// A quick run through everything a robot decision uses, so the first real one isn't slowed by start-up.
-async function warm() {
-  const solve = await getSolver();
-  const hands = deal(), t = { hands, auction: [{ call: '1N', by: 'S' }, { call: 'P', by: 'W' }, { call: '3N', by: 'N' }, { call: 'P', by: 'E' }, { call: 'P', by: 'S' }, { call: 'P', by: 'W' }],
-    contract: { level: 3, strain: 'N', doubled: 0, declarer: 'S' }, vul: 'None', play: { tricks: [] } };
-  const view = ddView(t, 'W');
+// Initialize DDS during the auction, before the first robot decision.
+async function warm(solve) {
+  const hands = deal();
   const small = {}; SEATS.forEach(s => { small[s] = hands[s].slice(0, 4); });
   await solve({ trump: 4, first: 3, trick: [], pbn: ddPBN(small), hands: small, mover: 'W' });
-  ddSample(view, 4);
 }
 self.onmessage = async e => {
   const m = e.data;
   if (!m || typeof m !== 'object') return;
   if (m.wasm) { if (!modP) modP = Promise.resolve(m.wasm); return; }
-  if (m.warm) { try { await warm(); } catch (err) { } return; }
+  if (m.warm) { try { await getSolver(true); } catch (err) { } return; }
   if (m.leadSamples) { // opening lead: results stream back one by one, so the page keeps them if time runs out
     const { k, leadSamples, opts } = m;
     try {

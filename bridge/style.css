@@ -322,6 +322,16 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .confirmrow .btn { min-width: 110px; font-size: 16px; }
 .alertrow { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; }
 .alertrow input[type=text] { padding: 5px 8px; }
+.bid-meanings { display: none; }
+.bid-meaning-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; margin: 12px 0 0; }
+.bid-meaning-list dt { font-weight: 650; }
+.bid-meaning-list dd { margin: 0; }
+@media (hover: none) and (pointer: coarse) {
+  .bid-meanings { display: inline-block; min-height: 36px; }
+  .alertrow { flex-wrap: wrap; }
+  .alertrow .bid-meanings { margin-left: auto; }
+  .bp-meanings { margin-top: 6px; }
+}
 
 /* banners in center */
 .banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); color: var(--ink); border: var(--bw) solid var(--line); border-radius: 8px; padding: 12px 14px; width: min(270px, 98%); text-align: center; z-index: 3; }
@@ -971,7 +981,14 @@ table.daily-lb tr.you td { font-weight: 600; }
 #defence .df-ok b { color: #1b7f3b; } #defence .df-bad b { color: #b3261e; }
 #defence .df-auc .agrid { margin-bottom: 4px; }
 #defence .df-count { margin: 0 0 6px; font-size: 14px; } #defence .df-count ul { margin: 4px 0; padding-left: 18px; } #defence .df-count .red { color: #d32f2f; }
-@media (max-width: 640px) { #defence .topbar { flex-wrap: wrap; } #defence { padding: 8px; } #defence .diagram { column-gap: 4px; } #defence .diagram .rows { font-size: 15px; padding: 2px 3px; } }
+@media (max-width: 640px) {
+  #defence .topbar { flex-wrap: wrap; }
+  #defence { padding: 8px; }
+  #defence .diagram { column-gap: 4px; }
+  #defence .diagram .rows { font-size: 15px; padding: 2px 3px; }
+  /* A long suit can wrap within its hand without shrinking the playable cards. */
+  #defence .diagram .rows .rr { flex-wrap: wrap; }
+}
 @media (max-width: 760px) { #defence #dfScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: declarer */
 #declarer { max-width: 980px; margin: 0 auto; padding: 12px; }

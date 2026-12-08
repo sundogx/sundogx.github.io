@@ -149,6 +149,26 @@ try {
     /East: 2 diamonds\. Alert\./.test(spoken.auction), 'the live region identifies announcements and opponent alerts');
   C.check(!/Alert/.test(spoken.partner), 'the live region keeps a human partner’s own alert private');
   C.check((spoken.dummy.match(/Play from dummy/g) || []).length === 1, 'the live region says Play from dummy once per turn');
+
+  await page.evaluate(() => {
+    const t = controlContract(controlDeal('controls-review'));
+    t.oneOff = true;
+    for (let i = 0; i < 52; i++) {
+      const seat = turnSeat(t);
+      A.card(t, seat, legalPlays(t.hands, t.play, t.contract, seat)[0]);
+    }
+    openTable(t);
+  });
+  const review = page.locator('#tableView [data-review]:visible').first();
+  await review.focus();
+  await page.keyboard.press('Enter');
+  const replayStart = page.locator('#replayBox [data-rp="start"]');
+  C.check(await replayStart.evaluate(el => el === document.activeElement), 'opening the replay focuses its Start button');
+  await page.keyboard.press('Tab');
+  C.check(await page.locator('#replayBox [data-rp="trickback"]').evaluate(el => el === document.activeElement),
+    'Tab moves through the replay controls before the board export buttons');
+  await page.keyboard.press('Escape');
+  C.check(await review.evaluate(el => el === document.activeElement), 'closing the replay returns focus to the review button');
   C.check(errs.length === 0, 'no page errors ' + errs.join(' / '));
 } finally {
   await browser.close();

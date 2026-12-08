@@ -86,9 +86,58 @@ try {
         return button.top >= dialog.top && button.bottom <= dialog.bottom;
       }), 'landscape: Another stays in view when the new example arrives');
     }
-    await again.click();
+    if (!mobile) {
+      // Hold desktop requests so cancellation, no-result replies and focus changes are explicit.
+      await page.evaluate(() => {
+        const RealWorker = window.Worker;
+        window.heldSyscardWorkers = [];
+        window.Worker = function (url, options) {
+          if (url !== 'js/syscard-worker.js') return new RealWorker(url, options);
+          const worker = { postMessage() {}, terminate() { this.terminated = true; } };
+          window.heldSyscardWorkers.push(worker);
+          return worker;
+        };
+      });
+      const finish = data => page.evaluate(data => window.heldSyscardWorkers.at(-1).onmessage({ data }), data);
+      const stopped = () => page.evaluate(() => window.heldSyscardWorkers.map(worker => !!worker.terminated));
+      const focused = locator => locator.evaluate(el => el === document.activeElement);
+      await again.press('Enter');
+      await finish(null);
+      const retry = opening.getByRole('button', { name: 'Try again' });
+      C.check(await retry.isVisible() && await focused(retry), 'desktop: a no-result reply moves focus from Another to Try again');
+
+      await retry.press('Enter');
+      await field.fill('Stayman');
+      await finish({
+        hand: ['SA', 'SK', 'S9', 'S8', 'HA', 'HJ', 'H7', 'DK', 'D6', 'D4', 'CQ', 'C5', 'C2'],
+        seat: 'N', auction: [{ by: 'N', call: '1N' }], alert: '15-17 balanced',
+      });
+      C.check(!(await opening.isVisible()) && await focused(field), 'desktop: a reply to a filtered-out row leaves focus in search');
+      await field.fill('1NT balanced 15');
+      const output = opening.locator('.sc-out');
+      const shown = await output.innerHTML();
+      C.check(await again.isVisible() && await opening.locator('.sc-auc').isVisible(), 'desktop: showing the row again reveals the completed retry');
+
+      await again.press('Enter');
+      C.check(await again.getAttribute('aria-disabled') === 'true' && await opening.getByRole('status').isVisible(),
+        'desktop: Another is marked pending while the request runs');
+      await button.press('Enter');
+      C.check(await button.getAttribute('aria-expanded') === 'false' && !(await output.isVisible()) && (await stopped())[2],
+        'desktop: collapsing the example terminates the pending Another');
+      await button.press('Enter');
+      C.check(await output.innerHTML() === shown && (await stopped()).length === 3 && await focused(button),
+        'desktop: reopening a canceled Another shows the same example without replacing focus or starting another request');
+
+      await field.fill('2NT balanced 20');
+      const other = entries.filter({ hasText: /^2NT: 20-21 balanced/ }).getByRole('button', { name: 'Example' });
+      await other.press('Enter');
+    } else {
+      await again.click();
+    }
     await page.keyboard.press('Escape');
-    C.check(await card.isHidden(), `${width}: the card can close during a search`);
+    C.check(await card.isHidden(), `${width}: the card can close during example generation`);
+    if (!mobile) C.check(await page.evaluate(() => window.heldSyscardWorkers.at(-1).terminated && document.activeElement.id === 'moreBtn'),
+      'desktop: Escape stops the pending request and returns keyboard focus to More');
     C.check(errors.length === 0, `${width}: no page errors ${errors.join(' / ')}`);
     await ctx.close();
   }

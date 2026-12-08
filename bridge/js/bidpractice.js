@@ -62,6 +62,7 @@ function startBidPractice() {
 }
 function leaveBidPractice() {
   BP.on = false;
+  closeStaleBidMeanings('practice', null);
   clearTableSpeech();
   hideExplain();
   hideBidTooltip();
@@ -151,6 +152,7 @@ function bpFocusBox(selector = 'button', options) {
 }
 function bpRenderBox() {
   hideBidTooltip();
+  closeStaleBidMeanings('practice', BP.done ? null : bidAuctionKey(BP, 'S'));
   bpEl('bpBox').innerHTML = BP.done ? '' : bpBoxHTML();
 }
 function bpHandHTML(cards) {
@@ -177,7 +179,8 @@ function bpBoxHTML() {
       return `<button class="bcard ${isRed(s) ? 'red' : ''} s-${s}${selClass(call)}" data-bpcall="${call}" aria-label="${strainLabel(lv, s)}"${selected(call)}${callAttrs(call, s)}>${SYM[s]}</button>`;
     }).join('')}</div>
     <div class="sp"><button class="bcard pass${selClass('P')}" data-bpcall="P"${selected('P')}${callAttrs('P', 'P')}>Pass</button><button class="bcard dbl${selClass('X')}" data-bpcall="X" aria-label="X, double"${selected('X')}${callAttrs('X', 'X')}>X</button><button class="bcard rdbl${selClass('XX')}" data-bpcall="XX" aria-label="XX, redouble"${selected('XX')}${callAttrs('XX', 'X')}>XX</button></div>
-    ${pending ? bpConfirmHTML(pending, preview(pending)) : ''}</div>`;
+    ${pending ? bpConfirmHTML(pending, preview(pending)) : ''}
+    <button class="btn small bid-meanings bp-meanings" type="button" data-bid-meanings="1">Bid meanings</button></div>`;
 }
 function bpConfirmHTML(call, meaning) {
   const label = (bidValue(call) >= 0 ? 'Bid ' : '') + callWords(call);
@@ -243,6 +246,7 @@ function bpClick(e) {
   else if (d.bpcall) bpCall(d.bpcall);
   else if (d.bpconfirm && BP.pending) bpCall(BP.pending, true);
   else if (d.bpcancel) bpCancelCall();
+  else if (d.bidMeanings && BP.on && !BP.done) showBidMeanings(BP, 'S', BP.level, 'practice');
   else if (d.bpnext) { bpNext(); bpFocusBox(); }
   else if (d.alert) toggleExplain(b, d.alert);
   else return;

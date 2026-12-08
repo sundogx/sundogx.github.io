@@ -44,4 +44,66 @@ try {
     check(!errs.length, 'no page errors ' + errs.join(' | '));
     await ctx.close();
   }
+  // 3. Live result rows and an open record reflect failure without a new table action.
+  {
+    const page = await b.newPage();
+    await page.goto(srv.base);
+    await page.evaluate(() => {
+      requestDD = () => {}; // deliver solver events in a controlled order
+      const makeRecord = board => ({ board, dealer: 'N', vul: 'None', scoreNS: 90, declTricks: 7, auction: [], tricks: [],
+        hands: deal(seededRand('dd-result-' + board)), contract: { level: 1, strain: 'N', declarer: 'N', doubled: 0 } });
+      T = newTable({ name: 'Analysis results', local: false });
+      T.phase = 'done'; T.board = 2; T.history = [makeRecord(1), makeRecord(2)];
+      T.hands = T.history[1].hands;
+      for (const h of T.history) DD.cache.set(handsKey(h.hands), { table: Object.fromEntries(SEATS.map(s => [s, {}])) });
+      showTableView(); renderSide(true); showRecord(0);
+      ddDealFail(handsKey(T.history[0].hands));
+    });
+    await page.waitForFunction(() => document.querySelector('#ddBox').textContent.includes('for this deal'));
+    const par = () => page.locator('#pane-results [data-record] td:nth-child(5)').allTextContents();
+    check((await par()).join() === '…,–', 'only the failed deal changes from pending to unavailable');
+    await page.evaluate(() => ddFail());
+    await sleep(100);
+    check((await par()).join() === '–,–', 'a global failure clears the rest of the pending results');
+    check((await page.locator('#ddBox').textContent()).includes('in this browser'), 'a global failure refreshes the open record');
+    const scoring = await page.evaluate(() => {
+      closeModal(); DD.failed = false;
+      const alice = { id: 'a', kind: 'human', name: 'Alice' }, bob = { id: 'b', kind: 'human', name: 'Bob' };
+      const [first, second] = T.history;
+      first.scoreNS = 420; first.players = { N: alice, E: bob };
+      second.scoreNS = -50; second.players = { E: { ...alice, name: 'Alice 2' }, N: bob };
+      let calls = 0;
+      parScore = () => { calls++; return { scoreNS: 0 }; };
+      for (const h of T.history) DD.cache.set(handsKey(h.hands), { done: true, table: {} });
+      renderSide(true);
+      const rows = [...document.querySelectorAll('#pane-results .people tr')].slice(1).map(tr => [...tr.cells].map(td => td.textContent));
+      return { calls, rows, expected: toImps(420) - toImps(-50) };
+    });
+    check(scoring.calls === 2, 'results compute par once per board');
+    check(JSON.stringify(scoring.rows) === JSON.stringify([['Alice 2', '2', '+' + scoring.expected], ['Bob', '2', String(-scoring.expected)]]),
+      `player totals retain the latest names and the sign follows each seat (${JSON.stringify(scoring)})`);
+    await page.close();
+  }
+  // 4. A completed MiniBridge comparison appears and is saved when the solver finishes later.
+  {
+    const page = await b.newPage();
+    await page.goto(srv.base);
+    await page.evaluate(() => {
+      requestDD = () => {};
+      T = newTable({ name: 'MiniBridge comparison', local: true });
+      T.phase = 'done'; T.board = 1; T.mini = { board: 1, declarer: 'S' };
+      T.hands = deal(seededRand('mini-result-async'));
+      const contract = { level: 1, strain: 'N', declarer: 'S', doubled: 0 };
+      T.history = [{ board: 1, dealer: 'N', vul: 'None', hands: T.hands, contract, mini: true, scoreNS: 90, declTricks: 7, other: null }];
+      showTableView(); renderSide(true); writePractice(true);
+      const table = Object.fromEntries(SEATS.map(s => [s, Object.fromEntries(STRAINS.map(st => [st, 7]))]));
+      table.S.N = 9;
+      const k = handsKey(T.hands);
+      DD.cache.set(k, { done: true, table }); ddVersion++; onDDUpdate(k);
+    });
+    await page.waitForFunction(() => !!Local.get('bt:practice-hist')?.history[0]?.other, null, { timeout: 4000 }).catch(() => {});
+    check(await page.evaluate(() => T.history[0].other?.scoreNS === 400), 'the finished MiniBridge comparison appears without a new action');
+    check(await page.evaluate(() => Local.get('bt:practice-hist')?.history[0]?.other?.scoreNS === 400), 'the late comparison is saved');
+    await page.close();
+  }
 } finally { await b.close(); srv.close(); C.done(); }

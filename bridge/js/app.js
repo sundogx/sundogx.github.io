@@ -61,7 +61,10 @@ function showRecord(i, review) { // review: the card-by-card replay takes the di
   $('shareOne').addEventListener('click', () => copyText(shareURL(h))); /* feature: share */
   $('modalRoot').querySelectorAll('[data-export]').forEach(b => b.addEventListener('click', () => exportRecord(h, b.dataset.export)));
   if ($('replayBtn')) $('replayBtn').addEventListener('click', () => startReplay(h, true));
-  if (review) startReplay(h);
+  if (review) {
+    startReplay(h);
+    $('replayBox').querySelector('[data-rp="start"]').focus();
+  }
   if ($('playAgain')) $('playAgain').addEventListener('click', () => { closeModal(); if (T.local) act(s => A.next(s, s.history.find(x => x.board === h.board))); else doAct('next', { replay: h.board }); });
 }
 // the cards that kept the double-dummy result: "any ♣" for a whole suit of the legal cards, else the cards themselves
@@ -561,6 +564,11 @@ function savePractice() {
     writePractice(false);
   }, 400);
 }
+function savePracticeHistory() {
+  if (!isPractice(T) || practiceStale) return;
+  practiceSaved = -1; practiceHistSig = '';
+  savePractice();
+}
 function flushPractice() { if (T && T.local && !T.whatIf && !T.oneOff /* feature: playfrom; share, leadtrainer */) { practiceSaved = -1; clearTimeout(practiceSaveTimer); writePractice(true); } }
 const practiceOk = t => t && t.local && t.seats && t.hands && Array.isArray(t.history) && Array.isArray(t.chat) && t.play;
 // the live board only (the home screen's labels, the update reload's checks): without its finished boards
@@ -792,6 +800,10 @@ document.addEventListener('click', e => {
   else if (d.level) { selLevel = +d.level; pendingCall = null; renderBidBox(); }
   else if (d.confirmcall) { if (pendingCall) sendCall(pendingCall, true); }
   else if (d.cancelcall) cancelPendingBid();
+  else if (d.bidMeanings && !b.disabled && bidSeated(T) && turnSeat(T) === mySeat(T)) {
+    const seat = mySeat(T);
+    if (canPreviewBids(T, seat)) showBidMeanings(T, seat, selLevel, 'table');
+  }
   else if (d.strain) sendCall(selLevel + d.strain);
   else if (d.call) sendCall(d.call);
   else if (d.claim === 'yes') doAct('respond', true);
@@ -1031,6 +1043,7 @@ function showTableView() {
 }
 function openTable(t) { // practice
   if (T && T.local && T !== t) flushPractice(); /* feature: share */ // e.g. "Play this deal" from a practice or daily table
+  if (T !== t) clearPracticeComparison();
   leaveModals(); Net.close(); clearTimeout(robotTimer); robotTimer = null; // a robot move pending on the old table must not land on this one
   if (T !== t) clearTableSpeech();
   T = t; otherRoom = null; watchers = 0; wasMyTurn = false; clockSkew = 0;
@@ -1039,6 +1052,7 @@ function openTable(t) { // practice
   history.replaceState(null, '', location.pathname);
 }
 function openOnline(code) {
+  clearPracticeComparison();
   clearTimeout(robotTimer); robotTimer = null; leaveModals();
   clearTableSpeech();
   if (T && T.local) flushPractice(); // a debounced practice save would otherwise be dropped
@@ -1067,6 +1081,7 @@ function setJoinState(code) {
   if (code) $('joinCancel').addEventListener('click', () => { Net.close(); setJoinState(null); });
 }
 function goHome() {
+  clearPracticeComparison();
   releaseWakeLock(); leaveModals();
   hideOtherScreens(); // (round 25: drills, lead and bidding practice stayed up under the home screen)
   Net.close(); clearTimeout(robotTimer); robotTimer = null;

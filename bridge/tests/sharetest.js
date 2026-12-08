@@ -38,6 +38,11 @@ const PBN = `[Board "1"]\n[Dealer "N"]\n[Vulnerable "None"]\n[Deal "N:T5.982.874
 const p = S.parsePBN(PBN);
 ok(p.contract && p.contract.declarer === 'W' && p.contract.level === 3 && p.auction.length === 13, 'pbn auction');
 ok(p.tricks.length === 1 && p.tricks[0].leader === 'N' && p.declTricks === 9 && p.scoreNS === -140, 'pbn play/result');
+const passedOut = S.parsePBN(PBN.split('[Declarer')[0] + '[Declarer ""]\n[Contract "Pass"]\n[Result ""]\n[Auction "N"]\nAP\n');
+ok(!passedOut.unfinished && passedOut.contract === null &&
+  passedOut.auction.map(a => a.by + a.call).join() === 'NP,EP,SP,WP', 'pbn AP passes out the board');
+const closedWithAP = S.parsePBN(PBN.replace('Pass 3S Pass Pass\nPass\n', 'Pass 3S AP\n'));
+ok(JSON.stringify(closedWithAP) === JSON.stringify(p), 'pbn AP after a bid matches explicit passes');
 const two = '[Event "x"]\n' + PBN + '\n[Event "x"]\n' + PBN.replace('[Board "1"]', '[Board "2"]').replace('[Dealer "N"]', '[Dealer "E"]').replace('[Auction "N"]', '[Auction "E"]');
 ok(S.pbnBoards(two).join() === '1,2' && S.parsePBN(two, 1).board === 2 && S.parsePBN(two, 1).dealer === 'E' && S.parsePBN(two).board === 1, 'pbn several boards');
 const z = S.parseLIN(LIN.replace('ah|Board 3|', 'ah|Board 0|').replace('md|1', 'md|'));
