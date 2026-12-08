@@ -1,36 +1,46 @@
 // ==UserScript==
 // @name         GoWild Seat Reader
-// @namespace    https://sundogx.github.io/gowild/
-// @version      0.3.0
+// @namespace    https://gowild.apps.grok.bot/
+// @version      0.3.5
 // @description  Reads GoWild fares and seats left from a Frontier flight-select page you already have open, and hands them to the GoWild Finder.
 // @match        https://booking.flyfrontier.com/Flight/*
 // @grant        none
 // @run-at       document-idle
-// @downloadURL  https://sundogx.github.io/gowild/gowild.user.js
-// @updateURL    https://sundogx.github.io/gowild/gowild.user.js
 // ==/UserScript==
 // This script makes no network requests. It only reads the page that is open in your browser.
+// Install or update from the Finder install page (no remote update URL).
 (function () {
   'use strict';
   if (window.__gowildReader) { window.__gowildReader.rescan(); return; }
-  var FINDER = 'https://sundogx.github.io';
+  // Only this Finder host may complete the hello handshake and receive results.
+  var FINDER_ALLOW = {
+    'https://sundogx.github.io': 1,
+    'https://gowild.apps.grok.bot': 1
+  };
+  var finderOrigin = null;
   var OID = 'gowild-reader-overlay';
-  var TIME = /\b(\d{1,2}):(\d{2})\s?([AP])\.?M\.?/gi;
+  var TIME = /\b(\d{1,2}):(\d{2})\s?([AP])\.?M\.?/i;
   var GW = /go\s*-?\s*wild/i;
   var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function validIso(y, mo, day) {
+    if (mo < 1 || mo > 12 || day < 1 || day > 31) return null;
+    var d = new Date(y, mo - 1, day);
+    if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== day) return null;
+    return y + '-' + pad(mo) + '-' + pad(day);
+  }
   function toISODate(s) {
     if (!s) return null;
     s = String(s).trim();
     var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
-    if (m) return m[1] + '-' + pad(+m[2]) + '-' + pad(+m[3]);
+    if (m) return validIso(+m[1], +m[2], +m[3]);
     m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/.exec(s);
-    if (m && MON[m[1].toLowerCase()]) return m[3] + '-' + pad(MON[m[1].toLowerCase()]) + '-' + pad(+m[2]);
+    if (m && MON[m[1].toLowerCase()]) return validIso(+m[3], MON[m[1].toLowerCase()], +m[2]);
     m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
-    if (m) return m[3] + '-' + pad(+m[1]) + '-' + pad(+m[2]);
-    var d = new Date(s);
-    return isNaN(d) ? null : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    // Frontier booking URLs use US mm/dd/yyyy.
+    if (m) return validIso(+m[3], +m[1], +m[2]);
+    return null;
   }
   function fmtTime(v) {
     if (v == null) return null;
@@ -61,8 +71,12 @@
     var q = new URLSearchParams(location.search), g = function (k) { return q.get(k) || q.get(k.toUpperCase()) || ''; };
     var p = { o: g('o1').toUpperCase(), d: g('d1').toUpperCase(), date: toISODate(g('dd1')) };
     var ok = function (x) { return /^[A-Z]{3}$/.test(x.o) && /^[A-Z]{3}$/.test(x.d) && !!x.date; };
+    var urlHasRouteBits = !!(g('o1') || g('d1') || g('dd1'));
     if (ok(p)) { try { sessionStorage.setItem('gowild-reader-route', JSON.stringify(p)); } catch (e) { } return p; }
-    try { var s = JSON.parse(sessionStorage.getItem('gowild-reader-route') || 'null'); if (s && ok(s)) return s; } catch (e) { }
+    // Only reuse a saved route when this page has no route query at all (redirect dropped everything).
+    if (!urlHasRouteBits) {
+      try { var s = JSON.parse(sessionStorage.getItem('gowild-reader-route') || 'null'); if (s && ok(s)) return s; } catch (e) { }
+    }
     try {
       jsonSources().forEach(function (src) {
         walkObjs(src, function (o) {
@@ -90,7 +104,8 @@
     for (var j = i; j < n; j++) {
       var c = t[j];
       if (inS) { if (c === '\\') j++; else if (c === q) inS = false; continue; }
-      if (c === '"' || c === "'") { inS = true; q = c; } else if (c === '{' || c === '[') depth++;
+      // JSON strings only use double quotes; treating ' as a delimiter breaks values with apostrophes.
+      if (c === '"') { inS = true; q = c; } else if (c === '{' || c === '[') depth++;
       else if (c === '}' || c === ']') { depth--; if (depth === 0) return c === close ? t.slice(i, j + 1) : null; }
     }
     return null;
@@ -164,7 +179,7 @@
     }, 30);
     if (nos.length) f.flightNos = nos.join(', ');
     var PRICE = /^(price|amount|fare|total|totalprice|fareamount|faretotal|value|basefare|farepricetotal|displayprice)$/i;
-    var SEATS = /(seats?(left|remaining|available)|available(seats|count)|seatsavailable|remaining(seats)?|seatcount|inventory|availablecount|count)$/i;
+    var SEATS = /(seats?(left|remaining|available)|available(seats|count)|seatsavailable|remaining(seats)?|seatcount|gowildfareseatsremaining|availablecount)$/i;
     function pick(o, re, d) {
       var r = null;
       walkObjs(o, function (x) { if (r != null) return false; for (var k in x) if (re.test(k)) { var n = num(x[k]); if (n != null) { r = n; return false; } } }, d);
@@ -221,7 +236,9 @@
     var raw = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
     var data;
     try { data = JSON.parse(raw.replace(/\\'/g, "'")); } catch (e) {
-      try { var ta = document.createElement('textarea'); ta.innerHTML = m[1]; data = JSON.parse(ta.value); } catch (e2) { return []; }
+      try {
+        data = JSON.parse(m[1].replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+      } catch (e2) { return []; }
     }
     if (!data || !Array.isArray(data.journeys)) return [];
     var flights = [];
@@ -231,7 +248,10 @@
         var seats = seatsText(F.goWildFareSeatsRemaining);
         var enabled = F.isGoWildFareEnabled === true && F.goWildFare != null;
         var soldOut = seats === 0 || /sold\s*out/i.test(String(F.goWildFareSeatsRemaining || ''));
-        var nos = legs.map(function (l) { return String(l.carrierCode || 'F9') + String(l.flightNumber || ''); }).filter(Boolean).join(' / ');
+        var nos = legs.map(function (l) {
+          var num = l.flightNumber == null || l.flightNumber === '' ? '' : String(l.flightNumber);
+          return num ? String(l.carrierCode || 'F9') + num : '';
+        }).filter(Boolean).join(' / ');
         var via = (F.stops || []).map(function (s) { return s.station; }).filter(Boolean).join(', ');
         flights.push({
           dep: first.departureDateFormatted || fmtTime(first.departureDate) || null,
@@ -252,7 +272,11 @@
   }
 
   // ---------- (b) DOM text fallback ----------
-  function times(t) { return (t.match(TIME) || []); }
+  function times(t) {
+    var out = [], m, re = new RegExp(TIME.source, 'gi');
+    while ((m = re.exec(String(t || '')))) out.push(m[0]);
+    return out;
+  }
   function inOverlay(el) { return el.closest && el.closest('#' + OID); }
   function flightCards() {
     var all = document.body ? document.body.querySelectorAll('*') : [], cand = [];
@@ -310,10 +334,11 @@
       if (/sold\s*out|unavailable/i.test(bt)) { f.soldOut = true; f.gowild = false; }
     }
     if (f.seats == null && f.gowild) f.seats = seatsIn(t);
+    if (f.seats === 0) { f.soldOut = true; f.gowild = false; }
     var rest = bt ? t.split(bt).join(' ') : t, pr = [], pm, pre = /\$\s?(\d[\d,]*(?:\.\d{1,2})?)/g;
     while ((pm = pre.exec(rest))) { var pv = parseFloat(pm[1].replace(/,/g, '')); if (pv > 0) pr.push(pv); }
     if (pr.length) f.stdFare = Math.min.apply(null, pr);
-    if (!/\$\s?\d/.test(t) && /sold\s*out|unavailable/i.test(t)) f.soldOut = true;
+    if (!/\$\s?\d/.test(t) && /sold\s*out|unavailable/i.test(t)) { f.soldOut = true; f.gowild = false; }
     return f;
   }
   function fromDOM() { return flightCards().map(fromCard).filter(function (f) { return f.dep && f.arr; }); }
@@ -330,9 +355,9 @@
     if (base.length && b.length && src !== 'page text') base.forEach(function (f) {
       var d = b.filter(function (x) { return x.dep === f.dep && x.arr === f.arr; })[0];
       if (!d) return;
+      // Fill gaps from DOM text only; do not let noisy page text flip GoWild availability.
       ['stops', 'duration', 'flightNos', 'fare', 'seats', 'via', 'stdFare'].forEach(function (k) { if (f[k] == null && d[k] != null) f[k] = d[k]; });
-      if (!f.gowild && d.gowild) f.gowild = true;
-      if (d.soldOut) f.soldOut = true;
+      if (d.soldOut || f.seats === 0) { f.soldOut = true; f.gowild = false; }
       src = src + ' + text';
     });
     var seen = {}, flights = base.filter(function (f) { var k = f.dep + '|' + f.arr + '|' + f.flightNos; if (seen[k]) return false; return (seen[k] = true); });
@@ -340,50 +365,11 @@
     return { result: { type: 'gowild-result', v: 1, o: p.o, d: p.d, date: p.date, url: location.href, at: Date.now(), flights: flights }, source: src };
   }
 
-  // ---------- debug outline (structure only; no personal data) ----------
-  function scrub(s) {
-    return String(s).replace(/\s+/g, ' ').trim().replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>').replace(/\d{6,}/g, '<num>').slice(0, 60);
-  }
-  function outlineEl(el, depth, max) {
-    var cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 4).join('.') : '';
-    var own = '';
-    for (var i = 0; i < el.childNodes.length; i++) if (el.childNodes[i].nodeType === 3) own += el.childNodes[i].textContent;
-    var attrs = ['data-testid', 'data-test', 'role', 'aria-label'].map(function (a) { var v = el.getAttribute(a); return v ? a + '=' + scrub(v) : ''; }).filter(Boolean).join(' ');
-    var line = new Array(depth + 1).join('  ') + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (cls ? '.' + cls : '') + (attrs ? ' [' + attrs + ']' : '') + (own.trim() ? ' "' + scrub(own) + '"' : '');
-    var out = [line];
-    if (depth < max) for (var j = 0; j < el.children.length && j < 25; j++) out = out.concat(outlineEl(el.children[j], depth + 1, max));
-    return out;
-  }
-  function pathOf(el) {
-    var p = [];
-    for (var c = el; c && c !== document.body && p.length < 12; c = c.parentElement) p.unshift(c.tagName.toLowerCase() + (typeof c.className === 'string' && c.className.trim() ? '.' + c.className.trim().split(/\s+/)[0] : ''));
-    return p.join(' > ');
-  }
-  function debugOutline() {
-    var p = params(), lines = ['GoWild Seat Reader ' + VERSION + ' debug outline', 'path: ' + location.pathname, 'route: ' + p.o + '-' + p.d + ' ' + p.date, 'query keys: ' + Array.from(new URLSearchParams(location.search).keys()).join(',')];
-    var cards = flightCards();
-    lines.push('', 'flight cards found by text: ' + cards.length);
-    cards.slice(0, 4).forEach(function (c, i) { lines.push('', '--- card ' + (i + 1) + ': ' + pathOf(c)); lines = lines.concat(outlineEl(c, 0, 7).slice(0, 120)); });
-    if (!cards.length) {
-      var gw = Array.prototype.filter.call(document.body.querySelectorAll('*'), function (e) { return !inOverlay(e) && e.children.length === 0 && GW.test(e.textContent || ''); }).slice(0, 5);
-      lines.push('elements mentioning GoWild: ' + gw.length);
-      gw.forEach(function (e) { lines.push('', '--- around GoWild: ' + pathOf(e)); var up = e; for (var k = 0; k < 4 && up.parentElement; k++) up = up.parentElement; lines = lines.concat(outlineEl(up, 0, 6).slice(0, 80)); });
-    }
-    lines.push('', 'inline scripts:');
-    Array.prototype.forEach.call(document.querySelectorAll('script:not([src])'), function (s, i) {
-      var t = s.textContent || '';
-      if (t.length < 200) return;
-      var keys = [], re = /"([A-Za-z_$][\w$]{1,40})"\s*:/g, m;
-      while ((m = re.exec(t)) && keys.length < 120) if (keys.indexOf(m[1]) < 0) keys.push(m[1]);
-      var hint = (t.match(/(?:window\.|var |let |const )([A-Za-z_$][\w$]{2,40})\s*=/g) || []).slice(0, 8).join(' ');
-      lines.push('#' + i + ' type=' + (s.type || 'js') + ' len=' + t.length + (/go\s*-?wild/i.test(t) ? ' MENTIONS-GOWILD' : '') + (hint ? ' | ' + hint : '') + (keys.length ? ' | keys: ' + keys.join(',') : ''));
-    });
-    lines.push('', 'script srcs: ' + Array.prototype.map.call(document.querySelectorAll('script[src]'), function (s) { return (s.getAttribute('src') || '').split('?')[0].split('/').pop(); }).slice(0, 30).join(', '));
-    return lines.join('\n');
-  }
-
   // ---------- overlay ----------
-  var VERSION = '0.3.0';
+  var VERSION = '0.3.5';
+  function routeOk(r) {
+    return !!(r && /^[A-Z]{3}$/.test(r.o) && /^[A-Z]{3}$/.test(r.d) && r.date);
+  }
   function copy(text, btn) {
     var done = function (ok) { if (btn) { var o = btn.textContent; btn.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(function () { btn.textContent = o; }, 1500); } };
     function fallback() {
@@ -404,7 +390,6 @@
         var a = e.target.getAttribute && e.target.getAttribute('data-a');
         if (a === 'x') box.remove();
         else if (a === 'copy' && last) copy(JSON.stringify(last), e.target);
-        else if (a === 'debug') copy(debugOutline(), e.target);
         else if (a === 'rescan') start();
       });
       box.addEventListener('change', function (e) {
@@ -418,7 +403,7 @@
     else {
       var r = info.result, gw = r.flights.filter(function (f) { return f.gowild && !f.soldOut; });
       h += '<div style="color:#666;font-size:12px">' + esc(r.o + ' \u2192 ' + r.d + '  ' + (r.date || '')) + ' &middot; ' + r.flights.length + ' flights &middot; ' + gw.length + ' GoWild</div>';
-      if (!r.flights.length) h += '<div style="margin-top:6px">No flights found on this page. If flights are showing, use "Debug" and send the outline.</div>';
+      if (!r.flights.length) h += '<div style="margin-top:6px">No flights found on this page. Use Re-scan after the results finish loading, or Copy results and paste into the Finder.</div>';
       else h += '<table style="border-collapse:collapse;margin-top:6px;width:100%">' + r.flights.map(function (f) {
         var ok = f.gowild && !f.soldOut, s;
         if (f.soldOut) s = badge('sold out', '#ececec', '#777');
@@ -429,11 +414,11 @@
         else s = badge(f.seats + ' left', '#e3f1e8', '#1f6f43');
         var fare = (ok && f.fare != null ? '<span style="color:#1f6f43;font-size:12px;font-weight:600;margin-right:4px" title="GoWild fare">GW $' + esc(f.fare) + '</span>' : '') + (f.stdFare != null ? '<span style="color:#888;font-size:12px;margin-right:6px" title="Regular fare">std $' + esc(f.stdFare) + '</span>' : '');
         var stops = (f.stops === 0 ? 'nonstop' : f.stops != null ? f.stops + ' stop' + (f.stops > 1 ? 's' : '') : '') + (f.via ? (f.stops == null ? '' : ' ') + 'via ' + esc(f.via) : '');
-        return '<tr style="border-top:1px solid #eef0ef;' + (ok ? '' : 'color:#999') + '"><td style="padding:5px 6px 5px 0;white-space:nowrap;font-variant-numeric:tabular-nums">' + esc(f.dep + ' \u2013 ' + f.arr) + '</td><td style="padding:5px 6px 5px 0;font-size:12px;color:#777">' + stops + '</td><td style="padding:5px 0;text-align:right;white-space:nowrap">' + fare + s + '</td></tr>';
+        return '<tr style="border-top:1px solid #eef0ef;' + (ok ? '' : 'color:#999') + '"><td style="padding:5px 6px 5px 0;white-space:nowrap;font-variant-numeric:tabular-nums">' + esc((f.dep || '?') + ' \u2013 ' + (f.arr || '?')) + '</td><td style="padding:5px 6px 5px 0;font-size:12px;color:#777">' + stops + '</td><td style="padding:5px 0;text-align:right;white-space:nowrap">' + fare + s + '</td></tr>';
       }).join('') + '</table>';
-      if (!/^[A-Z]{3}$/.test(r.o) || !/^[A-Z]{3}$/.test(r.d) || !r.date) h += '<div style="color:#8a5a00;font-size:12px;margin-top:6px">Route or date not found on this page, so the Finder will not accept these results. Open the search from the Finder.</div>';
-      h += '<div style="color:#666;font-size:12px;margin-top:6px">' + (info.sent ? '&#10003; Sent to GoWild Finder.' : 'Finder tab not linked: copy results and paste them into the Finder.') + ' <span style="color:#aaa">(' + esc(info.source) + ')</span></div>';
-      h += '<div><button data-a="copy" ' + b.replace('background:#f3f5f4;color:#3a56d4', 'background:#3a56d4;color:#fff;border-color:#3a56d4') + '>Copy results</button><button data-a="rescan" ' + b + '>Re-scan</button><button data-a="debug" ' + b + ' title="Copies page structure (no personal data) to help fix the reader">Debug: copy page structure</button></div>';
+      if (!routeOk(r)) h += '<div style="color:#8a5a00;font-size:12px;margin-top:6px">Route or date not found on this page, so the Finder will not accept these results. Open the search from the Finder.</div>';
+      h += '<div style="color:#666;font-size:12px;margin-top:6px">' + (info.sent ? '&#10003; Sent to GoWild Finder.' : (info.posted && !routeOk(r) ? 'Posted, but Finder needs a valid route/date from the Finder search.' : 'Finder tab not linked: copy results and paste them into the Finder.')) + ' <span style="color:#aaa">(' + esc(info.source) + ')</span></div>';
+      h += '<div><button data-a="copy" ' + b.replace('background:#f3f5f4;color:#3a56d4', 'background:#3a56d4;color:#fff;border-color:#3a56d4') + '>Copy results</button><button data-a="rescan" ' + b + '>Re-scan</button></div>';
       h += '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:#555;cursor:pointer"><input type="checkbox" data-a="autoclose"' + (getAutoClose() ? ' checked' : '') + '> Auto-close tab after sending' + (info.sent && getAutoClose() ? ' <span style="color:#aaa">(closing&hellip;)</span>' : '') + '</label>';
     }
     box.innerHTML = h;
@@ -443,21 +428,60 @@
   function setAutoClose(on) { try { if (on) localStorage.setItem(ACK, '1'); else localStorage.removeItem(ACK); } catch (e) { } }
   function cancelClose() { clearTimeout(closeT); closeT = null; }
   function closeSoon() { cancelClose(); closeT = setTimeout(function () { if (getAutoClose() && lastSent) window.close(); }, 1500); }
+  function pingFinder() {
+    var w = window.opener;
+    if (!w || w.closed) return;
+    var origins = Object.keys(FINDER_ALLOW);
+    for (var i = 0; i < origins.length; i++) {
+      try { w.postMessage({ type: 'gowild-hello', v: 1 }, origins[i]); } catch (e) { }
+    }
+  }
   function send(result) {
     var w = window.opener;
-    if (!w || w.closed) return false;
-    try { w.postMessage(result, FINDER); return true; } catch (e) { return false; }
+    if (!w || w.closed || !finderOrigin) return false;
+    try { w.postMessage(result, finderOrigin); return true; } catch (e) { return false; }
   }
-  var obs = null, timer = null, deadline = 0, prevKey = '';
+  var scanning = false, lastPosted = false;
+  function deliver(result, source) {
+    if (scanning) return false;
+    var posted = send(result);
+    var accepted = posted && routeOk(result);
+    lastPosted = posted;
+    lastSent = accepted;
+    render('done', { result: result, source: source || 'none', posted: posted, sent: accepted });
+    if (accepted && getAutoClose()) closeSoon(); else cancelClose();
+    return accepted;
+  }
+  window.addEventListener('message', function (e) {
+    if (!e.data || e.data.type !== 'gowild-hello-ack' || e.data.v !== 1) return;
+    if (!FINDER_ALLOW[e.origin]) return;
+    if (!window.opener || e.source !== window.opener) return;
+    finderOrigin = e.origin;
+    if (scanning || !last || lastSent || lastPosted) return;
+    deliver(last, lastSource);
+  });
+  var obs = null, timer = null, deadline = 0, prevKey = '', sendRetry = null, lastSource = 'none', pingN = 0;
   function finish() {
+    scanning = false;
     if (obs) { obs.disconnect(); obs = null; }
     clearTimeout(timer);
+    clearTimeout(sendRetry);
     var info = extract();
     last = info.result;
-    info.sent = send(info.result);
-    lastSent = info.sent;
-    render('done', info);
-    if (info.sent && getAutoClose()) closeSoon(); else cancelClose();
+    lastSource = info.source || 'none';
+    if (deliver(last, lastSource)) return;
+    if (lastPosted || !window.opener || window.opener.closed) return;
+    pingFinder();
+    pingN = 0;
+    (function retry() {
+      pingN++;
+      sendRetry = setTimeout(function () {
+        if (!last || lastSent || lastPosted || scanning) return;
+        if (deliver(last, lastSource)) return;
+        if (lastPosted) return;
+        if (pingN < 6) { pingFinder(); retry(); }
+      }, 400);
+    })();
   }
   function check() {
     var info = extract(), key = JSON.stringify(info.result.flights);
@@ -468,13 +492,17 @@
   }
   function start() {
     if (obs) obs.disconnect();
-    cancelClose(); lastSent = false;
+    clearTimeout(sendRetry);
+    scanning = true;
+    cancelClose();
+    last = null; lastSent = false; lastPosted = false; finderOrigin = null; lastSource = 'none'; pingN = 0;
     prevKey = ''; deadline = Date.now() + 30000;
+    pingFinder();
     render('wait');
     obs = new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(check, 700); });
     obs.observe(document.body, { childList: true, subtree: true, characterData: true });
     timer = setTimeout(check, 300);
   }
-  window.__gowildReader = { rescan: start, extract: function () { return extract().result; }, outline: debugOutline };
+  window.__gowildReader = { rescan: start, extract: function () { return extract().result; } };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
