@@ -34,6 +34,7 @@ says what each one is for, how long it takes and which one to use.
 | Server CPU per robot step | `perfsim.mjs` (one bundle, decision hash), `perfsimab.mjs` (in-process A/B), `heurab.mjs` (botPlayH alone: identity + µs a call) | Cold-process rollout CPU: `r22-rollcpu.mjs`, compared across configs by `r23-warmcmp.mjs`. Bidding cold CPU: `r23-bidcpu.mjs`. |
 | Worker (src/worker.js) CPU and storage | `serverbench.mjs` | Old commit vs working tree in Node. |
 | Page load / memory / layout | `loadperf.pw.mjs` (slow phone start-up), `memsoak.pw.mjs` (heap growth), `layout.pw.mjs` (no forced layouts), `menucls.pw.mjs` (layout shift) | |
+| Does a style.css refactor render the same? | `cssab42.pw.mjs --old=<old style.min.css>` | Computed styles of every element and screenshots under the new and the old CSS in the same page, at 6 sizes, light, dark and high contrast; ~5 min a size. |
 | Robot bidding speed | `bidbench.js` | Prints every call too: `cmp` the out file between versions. |
 | Solver / endgame speed | `solverbench.mjs`, `endbench.mjs`, `perfend.mjs`, `perfab.mjs` | Node-count dumps for identical-decision checks. |
 

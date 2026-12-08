@@ -1047,6 +1047,7 @@ function render() {
   if (typeof AutoPlay !== 'undefined') AutoPlay.onRender(T); /* feature: autoplay */
   if (typeof PlayFrom !== 'undefined') { PlayFrom.render(T); if (PlayFrom.onRender(T)) return; } /* feature: playfrom */
   preparePracticeComparison(T);
+  if (typeof BidReview !== 'undefined' && BidReview.prime) BidReview.prime(T); /* feature: bidreview (rev42: the Review's bidding comparison is worked out in idle time during play) */
   scheduleRobot();
   autoNext(T); savePractice();
   if (typeof Learn !== 'undefined') Learn.onRender(T); /* feature: learn (before Stats.note: marks aided boards) */

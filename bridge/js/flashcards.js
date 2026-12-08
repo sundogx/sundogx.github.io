@@ -36,8 +36,15 @@ const FC_PASS_KEEP = { openings: 0.15, responses: 0.3, notrump: 0.5, competition
 
 // Deal until South has a decision of this topic. { hands, dealer, vul, prefix, call, alert, topic } or null.
 function fcGenerate(topic, ms = 1500) {
+  const g = fcGen(topic, ms); let r;
+  while (!(r = g.next()).done);
+  return r.value;
+}
+// the same, one deal per step (rev42: the first card of a visit is dealt a few deals per task, not in one ~50-70 ms task at 4x CPU)
+function* fcGen(topic, ms = 1500) {
   const t0 = Date.now();
-  while (Date.now() - t0 < ms) {
+  for (let first = true; Date.now() - t0 < ms; first = false) {
+    if (!first) yield;
     let hands = deal();
     const dealer = SEATS[Math.floor(Math.random() * 4)], vul = FC_VULS[Math.floor(Math.random() * 4)];
     // slam and notrump decisions want strength on our side: give N-S the stronger pair of hands
@@ -113,11 +120,22 @@ function fcNew() {
   FC.next = null;
   if (ready) { FC.card = ready; fcRender(); fcFocus(); return; }
   FC.card = null; FC.failed = false; fcRender();
-  setTimeout(() => { // let "Dealing…" paint first
-    let c = null; const tp = fcPickTopic();
-    for (let i = 0; i < 3 && !c; i++) c = fcGenerate(tp);
-    FC.card = c; FC.failed = !c; fcRender(); fcFocus();
-  }, 20);
+  const id = FC.dealing = {}, tp = fcPickTopic(); // (then the deals: the same random draws in the same order as before)
+  let i = 0, g = null;
+  const step = () => { // up to ~8 ms of deals per task; three tries of fcGenerate's time each, as before
+    if (FC.dealing !== id) return;
+    const t = Date.now();
+    for (;;) {
+      if (!g) g = fcGen(tp);
+      const r = g.next();
+      if (r.done) {
+        g = null;
+        if (r.value || ++i >= 3) { FC.dealing = null; FC.card = r.value; FC.failed = !r.value; fcRender(); fcFocus(); return; }
+      }
+      if (Date.now() - t >= 8) { setTimeout(step, 0); return; }
+    }
+  };
+  setTimeout(step, 20); // let "Dealing…" paint first
 }
 function fcFocus(part) { const b = bxEl('fcBox') && bxEl('fcBox').querySelector(`${part || ''} button:not(:disabled)`); if (b) b.focus({ preventScroll: true }); }
 const fcTopicName = k => (FC_TOPICS.find(x => x[0] === k) || [k, 'Mixed'])[1];

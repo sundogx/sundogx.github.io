@@ -1,16 +1,16 @@
 :root {
   --page: #eef2ee;
-  --panel: #ffffff;
+  --panel: #fff;
   --panel-2: #f3f6f3;
   --ink: #1d2621;
   --ink-soft: #55655c;
   --line: #cfd8d1;
   --felt: #1f7a3c;
   --felt-edge: #155c2c;
-  --felt-ink: #ffffff;
+  --felt-ink: #fff;
   --brass: #f2b705;
   --vul: #c62828;
-  --card: #ffffff;
+  --card: #fff;
   --card-ink: #1b1b1b;
   --card-red: #c62828;
   --card-line: #00000040;
@@ -21,8 +21,9 @@
   --dbl: #c62828;
   --rdbl: #1f5fae;
   --focus: #1f5fae;
-  --serif: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --vh: 100vh;
+  --cw: 64px; --ch: 92px; /* your hand and every face-up hand (dummy) use the same card size */
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -40,44 +41,42 @@
 }
 /* high-contrast mode (toggle button) */
 html[data-contrast="high"] {
-  --page: #ffffff; --panel: #ffffff; --panel-2: #f0f0f0; --ink: #000000; --ink-soft: #3a3a3a; --line: #000000;
-  --felt: #0b6623; --felt-edge: #000000; --brass: #ffd400; --vul: #d00000; --card-red: #d00000;
-  --card-line: #000000; --bw: 2px; --bcard-line: #000000; --pass: #0b6623; --rdbl: #0033cc; --focus: #0033cc;
+  --page: #fff; --panel: #fff; --panel-2: #f0f0f0; --ink: #000; --ink-soft: #3a3a3a; --line: #000;
+  --felt: #0b6623; --felt-edge: #000; --brass: #ffd400; --vul: #d00000; --card-red: #d00000;
+  --card-line: #000; --bw: 2px; --bcard-line: #000; --pass: #0b6623; --rdbl: #03c; --focus: #03c;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   html[data-contrast="high"] {
-    --page: #000000; --panel: #000000; --panel-2: #1a1a1a; --ink: #ffffff; --ink-soft: #d0d0d0; --line: #ffffff;
-    --felt-edge: #ffffff; --vul: #ff5a50; --focus: #6fa0ff; color-scheme: dark;
+    --page: #000; --panel: #000; --panel-2: #1a1a1a; --ink: #fff; --ink-soft: #d0d0d0; --line: #fff;
+    --felt-edge: #fff; --vul: #ff5a50; --focus: #6fa0ff; color-scheme: dark;
   }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
 button { font: inherit; color: inherit; cursor: pointer; }
-button:focus-visible, input:focus-visible, #tCode:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, #tCode:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button:disabled { cursor: not-allowed; opacity: .4; }
 input[type=text] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; }
 .red { color: var(--card-red); }
 .hidden { display: none !important; }
-h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; }
+h1, h2, h3 { font-weight: 600; margin: 0; }
 
 /* ---------- buttons ---------- */
 .btn { border: var(--bw) solid var(--line); background: var(--panel); border-radius: 6px; padding: 7px 12px; font-weight: 600; }
-@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--panel-2); } } /* ux2: a phone keeps :hover on the last tapped button, which then looked selected */
 .btn.primary { background: #2e7d4f; color: #fff; border-color: var(--line); }
-@media (hover: hover) { .btn.primary:hover:not(:disabled) { background: #256640; } }
+@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--panel-2); } .btn.primary:hover:not(:disabled) { background: #256640; } } /* ux2: a phone keeps :hover on the last tapped button, which then looked selected */
 .btn.small { padding: 4px 9px; font-size: 13px; }
 
 /* ---------- lobby ---------- */
 #home { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; }
-/* stab3: the home screen under the title stays hidden until js/ux.js (the last script) has put in the saved labels
-   (Continue practice, Daily deals board n of 4). Painted with the default labels first, the longer daily label then wrapped
-   the mode buttons onto a third row and moved everything below 46 px (layout shift 0.075 on reload). Shown after 3 s anyway. */
+/* stab3: the home screen under the title stays hidden until js/ux.js (the last script) has put in the saved labels, so
+   longer labels don't move it after the first paint (layout shift 0.075). Shown after 3 s anyway. */
 html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-show 0s 3s forwards; }
 @keyframes home-show { to { visibility: visible; } }
 .mast { display: flex; align-items: baseline; gap: 14px; margin-bottom: 22px; }
 .mast h1 { font-size: 34px; letter-spacing: -.01em; }
-.mast .suits { font-family: var(--serif); font-size: 26px; letter-spacing: 4px; }
+.mast .suits { font-size: 26px; letter-spacing: 4px; }
 @media (max-width: 340px) { .mast { gap: 10px; } } /* a11y25: at 320 px (a phone zoomed, WCAG reflow) Options ran 1 px off the screen */
 .hero { text-align: center; padding: 22px 16px; }
 .hero .note { margin: 8px 0 0; }
@@ -89,7 +88,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 .block h2 { font-size: 19px; margin-bottom: 10px; }
 .tables { display: grid; gap: 8px; }
 .trow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
-.trow .tname { font-family: var(--serif); font-size: 17px; }
+.trow .tname { font-size: 17px; }
 .trow .tmeta { color: var(--ink-soft); font-size: 13px; }
 .seatmini { display: inline-grid; grid-template-columns: repeat(4, auto); gap: 4px; margin-top: 4px; }
 .seatmini span { font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); }
@@ -98,21 +97,18 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 .empty { color: var(--ink-soft); padding: 8px 2px; }
 
 /* ---------- table view ---------- */
-#tableView { max-width: 1180px; margin: 0 auto; padding: 10px 12px 40px; }
+#tableView { max-width: 1180px; margin: 0 auto; padding: 10px 12px 40px; --feltH: clamp(360px, calc(var(--vh) - 380px), 530px); }
 .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.topbar .tt { font-family: var(--serif); font-size: 19px; margin-right: auto; }
+.topbar .tt { font-size: 19px; margin-right: auto; }
 .topbar .code { font-size: 13px; color: var(--ink-soft); }
-#moreCode { display: none; } /* polish31: phones only (the max-width: 560px rules) */
-.topbar .code:empty { display: none; }
+#moreCode, .topbar .code:empty { display: none; } /* #moreCode: polish31: phones only (the max-width: 560px rules) */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
 @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } } /* not 1fr: its min-content floor (a hand fanned for the old width) kept the column wide, so narrowing the window shrank the table a few px a frame (monkey test) */
 /* side by side: the sidebar is as tall as the table (.felt height), and the chat log fills it */
 /* the table's height: as tall as the window allows while the hand and bidding box still fit below it */
-:root { --vh: 100vh; }
 @supports (height: 100svh) { :root { --vh: 100svh; } } /* svh, not dvh: dvh changes whenever a phone's address bar slides in or out, which resized the table mid-board */
 /* one table height for the auction and the play (room for the bidding box below it), so the table never changes
    size during a board (owner, 2026-11-20) */
-#tableView { --feltH: clamp(360px, calc(var(--vh) - 380px), 530px); }
 @media (min-width: 861px) {
   .side { height: var(--feltH); display: flex; flex-direction: column; }
   .side .pane { flex: 1; max-height: none; min-height: 0; }
@@ -127,7 +123,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
   grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 10px; height: var(--feltH);
 }
 .pos-left, .pos-right { min-width: 0; max-width: 100%; }
-.pos-left .seat, .pos-right .seat { max-width: 100%; }
+:is(.pos-left, .pos-right) .seat { max-width: 100%; }
 .pos-top { grid-column: 2; grid-row: 1; justify-self: center; text-align: center; }
 .pos-left { grid-column: 1; grid-row: 2; align-self: center; }
 .pos-right { grid-column: 3; grid-row: 2; align-self: center; justify-self: end; text-align: right; }
@@ -136,7 +132,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 .pos-bottom { grid-column: 2; grid-row: 3; justify-self: center; text-align: center; }
 .corner { font-size: 12px; line-height: 1.35; grid-row: 1; }
 .corner.tr { grid-column: 3; justify-self: end; text-align: right; }
-.corner b { font-family: var(--serif); font-size: 15px; font-weight: 600; }
+.corner b { font-size: 15px; font-weight: 600; }
 .corner.tl { grid-column: 1; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 /* the board box sits in the corner without making the top row taller, so the middle keeps its room */
 .felt > .corner.tl { position: absolute; top: 10px; left: 10px; z-index: 1; }
@@ -146,7 +142,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
   position: relative; width: 92px; height: 92px; border-radius: 11px; box-shadow: 0 1px 3px #0005;
   background: var(--line), linear-gradient(-45deg, #0000 calc(50% - .6px), #0008 calc(50% - .6px), #0008 calc(50% + .6px), #0000 calc(50% + .6px)),
     conic-gradient(var(--top) 0 45deg, var(--right) 45deg 135deg, var(--bottom) 135deg 225deg, var(--left) 225deg 315deg, var(--top) 315deg); }
-.bbx b, .corner .bbx b { position: absolute; inset: 20px; background: #b9c9cb; border: 1px solid #0007; border-radius: 3px; display: grid; place-items: center; font-size: 34px; font-weight: 500; color: #000; font-family: var(--sans); }
+.bbx b, .corner .bbx b { position: absolute; inset: 20px; background: #b9c9cb; border: 1px solid #0007; border-radius: 3px; display: grid; place-items: center; font-size: 34px; font-weight: 500; color: #000; }
 .bbx .dl { position: absolute; font-size: 15px; font-weight: 700; color: #000; line-height: 20px; }
 .bbx .dl.onred { color: #fff; }
 .bbx .dl.top { top: 0; left: 50%; transform: translateX(-50%); }
@@ -156,7 +152,7 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 /* trick count: standing card = our tricks, lying card = theirs */
 .tbx { position: relative; width: 82px; height: 62px; margin-top: 12px; }
 /* two plain cards, overlapping: a standing card for our tricks, one lying across its foot for theirs */
-.tbx .us, .tbx .them { position: absolute; background: #fff; color: #1b1b1b; border: 1px solid #0000002e; border-radius: 5px; box-shadow: 0 1px 2px #0002; font-size: 17px; font-weight: 600; font-family: var(--sans); display: flex; }
+.tbx .us, .tbx .them { position: absolute; background: #fff; color: #1b1b1b; border: 1px solid #0000002e; border-radius: 5px; box-shadow: 0 1px 2px #0002; font-size: 17px; font-weight: 600; display: flex; }
 .tbx .us { left: 0; top: 0; width: 34px; height: 54px; z-index: 1; justify-content: center; padding-top: 4px; }
 .tbx .them { left: 20px; top: 28px; width: 56px; height: 32px; justify-content: flex-end; align-items: center; padding-right: 10px; color: #6b6b6b; }
 .rs { color: var(--card-red); }
@@ -167,28 +163,27 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 
 .seat { display: inline-flex; flex-direction: column; gap: 4px; align-items: inherit; }
 .plate { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; background: #000000b0; color: #fff; border: 3px solid transparent; font-size: 13px; white-space: nowrap; max-width: 100%; width: calc(var(--cw) * 4.36); height: 32px; } /* every seat's plate the same size */
-.plate .sl { font-weight: 700; font-family: var(--serif); font-size: 17px; line-height: 1; }
+.plate .sl { font-weight: 700; font-size: 17px; line-height: 1; }
 .plate.turn { background: var(--brass); color: #000; border-color: #000; }
 .plate .yt { font-weight: 700; background: #000; color: var(--brass); border-radius: 4px; padding: 0 6px; font-size: 12px; }
 .plate .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; text-align: left; }
 .plate .bot { font-size: 11px; opacity: .75; }
 .sitbtns { display: flex; gap: 4px; justify-content: inherit; }
-.sitbtns .btn { background: #ffffffcc; color: #000; border-color: #00000040; }
-.pos-left .sitbtns, .pos-right .sitbtns { flex-wrap: wrap; } /* ux4: on phones Sit here + Add robot were wider than the side column and covered the table's message */
+.sitbtns .btn { background: #fffc; color: #000; border-color: #00000040; }
+:is(.pos-left, .pos-right) .sitbtns { flex-wrap: wrap; } /* ux4: on phones Sit here + Add robot were wider than the side column and covered the table's message */
 .backs { display: inline-flex; padding-top: 2px; }
 .backs i { width: var(--cw); height: var(--ch); flex: none; border-radius: 5px; border: 1.5px solid #fff; background: repeating-linear-gradient(45deg, #2c4f9e 0 3px, #4167c4 3px 6px); box-shadow: -1px 0 0 #0003; }
 .backs i + i { margin-left: var(--bo, calc(var(--cw) * -0.72)); } /* --bo: tighter overlap set by the page when the hand would not fit */
 
 /* compact (suit rows) hand */
-.rows { background: #fff; color: #000; border: var(--bw) solid var(--bcard-line); border-radius: 8px; padding: 5px 8px; font-family: var(--serif); font-size: 15px; text-align: left; min-width: 96px; }
+.rows { background: #fff; color: #000; border: var(--bw) solid var(--bcard-line); border-radius: 8px; padding: 5px 8px; font-size: 15px; text-align: left; min-width: 96px; }
 .rows .r { display: flex; gap: 2px; align-items: flex-start; min-height: 24px; flex-wrap: nowrap; }
 .rows .r .s { line-height: 24px; flex: none; }
 .rows .rr { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; min-height: 24px; min-width: 0; } /* a long suit wraps under its own cards */
 .rows .s { width: 16px; display: inline-block; }
 .rows .rk { border: none; background: none; padding: 1px 3px; border-radius: 4px; font: inherit; font-weight: 600; color: inherit; }
-.rows .rk.play { background: var(--brass); }
+.rows .rk.play { background: var(--brass); position: relative; }
 .rows .rk.play.sel { background: #b88a00; color: #fff; }
-@media (hover: hover) { .rows .rk.play:hover { background: #ffb800; } }
 .rows .rk:disabled { opacity: 1; cursor: default; }
 .rows .void { opacity: .45; }
 
@@ -217,8 +212,6 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
   html[data-deck="4"] :is(.card, .rows, .agrid, .bcard, .tbx, .announce, .bp-hand, .bx-hand, .sc-auc, .awayme, .ct-c, .dg-diag, .ddn, .sitbtns) { --club4: #12822e; }
 }
 
-/* your hand and every face-up hand (dummy) use the same card size */
-:root { --cw: 64px; --ch: 92px; }
 /* dummy (and other visible hands) as columns of cards, one per suit */
 .dhand { display: flex; gap: 0; align-items: flex-start; justify-content: center; margin-top: 2px; }
 .dcol { display: flex; flex-direction: column; }
@@ -229,7 +222,6 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .dhand .card .cs { font-size: calc(var(--cw) * .32); top: 4px; left: auto; right: 4px; }
 .dhand .card.legal { cursor: pointer; }
 .dhand .card.legal:focus-visible { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass); outline: none; }
-@media (hover: hover) { .dhand .card.legal:hover { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass); outline: none; } } /* a phone keeps :hover on the last tapped spot, which would highlight the card that slides under the finger */
 .dhand .card.dim { background: #c4c4c4; cursor: default; }
 .dhand .card.sel { background: #ffe680; box-shadow: inset 0 0 0 3px #b88a00; }
 
@@ -240,7 +232,7 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .tk.lost { width: 20px; height: 14px; opacity: .6; }
 
 /* cards */
-.card { width: 50px; height: 72px; border-radius: 5px; background: var(--card); color: var(--card-ink); border: 1px solid var(--card-line); font-family: var(--sans); font-weight: 700; position: relative; padding: 0; flex: none; }
+.card { width: 50px; height: 72px; border-radius: 5px; background: var(--card); color: var(--card-ink); border: 1px solid var(--card-line); font-weight: 700; position: relative; padding: 0; flex: none; }
 .card .cr { position: absolute; left: 4px; top: 2px; font-size: 19px; line-height: 1; }
 .card .cs { position: absolute; left: 4px; top: 22px; font-size: 19px; line-height: 1; }
 .card .cb { display: none; } /* one suit symbol per card */
@@ -253,7 +245,7 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .fan .card .cr { top: 4px; } .fan .card .cs { top: calc(var(--cw) * .36 + 6px); }
 .fan .card.legal { cursor: pointer; transform: translateY(-10px); }
 .fan .card.legal:focus-visible { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass), -1px 0 0 #0003; outline: none; } /* same as dummy's cards */
-@media (hover: hover) { .fan .card.legal:hover { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass), -1px 0 0 #0003; outline: none; } } /* a phone keeps :hover on the last tapped spot, which would highlight the card that slides under the finger */
+@media (hover: hover) { .rows .rk.play:hover { background: #ffb800; } .dhand .card.legal:hover { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass); outline: none; } .fan .card.legal:hover { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass), -1px 0 0 #0003; outline: none; } } /* a phone keeps :hover on the last tapped spot, which would highlight the card that slides under the finger */
 .fan .card.dim { background: #c4c4c4; cursor: default; }
 .fan .card.sel { background: #ffe680; box-shadow: inset 0 0 0 3px #b88a00, -1px 0 0 #0003; } /* same as dummy's selected card */
 /* In a full phone hand, the next card can cover the zero in a ten. Keep the markings inside the exposed strip. */
@@ -269,12 +261,11 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 @media (prefers-reduced-motion: reduce) { .fan .card { transition: none; } }
 
 /* auction grid */
-.agrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; font-size: 18px; text-align: center; background: #ffffff; color: #1b1b1b; padding: 6px; border-radius: 8px; border: 1px solid #00000026; }
+.agrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; font-size: 18px; text-align: center; background: #fff; color: #1b1b1b; padding: 6px; border-radius: 8px; border: 1px solid #00000026; }
 .agrid .h { font-size: 15px; font-weight: 600; padding: 3px 0; background: #e6ebe7; color: #1b1b1b; border-radius: 4px; }
-.agrid .h.vul { background: #d32f2f; color: #ffffff; }
-.agrid .c { padding: 2px 0; border-radius: 4px; font-weight: 700; color: #111111; }
-.agrid .c .sy.red { color: #d32f2f; }
-.agrid .c.cx { color: #d32f2f; }
+.agrid .h.vul { background: #d32f2f; color: #fff; }
+.agrid .c { padding: 2px 0; border-radius: 4px; font-weight: 700; color: #111; }
+.agrid .c .sy.red, .agrid .c.cx { color: #d32f2f; }
 .agrid .c.cxx { color: #1f5fae; }
 .agrid .c.cp { color: #2e7d4f; }
 .agrid .c.alert { box-shadow: inset 0 0 0 2px #d32f2f; cursor: help; }
@@ -296,7 +287,7 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .bbox .lv { grid-template-columns: repeat(7, 1fr); }
 .bbox .st { grid-template-columns: repeat(5, 1fr); }
 .bbox .sp { grid-template-columns: 2fr 1fr 1fr; margin-bottom: 0; }
-.bcard { border: var(--bw) solid var(--bcard-line); border-radius: 6px; background: #fff; color: var(--card-ink); font-family: var(--serif); font-weight: 700; font-size: 18px; padding: 7px 0; }
+.bcard { border: var(--bw) solid var(--bcard-line); border-radius: 6px; background: #fff; color: var(--card-ink); font-weight: 700; font-size: 18px; padding: 7px 0; }
 .bcard.red { color: var(--card-red); }
 .bcard.sel { background: var(--brass); color: #000; box-shadow: 0 0 0 3px #000 inset; }
 .bcard.pass { background: var(--pass); color: #fff; }
@@ -327,7 +318,7 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 /* banners in center */
 .banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); color: var(--ink); border: var(--bw) solid var(--line); border-radius: 8px; padding: 12px 14px; width: min(270px, 98%); text-align: center; z-index: 3; }
 .banner h2 { font-size: 18px; margin-bottom: 4px; } /* h2 (round 26: h3 right after the h1 was out of order) */
-.banner .big { font-family: var(--serif); font-size: 26px; font-weight: 600; }
+.banner .big { font-size: 26px; font-weight: 600; }
 .banner .row { justify-content: center; margin-top: 10px; }
 .banner.result h2 .res { margin-left: 3px; white-space: nowrap; }
 .banner.result { padding: 10px 8px; }
@@ -349,7 +340,7 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .announce { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fff; color: #1b1b1b; border-radius: 10px; padding: 10px 18px; text-align: center; box-shadow: 0 4px 14px #0004; white-space: nowrap; }
 .announce .note { color: #555; }
 .announce .ac { font-size: 24px; font-weight: 700; margin: 2px 0; }
-.waitmsg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-family: var(--serif); font-size: 17px; width: 90%; }
+.waitmsg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 17px; width: 90%; }
 
 /* sidebar */
 .side { background: var(--panel); border: var(--bw) solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -384,7 +375,7 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .tabs button.unread::after, #sideBtn.unread::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--vul); margin-left: 5px; vertical-align: middle; }
 .sb-short { display: none; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; }
-.totals { display: flex; justify-content: space-between; font-family: var(--serif); font-size: 16px; margin-bottom: 8px; }
+.totals { display: flex; justify-content: space-between; font-size: 16px; margin-bottom: 8px; }
 
 /* modal */
 .modal { position: fixed; inset: 0; background: #000b; display: flex; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
@@ -393,14 +384,14 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .modal .box > :is(h2, h3):nth-child(2) { padding-right: 40px; }
 /* close button pinned to the top corner while a long window scrolls */
 .modal .mtop { position: sticky; top: 0; height: 0; display: flex; justify-content: flex-end; z-index: 2; margin: -8px -8px 0 0; }
-.modal .mclose, .sidehead .mclose { height: 32px; min-width: 32px; padding: 0 8px; }
+:is(.modal, .sidehead) .mclose { height: 32px; min-width: 32px; padding: 0 8px; }
 .modal .mclose { box-shadow: 0 1px 4px #0003; }
 .diagram { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto auto auto; gap: 8px; align-items: center; justify-items: center; margin: 8px 0 12px; }
 .diagram .rows { border: 1px solid var(--line); }
 .diagram .lbl { font-size: 12px; color: var(--ink-soft); text-align: center; }
 .numgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0; }
 .numgrid .btn.sel { box-shadow: 0 0 0 2px var(--brass); }
-.ddt { border-collapse: collapse; font-family: var(--serif); font-size: 15px; margin: 4px 0 6px; }
+.ddt { border-collapse: collapse; font-size: 15px; margin: 4px 0 6px; }
 .ddt th, .ddt td { padding: 3px 10px; text-align: center; border-bottom: 1px solid var(--line); }
 .ddt td.mk { font-weight: 700; }
 .clk { font-variant-numeric: tabular-nums; font-size: 11px; opacity: .85; }
@@ -409,29 +400,24 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .alertrow label.row { flex-wrap: nowrap; flex: none; }
 .topbar .more, .topbar .tools { display: contents; }
 #moreBtn, #sideBtn, .sidehead, #dailyLeave { display: none; }
-/* stab3: at a practice table on a wide screen the buttons that come and go (Last trick, Undo, Claim, Skip deal) keep
-   their place while hidden, so the top bar doesn't change between one and two rows during a board. At 1280 px it
-   wrapped when Last trick showed and unwrapped when the board ended, moving the whole table 37 px (layout shift up to
-   0.58). ux4: the tools now open from More (below), so the bar is one row throughout and the table has its full height
-   again (stab3 had made it 37 px lower for a two-row bar). Online tables: unchanged. Phones and phones held sideways put these in More. */
+/* stab3: on a wide screen the buttons that come and go (Last trick, Undo, Claim, Skip deal) keep their place while
+   hidden, so the top bar keeps one row during a board (it moved the table 37 px). ux4: the tools open from More (below).
+   Phones and phones held sideways put these in More. */
 @media (min-width: 561px) and (not ((orientation: landscape) and (max-height: 520px))) {
-  .topbar:has(#ltMoreBtn:not(.hidden)) :is(#lastTrickBtn, #undoBtn, #claimBtn, #skipBtn).hidden { display: inline-block !important; visibility: hidden; }
-  /* qa30: online tables too. At 768-1000 px their bar (title, code, Options, Sound, Table settings, Copy invite link,
-     Leave table, More) took one more row whenever Undo or Claim showed, moving the table about 46 px mid-board. Here the
-     table's title and code take only the room left (cut short with ...), so at 900-1024 px all of it keeps one row. */
-  #tableView .topbar :is(#lastTrickBtn, #undoBtn, #claimBtn).hidden { display: inline-block !important; visibility: hidden; }
+  /* qa30: online tables too (second selector): Undo or Claim added a row at 768-1000 px. The title and code take only
+     the room left (cut short with ...), so at 900-1024 px the bar keeps one row. */
+  .topbar:has(#ltMoreBtn:not(.hidden)) :is(#lastTrickBtn, #undoBtn, #claimBtn, #skipBtn).hidden, #tableView .topbar :is(#lastTrickBtn, #undoBtn, #claimBtn).hidden { display: inline-block !important; visibility: hidden; }
   #tableView .topbar .tt, #tableView .topbar #tCode { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* ux4: on wide screens the practice tools (Lead practice, Your mistakes, System card, Bidding explorer, What do you bid?,
-   Deal setup, Counting practice, Played cards) open from More, as a menu under it at the right end of the bar. With them
-   all in the bar it took two rows at 1280 px (row 2: Played cards, Sound, Leave), and Leave table was not at the end. */
+/* ux4: on wide screens the practice tools open from More, as a menu under it at the right end of the bar (in the bar
+   they took two rows at 1280 px). */
   .topbar { position: relative; }
   #moreBtn { display: inline-block; order: 3; }
   #moreBtn::after { content: " \25BE"; } /* review: a cue that More opens a menu here */
   .topbar .tools { display: none; }
   .topbar.open .tools { display: flex; flex-direction: column; align-items: stretch; gap: 4px; position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; min-width: 190px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0004; }
   .topbar .tools .btn { text-align: left; border-color: transparent; }
-  /* Last trick, Undo, Claim and Hint follow the title; Options to More sit at the right end. The free space is then between
-     the two groups, next to the places stab3 keeps for the hidden Undo and Claim, so those don't show as a hole mid-bar */
+  /* Last trick, Undo, Claim and Hint follow the title; Options to More sit at the right end, so the kept places of hidden
+     buttons don't show as a hole mid-bar */
   #tableView .topbar .tt { margin-right: 10px; }
   #moreBox > [data-options] { margin-left: auto; }
 }
@@ -445,14 +431,12 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
   #tableView .topbar { gap: 6px; }
   #tableView .topbar .tt { flex-basis: 100%; max-width: none; margin-right: 0; }
   #tableView .topbar .btn.small { padding: 4px 8px; }
-  /* r31: an online table's code shares the title's row (at its right end), so it is never cut to "Code ..." by the
-     places kept for the hidden Last trick, Undo and Claim on the buttons' row (768 px showed only "Code ..."). The
-     next item (Last trick, kept even when hidden) is too wide for what is left, so the rows don't change. */
+  /* r31: an online table's code shares the title's row (at its right end), so the kept places of hidden buttons never
+     cut it to "Code ..." */
   #tableView .topbar:has(#tCode:not(:empty)) .tt { flex: 1 1 calc(100% - 156px); }
   #tableView .topbar #tCode { flex: 0 1 auto; max-width: 150px; }
 }
-/* qa30: an online table's bar (with Table settings and Copy invite link) fits one row only from about 1100 px: below that
-   the title has the first row, so it isn't cut down to "T..." to make room */
+/* qa30: an online table's bar fits one row only from about 1100 px: below that the title has the first row */
 @media (min-width: 861px) and (max-width: 1100px) and (not ((orientation: landscape) and (max-height: 520px))) {
   #tableView .topbar:has(#inviteBtn:not(.hidden)) .tt { flex-basis: 100%; max-width: none; margin-right: 0; }
   /* qa32: the code shares the title's row too, as at 561-860 px: on the buttons' row it got what was left ("Co..." at 861) */
@@ -464,12 +448,12 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
   .topbar { gap: 5px; }
   .topbar .btn.small { padding: 4px 7px; } /* Last trick, Undo, Claim, Hint, Chat and More fit one row */
   .topbar .tt { font-size: 17px; flex-basis: 100%; margin-right: 0; }
-  /* qa30: at an online table "Code ABCDE" shares the buttons' row; with Last trick, Undo and Claim it wrapped More to a
-     third row whenever Undo came and went, moving the table 45 px mid-board. It takes only the room left (with ...) */
+  /* qa30: the table code shares the buttons' row and takes only the room left (with ...), so Undo coming and going
+     doesn't wrap More to a third row */
   /* qa31: only the table's code: "2 watching" and "Reconnecting…" (also .code) were cut to a few letters or nothing */
   #tableView .topbar #tCode { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* polish31: so the code can be read in full: a tap on it shows it (ux.js), and with More open it sits whole at the right
-     end of the title's row (#moreCode), the title cut short with ... if long, so no row is added (review r31 F2) */
+  /* polish31: a tap on the code shows it (ux.js); with More open it sits whole at the right end of the title's row
+     (#moreCode), the title cut short with ... if long */
   #tableView .topbar #tCode:not(:empty) { cursor: pointer; }
   #tableView .topbar.open:has(#moreCode:not(:empty)) { position: relative; }
   #tableView .topbar.open:has(#moreCode:not(:empty)) .tt { padding-right: 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -480,22 +464,20 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .replay { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
 .replay .diagram .tr { display: flex; gap: 4px; justify-content: center; min-height: 60px; align-items: center; }
 .replay .card { width: 36px; height: 52px; }
-.replay .card .cr, .replay .card .cs { font-size: 14px; left: 3px; } .replay .card .cs { top: 16px; }
+.replay .card :is(.cr, .cs) { font-size: 14px; left: 3px; } .replay .card .cs { top: 16px; }
 .replay .ctl { justify-content: center; }
 .replay .tr.cmp { display: block; position: relative; width: 108px; height: 96px; }
 .replay .tr.cmp > div { position: absolute; }
 .replay .at-N { left: 36px; top: 0; } .replay .at-S { left: 36px; bottom: 0; } .replay .at-W { left: 0; top: 22px; } .replay .at-E { right: 0; top: 22px; }
-@media (max-width: 560px) { .replay .ctl { gap: 4px; } .replay .ctl .btn { padding: 4px 7px; } }
 #seatReqs { background: var(--panel); border: var(--bw) solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
 #seatReqs .row { justify-content: space-between; padding: 3px 0; }
 .plate .away { font-size: 11px; background: #ffffff26; border-radius: 3px; padding: 0 4px; }
 .plate.turn .away { background: #00000018; }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--page); padding: 8px 14px; border-radius: 8px; z-index: 30; font-size: 14px; max-width: 90vw; pointer-events: none; }
 .toast:has(button, a, input, select) { pointer-events: auto; } /* a message toast lets taps through to what it covers (Next problem at 390x844, polish29); one with a control takes them */
-.ttable { width: 100%; font-size: 14px; border-collapse: collapse; font-family: var(--serif); }
+.ttable { width: 100%; font-size: 14px; border-collapse: collapse; }
 .ttable td { padding: 2px 4px; border-bottom: 1px solid var(--line); text-align: center; }
 .ttable td.w { font-weight: 700; text-decoration: underline; }
-@media (prefers-color-scheme: dark) { html:not([data-contrast=high]) .ttable td.red { color: #ff7a70; } } /* r31: a red card in the hand record's play table was 2.9:1 on the dark panel (axe), now as the other dark-mode red suits */
 /* hint: the robot's suggestion gets a thin gold outline */
 .card.hint { box-shadow: inset 0 0 0 2px var(--brass), -1px 0 0 #0003; }
 .bcard.hint:not(:disabled) { box-shadow: inset 0 0 0 2px var(--brass); }
@@ -503,7 +485,7 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .bcard.pass.hint:not(:disabled) { box-shadow: inset 0 0 0 2px var(--brass), inset 0 0 0 3px #000; } /* a dark edge inside the gold, so it shows on green */
 .rows .rk.play.hint { box-shadow: inset 0 0 0 1.5px #000; }
 /* play review: a card that cost tricks double dummy */
-.cost { color: var(--ink-soft); font-family: var(--sans); font-size: 11px; font-weight: 600; margin-left: 1px; }
+.cost { color: var(--ink-soft); font-size: 11px; font-weight: 600; margin-left: 1px; }
 .ttable sup.cost { vertical-align: super; line-height: 0; }
 ul.costs { margin: 2px 0 6px; padding-left: 18px; font-size: 14px; }
 ul.costs li { margin: 1px 0; }
@@ -513,7 +495,8 @@ ul.costs li { margin: 1px 0; }
 .modal .diagram .rows .rk { padding: 1px 2px; }
 
 @media (max-width: 560px) {
-  #tableView { --feltH: clamp(350px, calc(var(--vh) - 390px), 470px); } /* same in auction and play; ui35: at least 350 px (was 290), so on short phones (360x640, 375x667) a side dummy, or North as dummy, keeps clear of the plates below it (it ran 7-27 px over South's plate) */
+  .replay .ctl { gap: 4px; } .replay .ctl .btn { padding: 4px 7px; }
+  #tableView { --feltH: clamp(350px, calc(var(--vh) - 390px), 470px); } /* same in auction and play; ui35: at least 350 px, so on short phones a side or North dummy keeps clear of the plates below */
   .felt { grid-template-columns: minmax(64px, .9fr) minmax(140px, 1.6fr) minmax(64px, .9fr); padding: 6px; }
   /* the sidebar sits below the table: a Chat button (with the unread dot) takes you there */
   .sb-long { display: none; } .sb-short { display: inline; }
@@ -524,7 +507,7 @@ ul.costs li { margin: 1px 0; }
   .myhand { height: 112px; }
   .myhand:empty { height: 0; margin-top: 0; } /* gap34: a finished board (or no hand to show) leaves no 124 px gap under the felt; during play the fan keeps the height, even with no cards left */
   .rows { font-size: 14px; min-width: 0; padding: 4px; }
-  .pos-left .plate, .pos-right .plate { flex-wrap: wrap; white-space: normal; row-gap: 0; padding: 2px 6px; }
+  :is(.pos-left, .pos-right) .plate { flex-wrap: wrap; white-space: normal; row-gap: 0; padding: 2px 6px; }
   .plate { height: auto; min-height: 30px; }
   .corner.tl { transform: scale(.6); transform-origin: top left; } /* board box and trick count fit the narrow corner */
   .felt > .corner.tl { top: 6px; left: 6px; }
@@ -533,18 +516,16 @@ ul.costs li { margin: 1px 0; }
   .rows .rk.ten { letter-spacing: -1.5px; } /* a narrower 10, so a 5-card suit with the 10 fits too */
   .bcard { font-size: 16px; padding: 8px 0; }
 }
-/* small35: 320 px upright phones (iPhone SE 1st gen): the board box at .6 ran 1 px under North's plate, so it is .57 there;
-   a side dummy's 6-card suit wrapped to a fifth row and ran 9 px over South's plate (rank padding and gap: below, with fix34) */
+/* small35: at 320 px the board box at .6 ran under North's plate (rank padding and gap: below, with fix34) */
 @media (max-width: 340px) { .corner.tl { transform: scale(.57); } }
 /* phone held sideways: table on the left, hand and bidding box on the right, sidebar slides in */
 @media (orientation: landscape) and (max-height: 520px) {
-  #tableView { padding: 4px 8px 8px; }
+  #tableView { padding: 4px 8px 8px; --feltH: max(290px, calc(var(--vh) - 56px)); }
   .topbar { margin-bottom: 4px; gap: 6px; }
   .topbar .tt { font-size: 16px; }
   .layout { grid-template-columns: 1fr; }
   .layout > div:first-child { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "req req" "felt hand" "felt bid"; grid-template-rows: auto auto 1fr; gap: 0 10px; align-items: start; }
   #seatReqs { grid-area: req; }
-  #tableView { --feltH: max(290px, calc(var(--vh) - 56px)); }
   .felt { grid-area: felt; padding: 6px; border-width: 3px; }
   .myhand { grid-area: hand; margin-top: 0; height: 104px; }
   #bidArea, #playInfo { grid-area: bid; }
@@ -554,50 +535,43 @@ ul.costs li { margin: 1px 0; }
   .tslot.top { transform: translate(-50%, calc(-100% - 3px)); } .tslot.bottom { transform: translate(-50%, 3px); }
   .sb-long { display: inline; } .sb-short { display: none; }
   .fan { padding-top: 18px; }
-  .pos-left .rows, .pos-right .rows { padding: 4px; font-size: 14px; } .pos-left .rows .s, .pos-right .rows .s { width: 14px; } .pos-left .rows .rk, .pos-right .rows .rk { padding: 1px; } .pos-left .rows .rr, .pos-right .rows .rr { gap: 0 1px; } .pos-left .rows .rk.ten, .pos-right .rows .rk.ten { letter-spacing: -1.5px; } /* ux33: a side dummy's 5-card suits fit one line (two wrapped suits ran over the plate below) */
-  .pos-left .plate, .pos-right .plate { padding: 3px 6px; gap: 4px; } /* fix34: side plates are only 127 px wide; West's wider seat letter left its name "Ro…" next to a two-digit MiniBridge HCP tag */
+  :is(.pos-left, .pos-right) .rows { padding: 4px; font-size: 14px; } :is(.pos-left, .pos-right) .rows .s { width: 14px; } :is(.pos-left, .pos-right) .rows .rk { padding: 1px; } :is(.pos-left, .pos-right) .rows .rr { gap: 0 1px; } :is(.pos-left, .pos-right) .rows .rk.ten { letter-spacing: -1.5px; } /* ux33: a side dummy's 5-card suits fit one line (two wrapped suits ran over the plate below) */
+  :is(.pos-left, .pos-right) .plate { padding: 3px 6px; gap: 4px; } /* fix34: side plates are only 127 px wide; West's wider seat letter left its name "Ro…" next to a two-digit MiniBridge HCP tag */
   .side { position: fixed; top: 0; right: 0; bottom: 0; width: min(330px, 88vw); z-index: 15; transform: translateX(105%); transition: transform .2s; border-radius: 0; box-shadow: -4px 0 16px #0005; }
   .side.open { transform: none; }
   .sidehead { display: flex; justify-content: flex-end; padding: 6px 8px 0; }
   .side .pane { max-height: calc(100vh - 90px); }
 }
-/* fix34: on the narrowest sideways phones (667x375, 740x360: a 96-98 px side column) a side dummy's 6- and 7-card suits
-   still wrapped and the box touched the South plate's corner; no rank padding or gap there (and at 320 px, small35) keeps them on one line */
+/* fix34: the narrowest sideways phones (96-98 px side column) and 320 px: no rank padding or gap, so a side dummy's
+   6- and 7-card suits keep one line */
 @media (max-width: 340px), (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
-  .pos-left .rows .rk, .pos-right .rows .rk { padding: 1px 0; } .pos-left .rows .rr, .pos-right .rows .rr { gap: 0; }
+  :is(.pos-left, .pos-right) .rows .rk { padding: 1px 0; } :is(.pos-left, .pos-right) .rows .rr { gap: 0; }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
-  /* east33: at 667x375 the side column is 78 px, and East's 96 px wide dummy stuck out 12 px past the table's edge; it
-     now overflows toward the middle instead (96 px keeps 6-7 card suits on one line) */
+  /* east33: at 667x375 (78 px side column) East's 96 px dummy overflows toward the middle, not past the table's edge */
   .pos-right .rows { margin-left: min(0px, 100% - 96px); }
   /* touch34: at 740x360 a side dummy's four 24 px rows ended 1 px over South's plate (the seat is centred, so it moves half of what it loses); 2 px top and bottom padding (was 4) clears it by 1 px */
-  .pos-left .rows, .pos-right .rows { padding: 2px 4px; }
+  :is(.pos-left, .pos-right) .rows { padding: 2px 4px; }
   /* ui35: that 1 px was exact equality; 23 px rows (were 24) clear it by 3 px */
-  .pos-left .rows .r, .pos-right .rows .r, .pos-left .rows .rr, .pos-right .rows .rr { min-height: 23px; } .pos-left .rows .r .s, .pos-right .rows .r .s { line-height: 23px; }
+  :is(.pos-left, .pos-right) .rows :is(.r, .rr) { min-height: 23px; } :is(.pos-left, .pos-right) .rows .r .s { line-height: 23px; }
 }
-/* plate38: these sideways side plates are only 70-98 px wide, so "15 HCP" next to the name left the name 0-15 px (plate39:
-   upright phones' 60-90 px plates left it 1-8 px, or wrapped the tag to a 45 px plate); the tag goes under the name (seat
-   letter on the left of both), in the same 32 px plate */
+/* plate38: narrow side plates (60-98 px) put the HCP tag under the name (seat letter left of both), in the same 32 px plate */
 @media (max-width: 560px), (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
-  .pos-left .plate:has(.hcpTag), .pos-right .plate:has(.hcpTag) { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: column; align-items: center; align-content: center; gap: 0 3px; padding: 0 3px; height: 32px; }
-  .pos-left .plate:has(.hcpTag) > *, .pos-right .plate:has(.hcpTag) > * { grid-row: 1 / 3; }
-  .pos-left .plate:has(.hcpTag) .nm, .pos-right .plate:has(.hcpTag) .nm { grid-row: 1; grid-column: 2; line-height: 13px; }
-  .pos-left .plate .hcpTag, .pos-right .plate .hcpTag { grid-row: 2; grid-column: 2; font-size: 10px; line-height: 11px; overflow: hidden; text-overflow: clip; }
+  :is(.pos-left, .pos-right) .plate:has(.hcpTag) { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: column; align-items: center; align-content: center; gap: 0 3px; padding: 0 3px; height: 32px; }
+  :is(.pos-left, .pos-right) .plate:has(.hcpTag) > * { grid-row: 1 / 3; }
+  :is(.pos-left, .pos-right) .plate:has(.hcpTag) .nm { grid-row: 1; grid-column: 2; line-height: 13px; }
+  :is(.pos-left, .pos-right) .plate .hcpTag { grid-row: 2; grid-column: 2; font-size: 10px; line-height: 11px; overflow: hidden; text-overflow: clip; }
 }
-/* plate38: the shortest sideways phones (568x320) have a 290 px table, and a side dummy's four 24 px suit rows ran 8 px
-   over the South plate even with 4-card suits;
-   19 px rows at 13 px, less padding and no 96 px minimum width clear it (6+ card suits still wrap: open finding) */
+/* plate38: the shortest sideways phones (568x320, 290 px table): 19 px rows at 13 px, less padding and no 96 px minimum
+   width keep a side dummy clear of the South plate (6+ card suits still wrap: open finding) */
 @media (orientation: landscape) and (max-height: 340px) {
-  .pos-left .rows .r, .pos-right .rows .r, .pos-left .rows .rr, .pos-right .rows .rr { min-height: 19px; } .pos-left .rows .r .s, .pos-right .rows .r .s { line-height: 19px; }
-  .pos-left .rows, .pos-right .rows { min-width: 0; padding: 2px 3px; font-size: 13px; } .pos-left .rows .rk, .pos-right .rows .rk { line-height: 17px; padding: 0; } .pos-left .rows .s, .pos-right .rows .s { width: 12px; }
-  /* east33: the 70/170/70 px column minimums were 39 px wider than this 271 px table, so East's plate and dummy stuck out
-     33 px past the right edge; the middle column gives up what is missing (170 px where it fits) and the side columns keep
-     70 px. A side dummy's wrapped 6-7 card suit takes 24 px instead of 34 (see below) */
+  :is(.pos-left, .pos-right) .rows :is(.r, .rr) { min-height: 19px; } :is(.pos-left, .pos-right) .rows .r .s { line-height: 19px; }
+  :is(.pos-left, .pos-right) .rows { min-width: 0; padding: 2px 3px; font-size: 13px; } :is(.pos-left, .pos-right) .rows .rk { line-height: 17px; padding: 0; } :is(.pos-left, .pos-right) .rows .s { width: 12px; }
+  /* east33: the 70/170/70 px column minimums were wider than this 271 px table; the middle column gives up what is missing */
   .felt { grid-template-columns: minmax(70px, 1.5fr) minmax(min(170px, 100% - 152px), 1fr) minmax(70px, 1.5fr); }
-  .pos-left .rows .rr .rk, .pos-right .rows .rr .rk { line-height: 12px; } /* desc35: a wrapped 6-7 card suit takes 24 px, so the dummy clears South's plate at 568x320 by 1.5 px (it was 0.5 px over with 14 px) */
+  :is(.pos-left, .pos-right) .rows .rr .rk { line-height: 12px; } /* desc35: a wrapped 6-7 card suit takes 24 px, so the dummy clears South's plate at 568x320 by 1.5 px (it was 0.5 px over with 14 px) */
   .pos-right .rows { margin-left: 0; } /* the 70 px dummy fits its column here (no 96 px minimum) */
-  /* North keeps clear of the board box in the top-left corner: the narrower middle put its 160 px plate 18 px under it. The
-     margin moves it right by half of what the middle lost (none while the middle has 170 px, so wider screens keep it centred) */
+  /* North keeps clear of the board box: moved right by half of what the middle lost (none at 170 px) */
   .pos-top { margin-left: max(0px, 170px - 100%); }
 }
 /* phones, upright and sideways: More and Chat buttons, smaller cards and auction, and a compact end-of-board panel that
@@ -626,7 +600,7 @@ ul.costs li { margin: 1px 0; }
 /* BEN robots (js/benbridge.js): a thin bar at the top while the models load, and the same bar in Options */
 .benload { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; pointer-events: none; contain: strict; }
 /* feature: perf: the fill grows by transform: scaleX (no layout each frame), and contain keeps any change inside the bar (its size never depends on its content) */
-.benload > div, .benbar > div { height: 100%; transform: scaleX(0); transform-origin: left; background: var(--ink-soft); transition: transform .3s linear; }
+:is(.benload, .benbar) > div { height: 100%; transform: scaleX(0); transform-origin: left; background: var(--ink-soft); transition: transform .3s linear; }
 .benbar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin: 2px 0 4px; contain: strict; }
 .benbox { margin: -4px 0 8px 26px; }
 .benbox:empty { display: none; }
@@ -642,19 +616,19 @@ ul.costs li { margin: 1px 0; }
 .daily-tabs { gap: 6px; margin: 8px 0; }
 .daily-tabs [aria-pressed="true"] { outline: 1px solid #c9a227; }
 table.daily-lb { width: 100%; border-collapse: collapse; font-size: 14px; }
-table.daily-lb th, table.daily-lb td { text-align: left; padding: 3px 6px; border-bottom: 1px solid rgba(0,0,0,.12); }
+table.daily-lb :is(th, td) { text-align: left; padding: 3px 6px; border-bottom: 1px solid rgba(0,0,0,.12); }
 table.daily-lb tr.you td { font-weight: 600; }
 
 /* the practice screens */
 :is(#bidPractice, #drills, #explorer, #flashcards, #leadTrainer, #counting, #defence, #declarer) { max-width: 980px; margin: 0 auto; padding: 12px; }
 /* feature: bidpractice (and the explorer's same layout) */
 .bp-unc { gap: 6px; }
-.bp-wrap, .bx-wrap { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.bp-wrap, .bx-wrap, .sc-deal { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .bp-main, .bx-main { flex: 1 1 340px; min-width: 0; }
 .bp-side { flex: 0 0 240px; }
-.bp-hand, .bx-hand { font-family: var(--serif); font-size: 22px; background: #fff; color: #111; border: 1px solid #00000026; border-radius: 8px; padding: 8px 12px; margin: 8px 0 10px; max-width: 520px; }
-.bp-hand .red, .bp-res .red, .bp-cmp .red { color: #d32f2f; }
-.bp-hand .note, .bx-hand .note { font-size: 13px; color: #555; }
+.bp-hand, .bx-hand { font-size: 22px; background: #fff; color: #111; border: 1px solid #00000026; border-radius: 8px; padding: 8px 12px; margin: 8px 0 10px; max-width: 520px; }
+:is(.bp-hand, .bp-res, .bp-cmp) .red { color: #d32f2f; }
+:is(.bp-hand, .bx-hand) .note { font-size: 13px; color: #555; }
 .bp-res { margin-top: 4px; }
 .bp-res p { margin: 4px 0; }
 .bp-cmp { border-collapse: collapse; margin: 8px 0; font-size: 15px; }
@@ -663,12 +637,11 @@ table.daily-lb tr.you td { font-weight: 600; }
 .bp-cmp tr.bp-diff td:nth-child(2) { box-shadow: inset 0 0 0 1px var(--brass); }
 @media (max-width: 640px) {
   .bp-side { flex: 1 1 100%; order: -1; } /* phones: the auction above your hand */
-/* phones: the auction above the problem keeps room for 4 rounds, so a new problem with a shorter or longer auction (up to
-   4 rounds) doesn't move the hand and table below it (round 25: 0.07-0.10 layout shift per new problem). Not in bidding practice,
-   where the auction grows as you bid and an empty reserve would only push the bidding box down. */
+/* phones: the auction above the problem keeps room for 4 rounds, so a new problem doesn't move the hand below it
+   (layout shift 0.07-0.10). Not in bidding practice, where the auction grows as you bid. */
   .bp-side:not(#bpAuction) .agrid { grid-template-rows: auto repeat(4, minmax(calc(1.45em + 4px), auto)); }
-/* a 5- or 6-round auction (21+ or 25+ grid cells: 4 headings, the dealer's blanks, the calls) fits the same height with
-   shorter rows and smaller calls, so it doesn't move the table either (polish29: 33 px on ~6% of deals). 7+ rounds grow. */
+/* a 5- or 6-round auction (21+ or 25+ grid cells) fits the same height with shorter rows and smaller calls (polish29).
+   7+ rounds grow. */
   .bp-side:not(#bpAuction) .agrid:has(> :nth-child(21)):not(:has(> :nth-child(29))) > .c { padding: 0; font-size: 16px; line-height: 1; display: flex; align-items: center; justify-content: center; }
   .bp-side:not(#bpAuction) .agrid:has(> :nth-child(21)):not(:has(> :nth-child(25))) { grid-template-rows: auto repeat(5, calc((4 * (1.45em + 4px) - 3px) / 5)); }
   .bp-side:not(#bpAuction) .agrid:has(> :nth-child(25)):not(:has(> :nth-child(29))) { grid-template-rows: auto repeat(6, calc((4 * (1.45em + 4px) - 6px) / 6)); }
@@ -701,30 +674,29 @@ table.daily-lb tr.you td { font-weight: 600; }
 :is(#drills, #defence, #declarer) .diagram .rows { font-size: 17px; background: #fff; color: #111; padding: 2px 6px; }
 :is(#drills, #defence, #declarer) .diagram .rows .red, :is(#drills, #defence, #declarer) .bp-res .red, #drills :is(.dr-tricks, .bp-hand) .red, #defence .df-count .red, #declarer .dc-count .red { color: #d32f2f; }
 :is(#drills, #defence, #declarer) .diagram .rows .rk { padding: 1px 2px; min-width: 15px; }
-#drills .dr-mover .rows .rk.play, #defence .df-mover .rows .rk.play, #declarer .dc-mover .rows .rk.play { min-width: 26px; min-height: 30px; padding: 1px 4px; font-weight: 700; }
-#drills .dr-mover .rows, #defence .df-mover .rows, #declarer .dc-mover .rows, #drills .dr-youc, #defence .df-youc, #declarer .dc-youc { box-shadow: inset 0 0 0 1.5px var(--brass); }
+:is(#drills .dr-mover, #defence .df-mover, #declarer .dc-mover) .rows .rk.play { min-width: 26px; min-height: 30px; padding: 1px 4px; font-weight: 700; }
+:is(#drills .dr-mover, #defence .df-mover, #declarer .dc-mover) .rows, #drills .dr-youc, #defence .df-youc, #declarer .dc-youc { box-shadow: inset 0 0 0 1.5px var(--brass); }
 #drills .dr-youc, #defence .df-youc, #declarer .dc-youc { padding: 0 2px; }
 #drills .dr-hid, #defence .df-hid, #declarer .dc-hid { min-width: 70px; text-align: center; }
 #drills .card.dr-you, #defence .card.df-you, #declarer .card.dc-you { box-shadow: inset 0 0 0 2px var(--brass); }
 #drills .dr-cards td:first-child, #defence .df-cards td:first-child, #declarer .dc-cards td:first-child { padding-left: 4px; }
 #drills .dr-cards td:nth-child(2), #defence .df-cards td:nth-child(2), #declarer .dc-cards td:nth-child(2) { font-weight: 400; white-space: normal; }
 #drills .dr-tricks, #defence .df-tricks, #declarer .dc-tricks { margin: 8px 0; font-size: 14px; }
-#drills .dr-tricks ol, #defence .df-tricks ol, #declarer .dc-tricks ol, #defence .df-line, #declarer .dc-line { list-style: none; padding: 0; margin: 4px 0; }
-#drills .dr-tricks li, #defence .df-tricks li, #declarer .dc-tricks li, #defence .df-line li, #declarer .dc-line li { margin: 1px 0; white-space: nowrap; }
+:is(#drills .dr-tricks, #defence .df-tricks, #declarer .dc-tricks) ol, #defence .df-line, #declarer .dc-line { list-style: none; padding: 0; margin: 4px 0; }
+:is(#drills .dr-tricks, #defence .df-tricks, #declarer .dc-tricks, #defence .df-line, #declarer .dc-line) li { margin: 1px 0; white-space: nowrap; }
 #drills .dr-win, #defence .df-win, #declarer .dc-win { font-weight: 700; }
-#drills .dr-auc .agrid, #defence .df-auc .agrid, #declarer .dc-auc .agrid { margin-bottom: 4px; }
+:is(#drills .dr-auc, #defence .df-auc, #declarer .dc-auc) .agrid { margin-bottom: 4px; }
 #drills .dr-bbox { max-width: 520px; margin: 0 0 8px; } #drills .dr-bbox .bbox { margin: 0; }
 #drills .dr-bcmp td:nth-child(3) { font-weight: 400; white-space: normal; min-width: 8em; } #drills .dr-bcmp td:nth-child(4) { white-space: nowrap; }
 .leaktab .leakdr { border-color: var(--brass); }
 @media (max-width: 640px) {
-  #drills .dr-bcmp { font-size: 13px; } #drills .dr-bcmp th, #drills .dr-bcmp td { padding-right: 6px; }
+  #drills .dr-bcmp { font-size: 13px; } #drills .dr-bcmp :is(th, td) { padding-right: 6px; }
   :is(#drills, #defence, #declarer) { padding: 8px; } :is(#drills, #defence, #declarer) .diagram { column-gap: 4px; } :is(#drills, #defence, #declarer) .diagram .rows { font-size: 15px; padding: 2px 3px; }
   /* A long suit can wrap within its hand without shrinking the playable cards. */
   #defence .diagram .rows .rr { flex-wrap: wrap; }
 }
-/* the score line gets its own row, kept while empty, so it does not move the problem when it appears (stab3: beside the
-   menu it pushed the menu and Leave to a new row and the hand below 24-36 px down, layout shift 0.024 at 390 px) */
-@media (max-width: 760px) { #drills #drScore, #leadTrainer #ltScore, #defence #dfScore, #declarer #dcScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
+/* the score line gets its own row, kept while empty, so it does not move the problem when it appears (stab3) */
+@media (max-width: 760px) { #drills #drScore, #leadTrainer #ltScore, #defence #dfScore, #declarer #dcScore, #counting #ctScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: card (the robots' system card) */
 .modal .box.sc-box { max-width: 760px; }
 .sc-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
@@ -739,11 +711,9 @@ table.daily-lb tr.you td { font-weight: 600; }
 .sc li.sc-a, .sc-key .sc-a { color: #c62828; }
 .sc li.sc-n, .sc-key .sc-n { color: #1565c0; }
 .sc li.sc-a .red, .sc li.sc-n .red { color: var(--card-red); }
-@media (prefers-color-scheme: dark) { .sc li.sc-a, .sc-key .sc-a, .sc li.sc-a .red, .sc li.sc-n .red { color: #ff7a70; } .sc li.sc-n, .sc-key .sc-n { color: #7fb0f0; } } /* a11y25: 2.9:1 and 2.8:1 on the dark panel -> 6:1 and 7:1 */
 .sc-ex { background: none; border: 0; padding: 0 2px; font: inherit; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
 .sc-out { color: var(--ink); margin: 4px 0 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .sc-out .note { margin: 4px 0 0; }
-.sc-deal { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .sc-hand div:not(.note) { font-variant-numeric: tabular-nums; }
 .sc-auc { border-collapse: collapse; font-size: 13px; background: #fff; color: #000; border: 1px solid var(--line); }
 .sc-auc th, .sc-auc td { width: 3em; text-align: center; padding: 1px 4px; }
@@ -805,11 +775,10 @@ table.daily-lb tr.you td { font-weight: 600; }
 .bx-sel { gap: 4px; }
 .bx-side { flex: 0 0 300px; min-width: 0; }
 .bx-main > .note:first-child { margin: 0 0 8px; }
-.bx-hand .red, .bx-list .red, .bx-robot .red, .fc-res .red, #exTurn .rs { color: var(--card-red, #d32f2f); }
+:is(.bx-hand, .bx-list, .bx-robot, .fc-res) .red, #exTurn .rs { color: var(--card-red, #d32f2f); }
 .bx-hand-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 6px; }
 .bx-hand-head b { margin-right: auto; }
 .bx-in { flex-wrap: nowrap; max-width: 520px; }
-.bx-in input { font-family: var(--serif); }
 .bx-robot { margin: 6px 0; }
 .bx-p { color: var(--pass); }
 .bx-list { border-collapse: collapse; margin: 8px 0; font-size: 14px; width: 100%; }
@@ -830,7 +799,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 /* feature: leadtrainer */
 .lt-hand { margin: 8px 0 10px; max-width: 420px; }
 .lt-hand .rows { font-size: 22px; padding: 8px 12px; }
-.lt-hand .rows .r, .lt-hand .rows .rr, .lt-hand .rows .r .s { min-height: 34px; line-height: 34px; }
+.lt-hand .rows :is(.r, .rr), .lt-hand .rows .r .s { min-height: 34px; line-height: 34px; }
 .lt-hand .rows .s { width: 24px; }
 .lt-hand .rows .rk { min-width: 30px; padding: 1px 5px; }
 .lt-hand .rows .rk.lt-pick { box-shadow: inset 0 0 0 1.5px var(--brass); }
@@ -850,7 +819,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 /* feature: counting */
 #counting .ct-open { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 #counting .red { color: #d32f2f; }
-.ct-table { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 8px 0; }
+.ct-table, .sq-hands { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 8px 0; }
 .ct-hand .lbl { font-size: 12px; color: var(--ink-soft); margin-bottom: 2px; }
 .ct-hand .rows { border: 1px solid var(--line); }
 .ct-trick { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 40px); gap: 4px; justify-content: center; align-items: center; }
@@ -868,15 +837,13 @@ table.daily-lb tr.you td { font-weight: 600; }
 .ct-ans li { margin: 4px 0; }
 .ct-ans li.ct-ok b { color: #1b7f3b; }
 .ct-ans li.ct-no b { color: #b3261e; }
-/* one line always (round 26): a longer score (more deals, streak 10) wrapped to a second line on 360-390 px phones, and at
-   761-900 px the first score pushed the menus to a second row; either moved the whole screen down 18-36 px. Now the
-   score takes the room left in the bar, cut short with … if need be (the full text is in its title). */
+/* one line always (round 26): the score takes the room left in the bar, cut short with … (the full text is in its
+   title), so a longer score never moves the screen down. */
 @media (min-width: 761px) { #counting #ctScore { flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
-@media (max-width: 760px) { #counting #ctScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 760px) { #counting #ctScore { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 /* feature: scoring */
 #scoring { max-width: 760px; margin: 0 auto; padding: 12px; }
 #scoring .rs, #scoring .red { color: var(--card-red); }
-.sq-hands { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 8px 0; }
 .sq-qt { margin: 4px 0; }
 .sq-in { gap: 8px; flex-wrap: nowrap; align-items: center; margin: 8px 0 2px; }
 .sq-in input { width: 9em; font-size: 18px; padding: 6px 8px; }
@@ -909,9 +876,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 .sq-sheet { flex: 0 1 260px; min-width: 200px; }
 .sq-deals ol { padding-left: 22px; margin: 4px 0 8px; }
 .sq-deals li { margin: 2px 0; }
-@media (max-width: 640px) { .sq-sheet { flex-basis: 100%; } .sq-padrow { gap: 5px; } .sq-padrow .lbl { width: 54px; } .sq-padrow .btn { min-width: 38px; padding: 4px 6px; } }
-@media (prefers-color-scheme: dark) { .ct-ans li.ct-no b { color: #ff7a70; } .ct-ans li.ct-ok b { color: #6fd08c; } #scoring .rs, #scoring .red, .sq-err { color: #ff7a70; } #scoring .rows .rs, #scoring .rows .red { color: var(--card-red); } }
-@media (max-width: 640px) { #scoring #sqScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
+@media (max-width: 640px) { .sq-sheet { flex-basis: 100%; } .sq-padrow { gap: 5px; } .sq-padrow .lbl { width: 54px; } .sq-padrow .btn { min-width: 38px; padding: 4px 6px; } #scoring #sqScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: defence (and declarer, after it; the rest is with drills above) */
 #defence .df-line, #declarer .dc-line { font-size: 14px; }
 #defence .df-lines, #declarer .dc-lines { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0; }
@@ -921,8 +886,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 /* feature: declarer */
 /* a11y25: the tricks list sits on the page colour, where #d32f2f is 4.4:1 (light) and 3.7:1 (dark) */
 #defence .df-tricks .red, #declarer .dc-tricks .red { color: var(--card-red); }
-@media (prefers-color-scheme: dark) { #defence .df-tricks .red, #declarer .dc-tricks .red { color: #ff7a70; } html[data-deck="4"] :is(#defence .df-tricks, #declarer .dc-tricks) .s-C { color: #3fb35a !important; } } /* four-colour clubs there: 3.7:1 -> 6.8:1 */
-#declarer .replay .tr.cmp { height: 124px; } #declarer .replay .at-W, #declarer .replay .at-E { top: 33px; } /* your card and the one led from the other hand both show (N and S don't overlap) */
+#declarer .replay .tr.cmp { height: 124px; } #declarer .replay :is(.at-W, .at-E) { top: 33px; } /* your card and the one led from the other hand both show (N and S don't overlap) */
 /* feature: playfrom */
 ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-height: 0; font: inherit; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* feature: minibridge — declarer's contract panel, and the new-practice dialog */
@@ -931,16 +895,16 @@ ul.costs .pftry { background: none; border: 0; padding: 2px 0 2px 4px; min-heigh
 .minipick .ml { grid-column: 1 / -1; font-size: 12px; color: var(--ink-soft); text-align: left; margin-top: 2px; }
 .minipick .bcard { padding: 5px 0; font-size: 15px; cursor: pointer; min-width: 0; }
 .minipick .bcard:focus-visible { box-shadow: 0 0 0 1.5px var(--brass); }
-.waitmsg .note { color: inherit; opacity: .8; font-family: var(--sans, inherit); font-size: 13px; margin-top: 4px; }
+.waitmsg .note { color: inherit; opacity: .8; font-size: 13px; margin-top: 4px; }
 /* feature: claimrest: Claim the rest, under "South to lead" when every card in the hand on lead is a winner */
-.waitmsg .crest, .crestslot .crest { margin-top: 8px; font-family: var(--sans, inherit); color: var(--ink); border: 1px solid var(--brass); }
+:is(.waitmsg, .crestslot) .crest { margin-top: 8px; color: var(--ink); border: 1px solid var(--brass); }
 .crestslot .crest { margin: 0; width: calc(var(--tw) * var(--tk)); height: calc(var(--th) * var(--tk)); padding: 2px; min-width: 0; white-space: normal; line-height: 1.25; } /* mid-trick: card-sized, where the card to play goes */
 fieldset.pm { border: 0; padding: 0; margin: 0 0 10px; }
 fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
 @media (max-width: 560px) { .banner.minipick { padding: 6px; } .minipick .mgrid { gap: 3px; margin-top: 3px; } .minipick .bcard { font-size: 14px; padding: 3px 0; } .minipick .ml { font-size: 11px; margin-top: 0; } }
 /* feature: rubber — score sheet in Results */
 .rubber { margin-bottom: 14px; }
-.rubber .rs-h { font-family: var(--serif); font-size: 16px; margin: 0 0 6px; }
+.rubber .rs-h { font-size: 16px; margin: 0 0 6px; }
 .rsheet { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; margin-bottom: 6px; }
 .rsheet th { font-weight: 600; font-size: 12px; color: var(--ink-soft); border-bottom: 1px solid var(--line); padding: 3px 0; }
 .rsheet td, .rsheet th { width: 50%; text-align: center; }
@@ -953,13 +917,12 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
 .ddn { position: absolute; left: 3px; bottom: 3px; min-width: 15px; padding: 0 2px; border: 1px solid #1f5fae; border-radius: 3px; background: #fff; color: #1f5fae; font: 600 11px/14px var(--sans); text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 .ddn.lo { border-color: var(--card-line, #999); color: #777; }
 .dhand .ddn { left: 50%; top: 3px; bottom: auto; transform: translateX(-50%); }
-.rows .rk.play { position: relative; }
 .rows .ddn { position: static; display: inline-block; vertical-align: super; margin-left: 1px; min-width: 0; border: none; padding: 0; background: none; font-size: 9px; line-height: 1; }
 .reslist .aided { font-size: 11px; color: var(--ink-soft); margin-left: 4px; }
 
 /* ---------- ux (round 9) ---------- */
-/* home (ux5): the hero holds the play actions (Practice, New practice, Daily deals) on one line (phones: Practice, then the other two side by side);
-   the practice tools sit in groups under short headings, in equal-width columns: 4 on wide screens, 2 on phones */
+/* home (ux5): the play actions on one line (phones: Practice, then the other two side by side); the practice tools in
+   groups under short headings, 4 equal columns (2 on phones) */
 .hero .row { gap: 8px; justify-content: center; align-items: stretch; }
 .hero .row > .btn:not(.primary) { padding-left: 12px; padding-right: 12px; }
 .modes { padding-bottom: 6px; }
@@ -995,16 +958,14 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
   #home select, main > section:not(#tableView):not(#home) .topbar select { min-height: 36px; }
   #home .more-opts summary { padding: 6px 0; }
 }
-/* fix34: on a phone "Challenge a friend" sits at the right of the "More options" line instead of a row of its own
-   (the row moved the practice groups down 48 px and Card play's first row below the fold at 390x844); not under 360 px, where they would overlap */
+/* fix34: on a phone "Challenge a friend" sits at the right of the "More options" line, not on a row of its own (it
+   moved Card play below the fold at 390x844); not under 360 px, where they would overlap */
 @media (min-width: 360px) and (max-width: 560px) and (pointer: coarse) {
   #home .block .row:has(> #chalBtn) { position: relative; }
   #home #chalBtn { position: absolute; right: 0; top: calc(100% + 10px + (33px - 38px) / 2); }
 }
-/* the keyboard focus ring on every control, not only buttons and text boxes */
-select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .side, .benload > div, .benbar > div, .lt-prog > div { transition: none !important; }
+  .side, :is(.benload, .benbar, .lt-prog) > div { transition: none !important; }
 }
 #home .note:empty { display: none; } /* an empty note (storage warning) left a 26 px gap under the name box */
 
@@ -1027,7 +988,6 @@ select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-vis
 .dg-len .dg-lab { min-width: 1.1em; font-size: 17px; }
 #dealGen input[type=number] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px; width: 3.4em; text-align: center; }
 #dealGen .red { color: #d32f2f; }
-@media (prefers-color-scheme: dark) { html:not([data-contrast=high]) #dealGen :is(.dg-seat, .dg-both) .red { color: #ff7a70; } } /* ux4: red suits on the dark panels (3.3:1 -> 6:1); the sample deal stays white with the usual red */
 .dg-cards { padding: 6px 8px !important; }
 .dg-both { margin-top: 10px; }
 .dg-fit { gap: 6px; }
@@ -1052,9 +1012,8 @@ select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-vis
 @media (max-width: 560px) { #dgLeave { margin-left: auto; } #dealGen .topbar .tt { flex-basis: auto; margin-right: auto; } } /* like the other practice screens: Leave at the right end, here on the title's line */
 
 /* ---------- Your progress (feature: progress, js/progress.js) and Hand evaluation (feature: handeval, js/handeval.js) ---------- */
-/* home: a button out of its group's grid: Your progress in the Review group, Hand evaluation in Card play. On a phone it
-   sits at the right of the group's heading line; on wide screens in the third of four slots (Review has two buttons; Card
-   play has six, so it takes the empty third slot of the second row) */
+/* home: Your progress (Review group) and Hand evaluation (Card play) sit out of their group's grid: on a phone at the
+   right of the heading line; on wide screens in the group's empty third slot */
 .modes .pchip .pc-n { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .modes .pchip.met .pc-n { color: var(--pass); font-weight: 600; }
 .modes .pchip .pc-n:empty::before { content: '0/10'; visibility: hidden; } /* room for the count (the default goal's width) until js/stats.js fills it in, so the chip doesn't widen after the first paint (CLS 0.0004 at 390 px) */
@@ -1090,8 +1049,20 @@ select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-vis
 .pgbars .pg-none { fill: var(--line); }
 .pg-up { color: var(--pass); white-space: nowrap; }
 .pg-down { color: var(--vul); white-space: nowrap; }
-@media (prefers-color-scheme: dark) { .pg-up, .modes .pchip.met .pc-n { color: #5fcf85; } }
 @media (max-width: 420px) { /* 340 px of table: the answer counts go (they stay in the bars' labels) */
   .pgtab th:first-child, .pgtab th[scope="row"] { font-size: 13px; } .pgtab .pgbars { width: 62px; height: 22px; } .pgtab .pg-n { display: none; }
   .pgtab tr:first-child > :nth-child(1) { width: 30%; } .pgtab tr:first-child > :nth-child(2) { width: 66px; } .pgtab tr:first-child > :nth-child(3) { width: 19%; }
   .pgtab tr:first-child > :nth-child(4) { width: 13%; } .pgtab tr:first-child > :nth-child(5) { width: 64px; } .pgtab .num { padding-right: 4px; } .pgtab .lnk { padding: 0 4px; } }
+
+/* dark mode: colours that need more contrast on the dark page and panels (r31, a11y25, ux4: red 2.9-3.7:1 -> 6:1; the
+   hand record's play table, the system card, the practice screens' answers and tricks lists, Deal setup's panels; its
+   sample deal stays white with the usual red) */
+@media (prefers-color-scheme: dark) {
+  html:not([data-contrast=high]) .ttable td.red, .sc li.sc-a, .sc-key .sc-a, .sc li.sc-a .red, .sc li.sc-n .red, .ct-ans li.ct-no b, #scoring :is(.rs, .red), .sq-err,
+    #defence .df-tricks .red, #declarer .dc-tricks .red, html:not([data-contrast=high]) #dealGen :is(.dg-seat, .dg-both) .red { color: #ff7a70; }
+  .sc li.sc-n, .sc-key .sc-n { color: #7fb0f0; }
+  .ct-ans li.ct-ok b { color: #6fd08c; }
+  #scoring .rows :is(.rs, .red) { color: var(--card-red); }
+  html[data-deck="4"] :is(#defence .df-tricks, #declarer .dc-tricks) .s-C { color: #3fb35a !important; } /* four-colour clubs there: 3.7:1 -> 6.8:1 */
+  .pg-up, .modes .pchip.met .pc-n { color: #5fcf85; }
+}

@@ -126,9 +126,11 @@ function statsTrendSVG(rs) {
 
 // the opening lead of a board, or null
 const statsLead = h => h.contract && h.tricks && h.tricks[0] && h.tricks[0].cards[0] ? h.tricks[0].cards[0].card : null;
+let statsDateFmtC = null; // the same text as toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), which builds a formatter per call
+const statsDateFmt = () => statsDateFmtC || (statsDateFmtC = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }));
 function statsRowsHTML(rs) {
   const roleWord = { declarer: 'Declarer', dummy: 'Dummy', defender: 'Defence', passed: '' };
-  const fmt = d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const fmt = d => statsDateFmt().format(new Date(d)); // rev42: one formatter (as progress.js perf28): 300 rows took ~40 ms at 4x CPU
   const imp = r => { const v = statsDisplayedImps(r); return v === undefined ? '' : sgn(v); };
   const lead = r => { const c = statsLead(r.h); return c ? `<span class="s-${c[0]}">${SYM[c[0]]}</span>${rankLabel(c[1])}` : ''; };
   const pick = Stats.picked, shown = rs.slice(-300).reverse();
