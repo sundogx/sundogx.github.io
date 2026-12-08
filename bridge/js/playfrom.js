@@ -117,7 +117,7 @@ const PlayFrom = {
     if (!o) { goHome(); return; }
     PlayFrom.resume = { key: o.key, k: o.k };
     const show = () => {
-      if (o.kind === 'hist') { Stats.record(o.id); const b = $('replayBtn'); if (b) b.click(); return; }
+      if (o.kind === 'hist') { Stats.record(o.id); $('replayBtn')?.click(); return; }
       if (o.kind === 'shared') { showSharedDeal(o.h); return; }
       const i = T ? T.history.findIndex(x => x.board === o.board && x.hands && PlayFrom.recKey(x) === o.key) : -1;
       if (i >= 0) showRecord(i, true); else { PlayFrom.resume = null; toast('That board is no longer in this table\'s results'); }
@@ -224,7 +224,7 @@ const PlayFrom = {
     return `<label class="row" style="gap:8px;margin:4px 0 2px">Who bids in practice <select id="optJust">${[['', 'You bid'], ['declare', 'Just declare'], ['defend', 'Just defend']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <p class="note" style="margin:0 0 8px">Just declare and Just defend: the robots bid all four hands, then you play as declarer (or as a defender). From the next board.</p>`;
   },
-  optionsWire(m) { const el = m.querySelector('#optJust'); if (el) el.addEventListener('change', e => { Prefs.just = e.target.value; savePrefs(); }); },
+  optionsWire(m) { m.querySelector('#optJust')?.addEventListener('change', e => { Prefs.just = e.target.value; savePrefs(); }); },
 };
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   PlayFrom.click(e);

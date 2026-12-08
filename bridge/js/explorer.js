@@ -7,7 +7,6 @@
 
 // ---- shared helpers ----
 const bxEl = id => document.getElementById(id);
-const BX_SUITS = ['S', 'H', 'D', 'C'];
 const bxEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const bxRed = s => s === 'H' || s === 'D';
 // a call as HTML: the level black, the suit symbol in its colour
@@ -16,16 +15,15 @@ const bxCallHTML = call => bidValue(call) >= 0
   : call === 'P' ? '<span class="bx-p">Pass</span>' : call;
 // plain text with ♥ ♦ in red (the system's explanations use suit symbols)
 const bxText = s => bxEsc(s).replace(/[♥♦]/g, x => `<span class="red s-${x === '♥' ? 'H' : 'D'}">${x}</span>`);
-const bxRank = r => (r === 'T' ? '10' : r);
 
 function bxHandHTML(cards) {
-  return BX_SUITS.map(s => {
-    const cs = cards.filter(c => c[0] === s).sort((a, b) => RANKS.indexOf(b[1]) - RANKS.indexOf(a[1]));
-    return `<div class="bx-suit"><span class="${bxRed(s) ? 'red ' : ''}s-${s}">${SYM[s]}</span> ${cs.length ? cs.map(c => bxRank(c[1])).join(' ') : '–'}</div>`;
+  return SUITS.map(s => {
+    const cs = sortHand(cards).filter(c => c[0] === s);
+    return `<div class="bx-suit"><span class="${bxRed(s) ? 'red ' : ''}s-${s}">${SYM[s]}</span> ${cs.length ? cs.map(c => rankLabel(c[1])).join(' ') : '–'}</div>`;
   }).join('') + `<div class="note">${hcp(cards)} HCP</div>`;
 }
 // "AKQ2 J54 T92 832" (spades hearts diamonds clubs), the same with dots, or with suit letters ("S AKQ2 H J54 ...")
-const bxHandText = cards => BX_SUITS.map(s => cards.filter(c => c[0] === s).sort((a, b) => RANKS.indexOf(b[1]) - RANKS.indexOf(a[1])).map(c => c[1]).join('') || '-').join(' ');
+const bxHandText = cards => SUITS.map(s => sortHand(cards).filter(c => c[0] === s).map(c => c[1]).join('') || '-').join(' ');
 function bxParseHand(str) {
   let s = String(str || '').toUpperCase().replace(/10/g, 'T').replace(/[♠]/g, ' S ').replace(/[♥]/g, ' H ').replace(/[♦]/g, ' D ').replace(/[♣]/g, ' C ');
   let groups;
@@ -36,7 +34,7 @@ function bxParseHand(str) {
       if ('SHDC'.includes(ch)) { cur = ch; m[cur] = m[cur] || ''; }
       else if (/[AKQJT2-9]/.test(ch)) { if (!cur) return { error: 'Put a suit letter before each suit.' }; m[cur] += ch; }
     }
-    groups = BX_SUITS.map(x => m[x] || '');
+    groups = SUITS.map(x => m[x] || '');
   } else {
     groups = s.trim().split(/[\s.,/|]+/).filter(Boolean).map(g => g === '-' || g === '—' ? '' : g);
     if (groups.length !== 4) return { error: 'Type four suits, spades first: AKQ2 J54 T92 832 (a dash for a void).' };
@@ -44,8 +42,8 @@ function bxParseHand(str) {
   const cards = [];
   for (let i = 0; i < 4; i++) for (const r of groups[i].replace(/[-—]/g, '')) {
     if (!RANKS.includes(r)) return { error: `"${r}" isn't a card rank.` };
-    const c = BX_SUITS[i] + r;
-    if (cards.includes(c)) return { error: `${SYM[BX_SUITS[i]]}${bxRank(r)} is there twice.` };
+    const c = SUITS[i] + r;
+    if (cards.includes(c)) return { error: `${SYM[SUITS[i]]}${rankLabel(r)} is there twice.` };
     cards.push(c);
   }
   if (cards.length !== 13) return { error: `That is ${cards.length} card${cards.length === 1 ? '' : 's'}; a hand has 13.` };
@@ -78,7 +76,7 @@ function bxBoxKey(k, dealer, auction, level, setLevel, call) {
 function bxFitsShown(cards, sh) {
   const p = hcp(cards), L = suitLengths(cards);
   if (p < sh.pts || p > sh.ptsMax) return false;
-  for (const s of BX_SUITS) if (L[s] < (sh.len[s] || 0) || L[s] > (sh.maxLen[s] ?? 13)) return false;
+  for (const s of SUITS) if (L[s] < (sh.len[s] || 0) || L[s] > (sh.maxLen[s] ?? 13)) return false;
   return true;
 }
 // A hand for `seat` that fits the auction: first one the robot would have bid exactly this way with (each of the
@@ -107,7 +105,6 @@ function bxMeaning(auction, i, vul, metas) {
   const ak = text && typeof alertKind === 'function' ? alertKind(alert, auction, i) : null;
   return { text, kind: ak ? ak.kind : null, say: ak ? ak.say : null };
 }
-function bxForcing(m) { return !m ? '' : m.f === 2 ? 'game forcing' : m.f === 1 ? 'forcing' : m.inv ? 'invitational' : ''; }
 // leaving the screen goes back where it was opened from: the table, if one is still open, else the home page
 function bxOpenScreen(id) {
   if (typeof leaveModals === 'function') leaveModals();

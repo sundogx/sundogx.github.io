@@ -171,7 +171,7 @@ function botPlay(t, seat, want) {
   // (a failure here must not stop a server table: the alarm would retry the same position forever)
   const why = botWhy;
   let r = null;
-  try { r = botRollout(t, seat, card); } catch (err) { r = null; }
+  try { r = botRollout(t, seat, card, endGave && !!(globalThis.END_ROLLFB != null ? +globalThis.END_ROLLFB : END_ROLLFB)); } catch (err) { r = null; }
   botWhy = why; // (the rollouts' simulated cards set it too)
   return r && r !== card && legalPlays(t.hands, t.play, t.contract, seat).includes(r) ? R('roll', r) : card;
 }
@@ -294,13 +294,13 @@ function bpDealer(pool, out, hidden, n0, n1, rand) {
     const o = {}; o[k0] = h0; o[k1] = h1; return o; // (= { [hidden[0]]: h0, [hidden[1]]: h1 }, faster)
   };
 }
-function botRollout(t, seat, rc) {
+function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its budget (END_ROLLFB)
   if (t.local && !EXP('rollpage')) return null; // (rollpage: in the page too, for tests)
   const play = t.play, c = t.contract, hands = t.hands;
   if (!play.tricks.length) return null; // after the opening lead only
   const tr0 = currentTrick(play), pos = tr0 ? tr0.cards.length : 0;
   const my = remainingHand(hands, play, seat), left = my.length;
-  if (left <= END_TRICKS || left > (+globalThis.ROLL_MAXLEFT || 13)) return null; // (13: dummy's card at trick 1, round 32)
+  if (left <= END_TRICKS && !(fb && left > ROLL_DD) || left > (+globalThis.ROLL_MAXLEFT || 13)) return null; // (13: dummy's card at trick 1, round 32)
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
   let cands, prior = null;
@@ -367,7 +367,14 @@ function botRollout(t, seat, rc) {
   if (K < (warm ? 1 : 2)) return null;
   // the layouts that fit what each hidden hand's calls showed best first (as botEndgame's eauc), as many as the budget
   // leaves room for (up to ROLL_POOL)
-  const P = warm ? 1 : Math.max(K, Math.min((!onDecl && (+globalThis.ROLL_POOLD || ROLL_POOLD)) || +globalThis.ROLL_POOL || ROLL_POOL, Math.floor((budget - K * per) / lay))), lims = warm ? null : hidden.map(w => endLimits(t.auction || [], w, t.vul));
+  // (round 36 infer36) ROLL_PMIN: at least this many layouts in the pool, whatever the budget (dealing one costs far less
+  // than a play-out; with a tight auction, e.g. a defender's 1NT or long suit, only ~15% of random layouts fit, and the
+  // best 10 of 64 held a misfit 64% of the time, of 256 13%: tests/r36-poolfit.js). 0: off. With END_POOL 96 -> 256,
+  // tests/r32-stim.js NEWEXP=end, IMPs a board (tricks): defenders +0.132 +- 0.044 (+0.035, i36c 2k), -0.073 +- 0.044
+  // (-0.021, i36e 2k), +0.108 +- 0.048 (+0.032, i36f 2.5k), pooled ~+0.06 +- 0.03 (+0.017 +- 0.007); declarer +0.072 +- 0.040
+  // (+0.026 +- 0.009, i36c 2.5k), +0.046 +- 0.046 (+0.004, i36d 2k), pooled ~+0.06 +- 0.03. tests/r32-alarmcpu.mjs: p95 3.05 -> 3.07 ms, max 4.57 -> 4.80.
+  const pmin = globalThis.ROLL_PMIN != null ? +globalThis.ROLL_PMIN : ROLL_PMIN;
+  const P = warm ? 1 : Math.max(K, pmin, Math.min((!onDecl && (+globalThis.ROLL_POOLD || ROLL_POOLD)) || +globalThis.ROLL_POOL || ROLL_POOL, Math.floor((budget - K * per) / lay))), lims = warm ? null : hidden.map(w => endLimits(t.auction || [], w, t.vul));
   const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT, base = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
   for (const tr of play.tricks) for (const pc of tr.cards) { const j = hidden.indexOf(pc.seat); if (j >= 0) { base[j][4] += HV[pc.card[1]] || 0; base[j][SI[pc.card[0]]]++; } }
   for (const x of pool) { base[1][4] += HV[x[1]] || 0; base[1][SI[x[0]]]++; }
@@ -469,21 +476,36 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
 // (round 31 roll31) END_NODES 15000 -> 25000 (CPU freed in round 30). tests/r19-stim.js vs 15000 (declarer / defenders):
 // 20000 +0.044 +- 0.010 / +0.016 +- 0.009 (s31a 8k), +0.011 +- 0.009 / +0.017 +- 0.008 (s31b 10k); 25000 +0.064 +- 0.012 /
 // +0.044 +- 0.011 (s31a); 30000 +0.084 +- 0.014 / +0.057 +- 0.013 (s31a) but per-step CPU p99 ~5 ms. src/warm.js warms at the same budget.
-const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 25000, END_NODES_PAGE = 30000, END_POOL = 96;
+const END_TRICKS = 7, END_LAYOUTS = 48, END_NODES = 25000, END_NODES_PAGE = 30000, END_POOL = 256; // (round 36 infer36: END_POOL 96 -> 256 with ROLL_PMIN, see HANDOFF-r36-infer36.md)
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24; // (round 12) the page's limits (globals END_PT, END_PN, END_PL: harness knobs)
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
+// (round 36 end36) At 7 cards the search solves fewer than END_MINL layouts within END_NODES in about a quarter of the
+// decisions (8 cards: two thirds), and those were played by the heuristic alone (the rollouts stop above END_TRICKS).
+// END_MINL: the fewest layouts the search must solve (4 -> 2: at 7 cards the give-ups fall from ~24% to a few %).
+// tests/r32-stim.js NEWEXP=end against 4, IMPs a board (tricks): defenders +0.033 +- 0.012 (+0.012 +- 0.003; e36d 3k
+// boards), declarer +0.008 +- 0.015 (e36c 1.5k), +0.022 +- 0.016 (+0.007 +- 0.004; e36e 2k); tests/r19-vsdd.js def K 12
+// (DD-sampling declarer) +0.038 +- 0.021 (+0.016 +- 0.007; 500 boards). No extra CPU (the same node budget).
+// END_ROLLFB 1: when the search gives up on the budget, the rollouts (botRollout, double-dummy finish from ROLL_DD cards)
+// choose the card instead: declarer +0.012 +- 0.019, defenders +0.036 +- 0.021 (1.5k boards), but r32-alarmcpu max 7.1 -> 9.1
+// ms (3 over 8 ms): off. Test knobs: globals END_MINL, END_ROLLFB. See HANDOFF-r36-end36.md.
+const END_MINL = 2, END_ROLLFB = 0;
+let endGave = false; // the last botEndgame call gave up on the node budget
 // What a hidden hand's calls showed, as limits for the endgame's layouts: js/ddplay.js ddAuctionLimits (shown() from
 // js/bidding.js, plus the ranges of opening bids and a passed hand), with a 2C opener's minimum never lowered.
 const endLimCache = new Map();
+const ROLL_LIMX = 0, ROLL_PMIN = 256;
 function endLimits(auction, seat, vul) {
-  const key = (vul || '') + ':' + seat + ':' + auction.map(a => a.by + a.call).join(' ') + ':' + JSON.stringify([globalThis.BID_OFF, globalThis.BID_K]); // (the bidding's test knobs too)
+  const key = (vul || '') + ':' + seat + ':' + auction.map(a => a.by + a.call).join(' ') + ':' + JSON.stringify([globalThis.BID_OFF, globalThis.BID_K, globalThis.ROLL_LIMX]); // (the bidding's test knobs too)
   let k = endLimCache.get(key);
   if (!k) { k = endLimits0(auction, seat, vul); if (endLimCache.size > 64) endLimCache.clear(); endLimCache.set(key, k); }
   return k;
 }
 function endLimits0(auction, seat, vul) { // js/ddplay.js is loaded with this file in the page, its workers and the server bundle
-  const D = typeof ddAuctionLimits === 'function' ? { ddAuctionLimits, ddEndXpen } : (() => { const req = require; return req('./ddplay.js'); })();
-  const k = D.ddAuctionLimits(auction, seat, vul, true, true);
+  const D = typeof ddAuctionLimits === 'function' ? { ddAuctionLimits, ddEndXpen, DD_LIMX: typeof DD_LIMX !== 'undefined' ? DD_LIMX : null } : (() => { const req = require; return req('./ddplay.js'); })();
+  // (round 36 infer36) ROLL_LIMX: the DD sampler's readings (DD_LIMX) here too, so a hand that stayed silent after
+  // partner's preempt or weak two may hold up to 15 HCP, not 7 (with 7, 60-80% of the real hands misfit: tests/r36-limfit.js)
+  const lx = globalThis.ROLL_LIMX != null ? +globalThis.ROLL_LIMX : ROLL_LIMX;
+  const k = D.ddAuctionLimits(auction, seat, vul, true, true, lx && D.DD_LIMX ? D.DD_LIMX : {});
   // (round 17) a defender's penalty double of the final contract: no trump or HCP minimum from the double (DD_XPEN, DD_XPENH)
   return OFF('endXpen') ? k : D.ddEndXpen(auction, seat, vul, k);
 }
@@ -560,6 +582,7 @@ function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld) { // ld: th
   return { lays, LM };
 }
 function botEndgame(t, seat, rc) {
+  endGave = false;
   const play = t.play, c = t.contract, hands = t.hands;
   const my = remainingHand(hands, play, seat);
   const left = my.length;
@@ -684,7 +707,7 @@ function botEndgame(t, seat, rc) {
   }
   botEndStats.nodes += nodes; botEndStats.lays += n;
   if (nodes >= budget) botEndStats.over++;
-  if (n < 4) return null;
+  if (n < (+globalThis.END_MINL || END_MINL)) { endGave = nodes >= budget; return null; }
   let best = cands.indexOf(rc), bs = best >= 0 ? sc[best] : -1e18;
   for (let i = 0; i < cands.length; i++) if (sc[i] > bs + 1e-9) { bs = sc[i]; best = i; }
   return cands[best];

@@ -22,8 +22,6 @@ function dealInfo(cards) {
   return { hcp: hcp(cards), L, long: ls[0], bal: ls[3] >= 2 && (ls[0] <= 4 || (ls[0] === 5 && ls[1] === 3)) };
 }
 function dealFit(a, b) { return Math.max(...SUITS.map(s => a.L[s] + b.L[s])); }
-// seats from the dealer round to (not including) seat
-function dealSeatsBefore(dealer, seat) { const r = []; for (let s = dealer; s !== seat; s = nextSeat(s)) r.push(s); return r; }
 // the first seat from the dealer with an opening bid (12+ HCP), or null
 function dealOpener(i, dealer) { let s = dealer; for (let k = 0; k < 4; k++, s = nextSeat(s)) if (i[s].hcp >= 12) return s; return null; }
 

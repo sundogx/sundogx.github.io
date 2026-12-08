@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bridge</title>
-<script src="config.js"></script>
-<script>const API_BASE = (window.BRIDGE_API || '').replace(/\/+$/, '');</script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e5a44">
 <link rel="icon" href="icon-192.png">
@@ -149,6 +147,10 @@
 
 <div id="modalRoot"></div>
 
+<!-- feature: load36: the game server's address (config.js) is read here with the other scripts, not in <head>: a blocking script there held
+     the first paint back one round trip (on a slow phone the home page shows ~0.6 s sooner). Only the scripts below use it. -->
+<script src="config.js"></script>
+<script>const API_BASE = (window.BRIDGE_API || '').replace(/\/+$/, '');</script>
 <script src="js/min/engine.js"></script>
 <script src="js/min/par.js"></script>
 <script src="js/min/bidding.js"></script>

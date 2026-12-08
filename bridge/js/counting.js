@@ -17,7 +17,6 @@ const CT = {
 const CT_LENS = [['short', '3-5 tricks', 3, 5], ['mid', '5-8 tricks', 5, 8], ['long', '8-11 tricks', 8, 11]];
 const CT_KINDS = [['any', 'Any contract'], ['suit', 'Suit contracts'], ['nt', 'Notrump']];
 const CT_HCP = { A: 4, K: 3, Q: 2, J: 1 };
-const ctRank = r => (r === 'T' ? '10' : r);
 const ctCount = (cards, s) => cards.filter(c => c[0] === s).length;
 const ctPts = cards => cards.reduce((n, c) => n + (CT_HCP[c[1]] || 0), 0);
 
@@ -97,7 +96,7 @@ function ctQuestions(d, tricks, rand = Math.random) {
     if (!hc.length) continue;
     const a = ctPts(hc);
     extra.push({ id: 'hcp', seat: def, text: `How many high-card points has ${SEAT_NAME[def]} shown in the play?`, ans: a, max: Math.min(37, 40 - ctPts(H.S) - ctPts(H.N)),
-      why: `${SEAT_NAME[def]} has played ${hc.map(c => sy(c[0]) + ctRank(c[1])).join(' ')}: <b>${a}</b> point${a === 1 ? '' : 's'}.` });
+      why: `${SEAT_NAME[def]} has played ${hc.map(c => sy(c[0]) + rankLabel(c[1])).join(' ')}: <b>${a}</b> point${a === 1 ? '' : 's'}.` });
   }
   while (qs.length < 3 && extra.length) qs.push(extra.splice(Math.floor(rand() * extra.length), 1)[0]);
   return qs;
@@ -232,12 +231,12 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') { //
 
 const CT_POS = { N: 'n', E: 'e', S: 's', W: 'w' };
 function ctTrickHTML(t, n) {
-  const cell = s => { const pc = t.cards.find(x => x.seat === s); return `<div class="ct-c ct-${CT_POS[s]}${t.leader === s ? ' ct-lead' : ''}${t.win === s ? ' ct-win' : ''}" aria-label="${SEAT_NAME[s]}${pc ? ' ' + ctRank(pc.card[1]) + ' of ' + ({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[pc.card[0]] : ''}"><span class="ct-seat">${s}</span>${pc ? `<b>${ctSuit(pc.card[0])}${ctRank(pc.card[1])}</b>` : ''}</div>`; };
+  const cell = s => { const pc = t.cards.find(x => x.seat === s); return `<div class="ct-c ct-${CT_POS[s]}${t.leader === s ? ' ct-lead' : ''}${t.win === s ? ' ct-win' : ''}" aria-label="${SEAT_NAME[s]}${pc ? ' ' + rankLabel(pc.card[1]) + ' of ' + ({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[pc.card[0]] : ''}"><span class="ct-seat">${s}</span>${pc ? `<b>${ctSuit(pc.card[0])}${rankLabel(pc.card[1])}</b>` : ''}</div>`; };
   return `<div class="ct-trick" role="group" aria-label="Trick ${n}">${cell('N')}${cell('W')}<div class="ct-mid">${n}</div>${cell('E')}${cell('S')}</div>`;
 }
 function ctRowHTML(t, n) {
   const order = [0, 1, 2, 3].map(i => t.cards[i]);
-  return `<tr><td>${n}</td>${order.map(x => `<td class="${x.seat === t.win ? 'ct-won' : ''}">${x.seat} ${ctSuit(x.card[0])}${ctRank(x.card[1])}</td>`).join('')}</tr>`;
+  return `<tr><td>${n}</td>${order.map(x => `<td class="${x.seat === t.win ? 'ct-won' : ''}">${x.seat} ${ctSuit(x.card[0])}${rankLabel(x.card[1])}</td>`).join('')}</tr>`;
 }
 function ctRemaining(seat, upto) {
   const used = new Set(); CT.d.tricks.slice(0, upto).forEach(t => t.cards.forEach(x => used.add(x.card)));

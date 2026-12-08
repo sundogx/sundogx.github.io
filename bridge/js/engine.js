@@ -151,9 +151,7 @@ function legalCalls(dealer, auction) {
   }
   return calls;
 }
-function isLegalCall(dealer, auction, call) {
-  return legalCalls(dealer, auction).includes(call);
-}
+function isLegalCall(dealer, auction, call) { return legalCalls(dealer, auction).includes(call); }
 function finalContract(auction) {
   const lb = lastBid(auction);
   if (!lb) return null; // passed out
@@ -174,8 +172,7 @@ function contractText(c) {
 }
 function callText(call) {
   if (call === 'P') return 'Pass';
-  if (call === 'X') return 'X';
-  if (call === 'XX') return 'XX';
+  if (call === 'X' || call === 'XX') return call;
   return call[0] + SYM[call[1]];
 }
 
@@ -197,14 +194,12 @@ function playedCards(play) {
   return set;
 }
 // card -> 0..51 from its two character codes (-1 for anything else), and a scratch table of the cards played
-const CARD_SUIT_IX = new Int8Array(128).fill(-1), CARD_RANK_IX = new Int8Array(128).fill(-1);
-SUITS.forEach((s, i) => { CARD_SUIT_IX[s.charCodeAt(0)] = i; });
-[...RANKS].forEach((r, i) => { CARD_RANK_IX[r.charCodeAt(0)] = i; });
+const CARD_SUIT_IX = new Int8Array(128).fill(-1); SUITS.forEach((s, i) => { CARD_SUIT_IX[s.charCodeAt(0)] = i; });
 const cardIx = c => {
   if (typeof c !== 'string' || c.length !== 2) return -1;
   const a = c.charCodeAt(0), b = c.charCodeAt(1);
-  if (a > 127 || b > 127 || CARD_SUIT_IX[a] < 0 || CARD_RANK_IX[b] < 0) return -1;
-  return CARD_SUIT_IX[a] * 13 + CARD_RANK_IX[b];
+  if (a > 127 || b > 127 || CARD_SUIT_IX[a] < 0 || RANK_CC[b] < 0) return -1;
+  return CARD_SUIT_IX[a] * 13 + RANK_CC[b];
 };
 const playedMark = new Uint8Array(52);
 function remainingHand(hands, play, seat) { // = hands[seat] less playedCards(play), without building a Set (speed)
@@ -223,9 +218,7 @@ function currentTrick(play) {
   const t = play.tricks[play.tricks.length - 1];
   return t && t.cards.length < 4 ? t : null;
 }
-function completedTricks(play) {
-  return play.tricks.filter(t => t.cards.length === 4);
-}
+function completedTricks(play) { return play.tricks.filter(t => t.cards.length === 4); }
 function playTurn(play, contract) {
   const t = play.tricks[play.tricks.length - 1];
   if (!t) return nextSeat(contract.declarer);
@@ -308,7 +301,7 @@ function toImps(diff) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  SEATS, SUITS, STRAINS, RANKS, SYM, SEAT_NAME, nextSeat, partnerOf, sideOf, sameSide, suitOf, rankOf,
+  SEATS, SUITS, STRAINS, RANKS, SYM, SEAT_NAME, nextSeat, partnerOf, sideOf, sameSide, suitOf, rankOf, rankLabel,
   boardDealer, boardVul, isVul, sortHand, deal, seededRand, hcp, suitLengths, bidValue, lastBid, lastNonPass,
   auctionTurn, auctionOver, legalCalls, isLegalCall, finalContract, contractText, callText,
   trickWinner, playedCards, remainingHand, currentTrick, completedTricks, playTurn, legalPlays,

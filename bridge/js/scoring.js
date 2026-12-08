@@ -15,7 +15,6 @@
 // Loaded before app.js; uses app.js / explorer.js helpers (contractHTML, rowsHTML, bxOpenScreen) at run time.
 const SQ = { on: false, kind: 'mixed', tab: 'practice', p: null, qi: 0, phase: 'idle', fromTable: false }; // phase 'ask' | 'done'
 const SQ_KINDS = [['mixed', 'Mixed'], ['score', 'Contract scores'], ['dbl', 'Doubled contracts'], ['imps', 'IMPs'], ['mp', 'Matchpoints'], ['hand', 'Points and losers']];
-const SQ_STRAINS = ['C', 'D', 'H', 'S', 'N'];
 const SQ_WORD = { C: 'clubs', D: 'diamonds', H: 'hearts', S: 'spades', N: 'notrump' };
 const SQ_HCP = { A: 4, K: 3, Q: 2, J: 1 };
 const sqPick = (rand, w) => { // w: [[value, weight], ...]
@@ -32,12 +31,11 @@ const sqC = (level, strain, declarer, doubled = 0) => ({ level, strain, declarer
 const sqContract = c => (typeof contractHTML === 'function' ? contractHTML(c) : `${c.level}${sqSuit(c.strain)}${c.doubled === 2 ? 'XX' : c.doubled ? 'X' : ''} by ${SEAT_NAME[c.declarer]}`);
 const sqResult = (c, tricks) => { const d = tricks - c.level - 6; return d === 0 ? 'made exactly' : d > 0 ? `made with ${d} overtrick${d > 1 ? 's' : ''}` : `down ${-d}`; };
 const sqVulWord = v => v === 'None' ? 'Nobody vulnerable' : v === 'Both' ? 'Both vulnerable' : v === 'NS' ? 'N-S vulnerable' : 'E-W vulnerable';
-const sqDeclVul = (c, vul) => vul === 'Both' || (vul === 'NS' && (c.declarer === 'N' || c.declarer === 'S')) || (vul === 'EW' && (c.declarer === 'E' || c.declarer === 'W'));
 
 // ---- The score, step by step (pure; tests/scoringtest.js checks the total against engine.js scoreContract) ----
 // [{ text, pts }] for declarer's side (undertricks negative), and the total.
 function sqParts(c, tricks, vul) {
-  const v = sqDeclVul(c, vul), need = c.level + 6, dbl = c.doubled || 0, vw = v ? 'vulnerable' : 'not vulnerable';
+  const v = isVul(vul, c.declarer), need = c.level + 6, dbl = c.doubled || 0, vw = v ? 'vulnerable' : 'not vulnerable';
   const mult = dbl === 2 ? 4 : dbl === 1 ? 2 : 1, xw = dbl === 2 ? 'redoubled' : 'doubled', parts = [];
   if (tricks >= need) {
     const per = c.strain === 'C' || c.strain === 'D' ? 20 : 30;
@@ -66,7 +64,7 @@ const sqPartsHTML = (P, who = "Declarer's side") => `<table class="bp-cmp sq-par
 // ---- Contract scores ----
 function sqContractQ(rand, doubled) {
   const level = doubled ? sqPick(rand, [[1, 6], [2, 16], [3, 18], [4, 22], [5, 18], [6, 8], [7, 3]]) : sqPick(rand, [[1, 12], [2, 16], [3, 18], [4, 24], [5, 10], [6, 8], [7, 3]]);
-  const strain = SQ_STRAINS[sqInt(rand, 0, 4)], declarer = SEATS[sqInt(rand, 0, 3)], vul = ['None', 'NS', 'EW', 'Both'][sqInt(rand, 0, 3)];
+  const strain = STRAINS[sqInt(rand, 0, 4)], declarer = SEATS[sqInt(rand, 0, 3)], vul = ['None', 'NS', 'EW', 'Both'][sqInt(rand, 0, 3)];
   const dbl = doubled ? (rand() < 0.75 ? 1 : 2) : (rand() < 0.1 ? 1 : 0);
   const offs = doubled ? [[-4, 3], [-3, 8], [-2, 18], [-1, 25], [0, 22], [1, 16], [2, 6]] : [[-3, 2], [-2, 5], [-1, 12], [0, 30], [1, 22], [2, 10], [3, 4]];
   let tricks;
@@ -76,7 +74,7 @@ function sqContractQ(rand, doubled) {
   return {
     kind: doubled ? 'dbl' : 'score', ans: P.total,
     text: `${sqContract(c)}, ${sqVulWord(vul)}. Declarer takes ${tricks} trick${tricks === 1 ? '' : 's'}. <b>What do ${side} score?</b> (minus when the contract fails)`,
-    why: `${sqContract(c)} ${sqResult(c, tricks)}, declarer ${sqDeclVul(c, vul) ? 'vulnerable' : 'not vulnerable'}:` + sqPartsHTML(P, side),
+    why: `${sqContract(c)} ${sqResult(c, tricks)}, declarer ${isVul(vul, c.declarer) ? 'vulnerable' : 'not vulnerable'}:` + sqPartsHTML(P, side),
     data: { c, tricks, vul },
   };
 }
@@ -86,7 +84,7 @@ function sqContractQ(rand, doubled) {
 // sometimes higher or lower, or E-W compete/sacrifice) and takes a trick more or less now and then.
 function sqBoard(rand) {
   const vul = ['None', 'NS', 'EW', 'Both'][sqInt(rand, 0, 3)];
-  const sNS = SQ_STRAINS[sqInt(rand, 0, 4)], sEW = ['C', 'D', 'H', 'S'].filter(s => s !== sNS)[sqInt(rand, 0, 2)];
+  const sNS = STRAINS[sqInt(rand, 0, 4)], sEW = ['C', 'D', 'H', 'S'].filter(s => s !== sNS)[sqInt(rand, 0, 2)];
   const tNS = sqPick(rand, [[7, 2], [8, 4], [9, 6], [10, 7], [11, 4], [12, 2]]), dNS = rand() < 0.5 ? 'S' : 'N';
   const hi = sqPick(rand, [[0, 4], [1, 3], [-1, 1]]); // how high the field tends to bid compared with the tricks there
   return { vul, sNS, sEW, tNS, dNS, hi };
@@ -95,7 +93,7 @@ function sqTable(rand, b) {
   const t = Math.max(0, Math.min(13, b.tNS + sqPick(rand, [[0, 6], [1, 1], [-1, 2]])));
   const lNS = Math.max(1, Math.min(7, b.tNS - 6 + b.hi + sqPick(rand, [[0, 5], [-1, 2], [-2, 1], [1, 1]])));
   // E-W compete or sacrifice over N-S's contract (outbidding it) now and then, but never more than 3 down
-  const lEW = Math.min(7, lNS + (SQ_STRAINS.indexOf(b.sEW) > SQ_STRAINS.indexOf(b.sNS) ? 0 : 1)), tEW = 13 - t;
+  const lEW = Math.min(7, lNS + (STRAINS.indexOf(b.sEW) > STRAINS.indexOf(b.sNS) ? 0 : 1)), tEW = 13 - t;
   if (b.tNS <= 10 && lEW + 6 - tEW <= 3 && rand() < 0.2) {
     const c = sqC(lEW, b.sEW, rand() < 0.5 ? 'E' : 'W', tEW < lEW + 6 && rand() < 0.7 ? 1 : 0);
     return { c, tricks: tEW, ns: -scoreContract(c, tEW, b.vul) };
@@ -163,15 +161,12 @@ function sqSuitLosers(ranks) { // ranks of one suit, highest first ('AKT3' etc.)
   if (n === 2) return 2 - (top.includes('A') ? 1 : 0) - (top.includes('K') ? 1 : 0); // AK 0; Ax, Kx, AQ, KQ 1; Qx, xx 2
   return 3 - ['A', 'K', 'Q'].filter(r => top.includes(r)).length;
 }
-const SQ_ORDER = 'AKQJT98765432';
-function sqSuitRanks(cards, s) { return cards.filter(c => c[0] === s).map(c => c[1]).sort((a, b) => SQ_ORDER.indexOf(a) - SQ_ORDER.indexOf(b)).join(''); }
-function sqLosers(cards) { return ['S', 'H', 'D', 'C'].reduce((n, s) => n + sqSuitLosers(sqSuitRanks(cards, s)), 0); }
-const sqPts = cards => cards.reduce((n, c) => n + (SQ_HCP[c[1]] || 0), 0);
-const sqRk = r => r === 'T' ? '10' : r;
+function sqSuitRanks(cards, s) { return cards.filter(c => c[0] === s).map(c => c[1]).sort((a, b) => RANKS.indexOf(b) - RANKS.indexOf(a)).join(''); }
+function sqLosers(cards) { return SUITS.reduce((n, s) => n + sqSuitLosers(sqSuitRanks(cards, s)), 0); }
 function sqLoserWhy(cards) {
-  return ['S', 'H', 'D', 'C'].map(s => {
+  return SUITS.map(s => {
     const r = sqSuitRanks(cards, s), l = sqSuitLosers(r);
-    return `${sqSuit(s)} ${r ? [...r].map(sqRk).join('') : '–'}: ${l}`;
+    return `${sqSuit(s)} ${r ? [...r].map(rankLabel).join('') : '–'}: ${l}`;
   }).join(', ');
 }
 function sqHandQ(rand) {
@@ -181,12 +176,12 @@ function sqHandQ(rand) {
     hands = deal(rand);
     if (!two) break;
     const S = hands.S, N = hands.N, len = s => S.filter(c => c[0] === s).length + N.filter(c => c[0] === s).length;
-    const best = ['S', 'H', 'D', 'C'].map(s => [s, len(s)]).sort((a, b) => b[1] - a[1] || 'SHDC'.indexOf(a[0]) - 'SHDC'.indexOf(b[0]))[0];
+    const best = SUITS.map(s => [s, len(s)]).sort((a, b) => b[1] - a[1] || 'SHDC'.indexOf(a[0]) - 'SHDC'.indexOf(b[0]))[0];
     const ex = 24 - sqLosers(S) - sqLosers(N);
-    if (best[1] >= 8 && ex >= 6 && ex <= 13 && sqPts(S) + sqPts(N) >= 18) { fit = best[0]; break; }
+    if (best[1] >= 8 && ex >= 6 && ex <= 13 && hcp(S) + hcp(N) >= 18) { fit = best[0]; break; }
   }
   const S = hands.S, LS = sqLosers(S), qs = [
-    { kind: 'hand', ans: sqPts(S), max: 37, text: '<b>How many high-card points do you hold?</b> (A 4, K 3, Q 2, J 1)', why: `${['A', 'K', 'Q', 'J'].map(r => [r, S.filter(c => c[1] === r).length]).filter(x => x[1]).map(([r, n]) => `${n} × ${r} = ${n * SQ_HCP[r]}`).join(', ') || 'no honours'}: <b>${sqPts(S)}</b>.` },
+    { kind: 'hand', ans: hcp(S), max: 37, text: '<b>How many high-card points do you hold?</b> (A 4, K 3, Q 2, J 1)', why: `${['A', 'K', 'Q', 'J'].map(r => [r, S.filter(c => c[1] === r).length]).filter(x => x[1]).map(([r, n]) => `${n} × ${r} = ${n * SQ_HCP[r]}`).join(', ') || 'no honours'}: <b>${hcp(S)}</b>.` },
     { kind: 'hand', ans: LS, max: 12, text: `<b>How many losers does your hand have by the losing trick count?</b> Count only each suit's top three cards: each missing ace, king or queen is a loser, but a singleton has at most 1 and a doubleton at most 2.`, why: `${sqLoserWhy(S)}: <b>${LS}</b>.` },
   ];
   if (fit) {
@@ -406,7 +401,7 @@ function padState() {
 // The saved pad made safe: bad entries are dropped (pure; tests/scoringtest.js)
 function padClean(P) {
   const okC = c => c === null || (c && typeof c === 'object' && Number.isInteger(c.level) && c.level >= 1 && c.level <= 7
-    && SQ_STRAINS.includes(c.strain) && SEATS.includes(c.declarer) && [0, 1, 2, undefined].includes(c.doubled));
+    && STRAINS.includes(c.strain) && SEATS.includes(c.declarer) && [0, 1, 2, undefined].includes(c.doubled));
   const okH = h => h == null || (h && typeof h === 'object' && (h.side === 'NS' || h.side === 'EW') && (h.pts === 100 || h.pts === 150) && typeof h.what === 'string');
   if (!P || typeof P !== 'object' || !Array.isArray(P.log)) return { mode: 'rubber', honours: false, log: [] };
   const log = P.log.filter(e => e && typeof e === 'object' && Number.isFinite(e.board) && okC(e.contract) && okH(e.hon)
@@ -436,7 +431,7 @@ function padRender() {
       <p class="sq-dealer"><b>Deal ${n.board}${chicago ? ` (${set.pos + 1} of 4)` : ''}:</b> ${SEAT_NAME[n.dealer]} deals, ${sqVulWord(n.vul).toLowerCase().replace(/^n-s|^e-w/, m => m.toUpperCase())}.</p>
       <div class="sq-padrow"><span class="lbl">Declarer</span>${SEATS.map(x => btn('data-paddecl', x, x, d.decl === x, SEAT_NAME[x])).join('')}</div>
       <div class="sq-padrow"><span class="lbl">Level</span>${[1, 2, 3, 4, 5, 6, 7].map(l => btn('data-padlevel', l, l, d.level === l)).join('')}</div>
-      <div class="sq-padrow"><span class="lbl">Strain</span>${SQ_STRAINS.map(x => btn('data-padstrain', x, sqSuit(x), d.strain === x, SQ_WORD[x])).join('')}</div>
+      <div class="sq-padrow"><span class="lbl">Strain</span>${STRAINS.map(x => btn('data-padstrain', x, sqSuit(x), d.strain === x, SQ_WORD[x])).join('')}</div>
       <div class="sq-padrow"><span class="lbl">Double</span>${btn('data-paddbl', 1, 'X', d.dbl === 1, 'Doubled')}${btn('data-paddbl', 2, 'XX', d.dbl === 2, 'Redoubled')}</div>
       <div class="sq-padrow"><span class="lbl">Result</span>${res}</div>${hon}
       <div class="row sq-padgo"><button type="submit" class="btn primary"${d.level && d.strain ? '' : ' disabled'}>Add deal</button><button type="button" class="btn" data-padpass="1">Passed out</button></div>

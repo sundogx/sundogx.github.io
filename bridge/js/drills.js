@@ -425,9 +425,9 @@ function drClick(e) {
 // table). The call becomes a problem when the robots' call does better both ways: against the contract you really
 // reached, and with the robots bidding on after your call (so a partner's later slip isn't pinned on you). The loss is
 // in IMPs against the contract reached at the table. The DD table is kept with the problem (20 hex digits).
-const DR_DDS = ['N', 'E', 'S', 'W'], DR_DDST = ['N', 'S', 'H', 'D', 'C'];
-const drDDPack = t => DR_DDS.map(d => DR_DDST.map(st => (t[d][st] | 0).toString(16)).join('')).join('');
-const drDDUnpack = p => { const t = {}; DR_DDS.forEach((d, i) => { t[d] = {}; DR_DDST.forEach((st, j) => { t[d][st] = parseInt(p[i * 5 + j], 16); }); }); return t; };
+const DR_DDST = ['N', 'S', 'H', 'D', 'C'];
+const drDDPack = t => SEATS.map(d => DR_DDST.map(st => (t[d][st] | 0).toString(16)).join('')).join('');
+const drDDUnpack = p => { const t = {}; SEATS.forEach((d, i) => { t[d] = {}; DR_DDST.forEach((st, j) => { t[d][st] = parseInt(p[i * 5 + j], 16); }); }); return t; };
 const drDDScore = (c, dd, vul) => c ? scoreNS(c, dd[c.declarer][c.strain], vul) : 0;
 const drSign = seat => seat === 'N' || seat === 'S' ? 1 : -1;
 const drBidNeedsCheck = r => !!(r && r.h && Array.isArray(r.h.auction) && r.h.hands && r.h.hands[r.seat] && r.h.hands[r.seat].length === 13

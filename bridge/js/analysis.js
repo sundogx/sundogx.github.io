@@ -317,8 +317,8 @@ function onReviewUpdate() { // redraw the open hand record's play table (at most
 
 // ---------- PBN export ----------
 function pbnBoard(h, t) {
-  const pbnHand = cards => ['S', 'H', 'D', 'C'].map(su => cards.filter(c => c[0] === su).sort((a, b) => rankOf(b) - rankOf(a)).map(c => c[1]).join('')).join('.');
-  const order = [h.dealer, nextSeat(h.dealer), partnerOf(h.dealer), nextSeat(partnerOf(h.dealer))];
+  const pbnHand = cards => SUITS.map(su => sortHand(cards).filter(c => c[0] === su).map(c => c[1]).join('')).join('.');
+  const from = s => [0, 1, 2, 3].map(i => SEATS[(SEATS.indexOf(s) + i) % 4]), order = from(h.dealer);
   const vul = { None: 'None', NS: 'NS', EW: 'EW', Both: 'All' }[h.vul];
   const d = new Date();
   const name = s => { const o = t.seats[s]; return o ? (o.kind === 'robot' ? 'Robot' : o.name) : ''; };
@@ -334,8 +334,7 @@ function pbnBoard(h, t) {
   const calls = h.auction.map(a => a.call === 'P' ? 'Pass' : a.call.replace('N', 'NT'));
   for (let i = 0; i < calls.length; i += 4) L.push(calls.slice(i, i + 4).join(' '));
   if (h.contract && h.tricks && h.tricks.length) {
-    const lead = nextSeat(h.contract.declarer);
-    const cols = [lead, nextSeat(lead), partnerOf(lead), nextSeat(partnerOf(lead))];
+    const lead = nextSeat(h.contract.declarer), cols = from(lead);
     L.push(`[Play "${lead}"]`);
     h.tricks.forEach(tr => L.push(cols.map(s => { const pc = tr.cards.find(x => x.seat === s); return pc ? pc.card : '-'; }).join(' ')));
     if (h.tricks.length < 13) L.push('*');
@@ -351,7 +350,7 @@ function pbnBoard(h, t) {
 function recordDocHTML(h, t) {
   const col = s => (s === 'H' || s === 'D') ? '#c62828' : '#000';
   const sym = s => `<span style="color:${col(s)}">${SYM[s]}</span>`;
-  const handHTML = s => `<b>${SEAT_NAME[s]}</b><br>${['S', 'H', 'D', 'C'].map(su => sym(su) + ' ' + (h.hands[s].filter(c => c[0] === su).sort((a, b) => rankOf(b) - rankOf(a)).map(c => rankLabel(c[1])).join(' ') || '–')).join('<br>')}`;
+  const handHTML = s => `<b>${SEAT_NAME[s]}</b><br>${SUITS.map(su => sym(su) + ' ' + (sortHand(h.hands[s]).filter(c => c[0] === su).map(c => rankLabel(c[1])).join(' ') || '–')).join('<br>')}`;
   const callHTML = c => c === 'P' ? 'Pass' : c === 'X' ? '<span style="color:#c62828">X</span>' : c === 'XX' ? '<span style="color:#1f5fae">XX</span>' : c[0] + sym(c[1]);
   const order = ['W', 'N', 'E', 'S'];
   const cells = []; for (let i = 0; i < order.indexOf(h.dealer); i++) cells.push('');
@@ -367,9 +366,9 @@ function recordDocHTML(h, t) {
     const par = parScore(en.table, h.vul); if (par) dd += `<p>Par: ${esc(par.text)}, N-S ${par.scoreNS > 0 ? '+' : ''}${par.scoreNS}</p>`;
   }
   let play = '';
-  if (h.tricks && h.tricks.length && h.contract) play = `<h3>Play</h3><table class="grid"><tr><th>Trick</th>${['N', 'E', 'S', 'W'].map(s => `<th>${s}</th>`).join('')}</tr>${h.tricks.map((tr, k) => {
+  if (h.tricks && h.tricks.length && h.contract) play = `<h3>Play</h3><table class="grid"><tr><th>Trick</th>${SEATS.map(s => `<th>${s}</th>`).join('')}</tr>${h.tricks.map((tr, k) => {
     const w = tr.cards.length === 4 ? trickWinner(tr, h.contract.strain) : null;
-    return `<tr><td>${k + 1}</td>${['N', 'E', 'S', 'W'].map(s => { const pc = tr.cards.find(x => x.seat === s); return `<td>${pc ? (s === w ? '<b><u>' : '') + sym(pc.card[0]) + rankLabel(pc.card[1]) + (s === w ? '</u></b>' : '') : ''}</td>`; }).join('')}</tr>`;
+    return `<tr><td>${k + 1}</td>${SEATS.map(s => { const pc = tr.cards.find(x => x.seat === s); return `<td>${pc ? (s === w ? '<b><u>' : '') + sym(pc.card[0]) + rankLabel(pc.card[1]) + (s === w ? '</u></b>' : '') : ''}</td>`; }).join('')}</tr>`;
   }).join('')}</table><p style="font-size:10pt">The underlined card won each trick.</p>`;
   const title = `Board ${h.board}${t && t.name ? ' · ' + esc(t.name) : ''}`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title><style>

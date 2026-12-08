@@ -35,7 +35,7 @@ function modal(html, bare) { // bare: a question with its own answer buttons (on
     else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
   });
   openRecord = null; replayDraw = null;
-  const b = m.querySelector('button:not(.mclose):not(:disabled):not([tabindex="-1"])') || m.querySelector('button'); if (b) b.focus({ preventScroll: true });
+  (m.querySelector('button:not(.mclose):not(:disabled):not([tabindex="-1"])') || m.querySelector('button'))?.focus({ preventScroll: true });
   return m;
 }
 function showLastTrick() {
@@ -225,7 +225,7 @@ function startReplay(h, scroll) {
       else if (a === 'fwd') step = Math.min(flat.length, step + 1); else if (a === 'back') step = Math.max(0, step - 1);
       else if (a === 'trickfwd') step = Math.min(flat.length, (Math.floor(step / 4) + 1) * 4);
       else if (a === 'trickback') step = Math.max(0, (Math.ceil(step / 4) - 1) * 4);
-      draw(); const nb = box.querySelector(`[data-rp="${a}"]`); if (nb) nb.focus();
+      draw(); box.querySelector(`[data-rp="${a}"]`)?.focus();
     }));
   };
   step = typeof PlayFrom !== 'undefined' ? PlayFrom.startStep(h) : 0; /* feature: playfrom */ draw();
@@ -425,7 +425,7 @@ function swResume() { // after that reload
 // ----- "More" menu on phones -----
 const drawerMode = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
 function syncSideInert() { $('side').inert = drawerMode.matches && !$('side').classList.contains('open'); }
-function setSide(open) { $('side').classList.toggle('open', open); $('sideBtn').setAttribute('aria-expanded', open); syncSideInert(); if (open) { const t = $('side').querySelector('[aria-selected=true]'); if (t) t.focus(); } else $('sideBtn').focus(); recheckUnread(); }
+function setSide(open) { $('side').classList.toggle('open', open); $('sideBtn').setAttribute('aria-expanded', open); syncSideInert(); if (open) $('side').querySelector('[aria-selected=true]')?.focus(); else $('sideBtn').focus(); recheckUnread(); }
 // turned upright the sidebar sits under the table again: close the drawer so turning back doesn't reopen it
 drawerMode.addEventListener('change', () => { if (!drawerMode.matches && $('side').classList.contains('open')) { $('side').classList.remove('open'); $('sideBtn').setAttribute('aria-expanded', 'false'); } syncSideInert(); }); syncSideInert();
 // the open drawer has no backdrop: a tap on the table beside it closes the drawer (and does nothing else)
@@ -444,7 +444,7 @@ $('sideBtn').addEventListener('click', () => {
   if (drawerMode.matches) { if (!$('side').classList.contains('open') && $('sideBtn').classList.contains('unread')) { tabAuto = false; selectTab('chat'); } setSide(!$('side').classList.contains('open')); return; }
   // phone held upright: the sidebar is below the table, so the button takes you to the chat
   tabAuto = false; selectTab('chat'); $('side').scrollIntoView({ block: 'start' }); recheckUnread();
-  if (kbdNav) { const t = $('side').querySelector('[aria-selected=true]'); if (t) t.focus({ preventScroll: true }); } // a11y25: the keyboard's focus follows to the chat (Tab then reaches its box)
+  if (kbdNav) $('side').querySelector('[aria-selected=true]')?.focus({ preventScroll: true }); // a11y25: the keyboard's focus follows to the chat (Tab then reaches its box)
 });
 $('sideClose').addEventListener('click', () => setSide(false));
 $('moreBtn').addEventListener('click', () => {
@@ -693,7 +693,7 @@ document.addEventListener('keydown', e => {
       let i = order.indexOf(selCard);
       i = i < 0 ? (k === 'ArrowRight' ? 0 : order.length - 1) : (i + (k === 'ArrowRight' ? 1 : -1) + order.length) % order.length;
       selCard = order[i]; renderHand(); renderFelt(); e.preventDefault();
-      const cb = document.querySelector(`#tableView [data-play="${selCard}"]`); if (cb) cb.focus({ preventScroll: true }); // a11y25: screen readers hear the card picked
+      document.querySelector(`#tableView [data-play="${selCard}"]`)?.focus({ preventScroll: true }); // a11y25: screen readers hear the card picked
       return;
     }
     // A focused card uses its button click. Enter on another control belongs to that control.
@@ -982,7 +982,7 @@ $('createBtn').addEventListener('click', async () => {
   try {
     const r = await api('/api/tables', { secret: me.secret, name: me.name, tableName: $('tableName').value.trim(), priv: $('privateChk').checked, match: $('matchChk').checked });
     openOnline(r.code);
-  } catch (e) { toast(e.serverMsg ? e.serverMsg : 'Could not open the table. Check your connection and try again.'); }
+  } catch (e) { toast(e.serverMsg || 'Could not open the table. Check your connection and try again.'); }
   finally { btn.disabled = false; }
 });
 $('joinCodeBtn').addEventListener('click', () => {

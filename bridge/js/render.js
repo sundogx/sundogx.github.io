@@ -237,7 +237,7 @@ const feltObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => 
   feltRO = feltMeasure();
   if (T && feltGUsed && !sameG(feltRO, feltGUsed)) renderFelt();
 }) : null;
-if (feltObs) feltObs.observe($('felt'));
+feltObs?.observe($('felt'));
 function feltGeom() {
   if (feltG) return feltG;
   return feltG = feltGUsed = feltObs ? feltRO || { innerW: 346, h: 446, colW: 88.4062, topW: 219.60000610351562 } /* a 390x844 phone */ : feltMeasure();
@@ -283,7 +283,7 @@ function seatBlock(t, seat, where, seatParts) {
     }
   }
   const topMax = where === 'top' ? ` style="max-width:${Math.max(160, Math.round(feltGeom().topW))}px"` : ''; // clear of the board box
-  if (seatParts) seatParts.push({ parts, backs });
+  seatParts?.push({ parts, backs });
   return `<div class="pos-${where}"><div class="seat"${topMax}>${seatParts ? '' : parts.join('')}</div></div>`;
 }
 // ACBL Alert Procedure, as the robots' explanations map onto it: natural calls and the common conventions
@@ -1011,13 +1011,13 @@ function render() {
   renderTop(); showWatchers(); renderOnline(); renderFelt(); renderHand(); renderBidBox(); renderSide(); tick(); srAnnounce(T);
   if (explanation && !explanation.anchor.isConnected) hideExplain();
   if (bidTooltip && !bidTooltip.anchor.isConnected) hideBidTooltip();
-  if (keep && (!document.activeElement || document.activeElement === document.body)) { const el = document.querySelector(keep); if (el) el.focus({ preventScroll: true }); }
+  if (keep && (!document.activeElement || document.activeElement === document.body)) document.querySelector(keep)?.focus({ preventScroll: true });
   // a11y25: keyboard users whose focus was lost (the card they played, the home screen's button) get it back where the next
   // action is: a card to play, or Next board. Only after a key press, so mouse and touch users see no change.
   if (kbdNav && focusLost() && !$('modalRoot').firstChild && !T.masked) {
     const ts = turnSeat(T), legal = T.phase === 'play' && ts ? myLegal(T, ts) : [];
     const el = T.claim ? $('felt').querySelector('[data-claim="yes"]') : legal.length ? document.querySelector(`#tableView [data-play="${legal.includes(selCard) ? selCard : sortForHand(legal)[0]}"]`) : T.phase === 'done' ? $('tableView').querySelector('[data-next]') : null;
-    if (el) el.focus({ preventScroll: true });
+    el?.focus({ preventScroll: true });
   }
   if (T.daily) Daily.onRender(T); /* feature: daily */
   if (T.challenge && typeof Chal !== 'undefined') Chal.onRender(T); /* feature: challenge */
@@ -1048,12 +1048,7 @@ function render() {
 // who won the trick, the contract and the result. Changes in one short burst (a robot's call and the next turn) are joined
 // into one message, so a fast robot doesn't cut its own words off. A reload or a new table says nothing about the past.
 const srSay = { key: '', calls: 0, cards: 0, phase: '', turn: '', q: [], timer: 0 };
-function clearTableSpeech() {
-  srSay.key = '';
-  srSay.claim = '';
-  srSay.q.length = 0;
-  clearTimeout(srSay.timer);
-}
+function clearTableSpeech() { srSay.key = srSay.claim = ''; srSay.q.length = 0; clearTimeout(srSay.timer); }
 function srAnnounce(t) {
   const el = $('srLive'); if (!el || !t) return;
   const key = t.id + ':' + t.board, nCards = t.play ? t.play.tricks.reduce((n, tr) => n + tr.cards.length, 0) : 0, mine = mySeat(t);
@@ -1073,9 +1068,7 @@ function srAnnounce(t) {
   if (t.auction.length < srSay.calls) srSay.calls = t.auction.length; // undone
   if (t.auction.length > srSay.calls) {
     const descriptions = callDescriptions(t.auction, t.vul);
-    for (let i = srSay.calls; i < t.auction.length; i++) {
-      say.push(spokenAuctionCall(t, t.auction, i, mine, descriptions[i] || {}));
-    }
+    for (let i = srSay.calls; i < t.auction.length; i++) say.push(spokenAuctionCall(t, t.auction, i, mine, descriptions[i] || {}));
   }
   if ((t.phase === 'play' || t.phase === 'done') && srSay.phase === 'auction') say.push(t.contract ? `The contract is ${contractWords(t.contract)}.${t.phase === 'play' ? ` ${who(nextSeat(t.contract.declarer))} to lead.` : ''}` : 'Passed out.');
   if (nCards < srSay.cards) srSay.cards = nCards;
@@ -1092,7 +1085,7 @@ function srAnnounce(t) {
   srSay.claim = ck;
   if (t.phase === 'done' && srSay.phase !== 'done' && !fresh) {
     const h = t.history[t.history.length - 1];
-    if (h && h.contract) { const sc = !mine ? h.scoreNS : sideOf(mine) === 'NS' ? h.scoreNS : -h.scoreNS; say.push(`${contractWords(h.contract)}: ${h.declTricks} tricks for declarer. ${mine ? 'Your side' : 'North-South'} ${sc > 0 ? '+' : ''}${sc}.`); }
+    if (h && h.contract) { const sc = !mine || sideOf(mine) === 'NS' ? h.scoreNS : -h.scoreNS; say.push(`${contractWords(h.contract)}: ${h.declTricks} tricks for declarer. ${mine ? 'Your side' : 'North-South'} ${sc > 0 ? '+' : ''}${sc}.`); }
   }
   if (turn && turn !== srSay.turn) say.push(cue + '.');
   Object.assign(srSay, { key, calls: t.auction.length, cards: nCards, phase: t.phase, turn });
