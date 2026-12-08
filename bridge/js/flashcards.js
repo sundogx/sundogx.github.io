@@ -108,7 +108,7 @@ function startFlashcards() {
   FC.fromTable = bxOpenScreen('flashcards'); FC.on = true;
   fcNew();
 }
-function leaveFlashcards() { FC.on = false; bxCloseScreen('flashcards', FC.fromTable, 'flashBtn'); }
+function leaveFlashcards() { FC.on = false; FC.dealing = null; bxCloseScreen('flashcards', FC.fromTable, 'flashBtn'); }
 function fcPickTopic() {
   const t = FC.stats.topic;
   return t === 'mixed' ? FC_TOPICS[Math.floor(Math.random() * FC_TOPICS.length)][0] : t;

@@ -79,10 +79,12 @@ const BidReview = {
   primed: null,
   prime(t) {
     if (typeof requestIdleCallback !== 'function' || !t || t.phase !== 'play' || t.mini || t.whatIf || !t.hands || !Array.isArray(t.auction) || typeof mySeat !== 'function') return;
-    if (BidReview.primedAu === t.auction && BidReview.primedHands === t.hands) return; // (each render in play: no key built)
-    BidReview.primedAu = t.auction; BidReview.primedHands = t.hands;
+    const qk = (t.id || '') + ':' + t.board + ':' + t.auction.length + ':' + (t.rotated || ''); // (each render in play: no key built)
+    if (BidReview.primedQ === qk) return;
+    BidReview.primedQ = qk;
     if (t.just && t.just.board === t.board) return;
-    const seat = mySeat(t);
+    let seat = mySeat(t);
+    if (t.rotated && t.rotated === t.board && (seat === 'S' || seat === 'N')) seat = seat === 'S' ? 'N' : 'S'; // (as html(): the turned-round seat)
     if (!seat || !Array.isArray(t.hands[seat]) || !t.auction.some(a => a.by === seat)) return;
     const h = { hands: t.hands, dealer: t.dealer, vul: t.vul, auction: t.auction };
     const id = BidReview.rowsKey(h, seat) || seat + t.board + ':' + t.auction.map(a => a.call).join(',');
