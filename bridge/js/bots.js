@@ -83,8 +83,8 @@ function botPlay(t, seat, want) {
 // decision, ROLL_DDC heuristic cards in the budget).
 // Declarer's leads: ROLL_K layouts within ROLL_CARDS (round 39: 800), pool ROLL_POOL, ROLL_NC candidates, margin ROLL_M.
 const ROLL_K = 10, ROLL_CARDS = 800, ROLL_POOL = 64, ROLL_NC = 3, ROLL_M = 0.5, ROLL_MD = 0;
-// Defenders' switches (round 29; round 42: 9 / 900): test knobs ROLL_KD, ROLL_CARDSD, ROLL_POOLD, ROLL_NCD, ROLL_DDD, margin ROLL_MD.
-const ROLL_KD = 9, ROLL_CARDSD = 900, ROLL_POOLD = 64;
+// Defenders' switches (round 29; round 42: 9 / 900; round 52: 16 / 900): test knobs ROLL_KD, ROLL_CARDSD, ROLL_POOLD, ROLL_NCD, ROLL_DDD, margin ROLL_MD.
+const ROLL_KD = 16, ROLL_CARDSD = 900, ROLL_POOLD = 64;
 // (round 32 sw32) Defenders: the fitted switch weights' score against the heuristic's card as a prior, ROLL_PRIOR IMPs a
 // layout a unit (NT / suit; test knobs ROLL_PRN, ROLL_PRS, 0: off).
 const ROLL_PRIOR = { N: 1, S: 1 };
