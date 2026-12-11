@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GoWild Seat Reader
-// @namespace    https://gowild.apps.grok.bot/
-// @version      0.3.7
+// @namespace    https://sundogx.github.io/gowild/
+// @version      0.3.8
 // @description  Reads GoWild fares and seats left from a Frontier flight-select page you already have open, and hands them to the GoWild Finder.
 // @match        https://booking.flyfrontier.com/Flight/*
 // @grant        GM.info
@@ -16,10 +16,7 @@
   var IS_USERSCRIPT = typeof GM !== 'undefined' && GM && typeof GM.info !== 'undefined';
   if (!IS_USERSCRIPT && window.__gowildReader) { window.__gowildReader.rescan(); return; }
   // Only this Finder host may complete the hello handshake and receive results.
-  var FINDER_ALLOW = {
-    'https://sundogx.github.io': 1,
-    'https://gowild.apps.grok.bot': 1
-  };
+  var FINDER_ALLOW = { 'https://sundogx.github.io': 1 };
   var finderOrigin = null;
   var finderWin = null;
   var bindToken = null;
