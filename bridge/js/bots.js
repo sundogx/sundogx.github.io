@@ -228,8 +228,9 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
   const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (vd && (+globalThis.ROLL_CARDSV || ROLL_CARDSV)) || (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (!onDecl ? (+globalThis.ROLL_CARDSFD || ROLL_CARDSFD) : (+globalThis.ROLL_CARDSF || ROLL_CARDSF))) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
-  const E = rollE(onDecl);
-  let per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + (+globalThis.ROLL_DDC || ROLL_DDC) : 4 * left - 1 - pos), lay = ROLL_LAY;
+  const E = onDecl && left <= 9 && globalThis.ROLL_DD == null ? 6 : rollE(onDecl);
+  const ddc = E === 6 ? 12 : (+globalThis.ROLL_DDC || ROLL_DDC);
+  let per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + ddc : 4 * left - 1 - pos), lay = ROLL_LAY;
   let K = warm ? 1 : Math.min((vd && (+globalThis.ROLL_KV || ROLL_KV)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (!onDecl ? (+globalThis.ROLL_KFD || ROLL_KFD) : (+globalThis.ROLL_KF || ROLL_KF))) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
   if (xc.length && !warm) { // ROLL_CX: the extra candidates while the budget still pays for ROLL_CXK layouts
     const pc = per / cands.length, kx = Math.min(K, +globalThis.ROLL_CXK || ROLL_CXK); // (pc: cards a candidate's play-out)
@@ -262,7 +263,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   } else { const h = bpDealer(pool, out, hidden, n0, n1, rand)(); if (!h) return null; lays.push(h); } // (warm-up: one random layout)
   const M = vd ? (globalThis.ROLL_MV != null ? +globalThis.ROLL_MV : ROLL_MV) : rollThird(onDecl, pos) ? (globalThis.ROLL_M3 != null ? +globalThis.ROLL_M3 : ROLL_M3) : pos ? (!onDecl ? (globalThis.ROLL_MFD != null ? +globalThis.ROLL_MFD : ROLL_MFD) : (globalThis.ROLL_MF != null ? +globalThis.ROLL_MF : ROLL_MF)) : onDecl ? (globalThis.ROLL_M != null ? +globalThis.ROLL_M : ROLL_M) : (globalThis.ROLL_MD != null ? +globalThis.ROLL_MD : ROLL_MD);
   if (warm) { rollPick(t, seat, rc, [rc], lays, visible, playedBy, M); return null; }
-  return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior);
+  return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior, E);
 }
 // the cards a hand holds when a play-out's double-dummy finish starts
 function rollE(onDecl) {
@@ -277,7 +278,7 @@ function rollStepVal(S, g, maxV) {
   else { while (r === false && v > 0) { v--; r = S.win(v); } }
   return r === null ? null : v;
 }
-function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) {
+function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null, E0 = null) {
   const play = t.play, c = t.contract, hands = t.hands, onDecl = sameSide(seat, c.declarer);
   const left = remainingHand(hands, play, seat).length, tr0 = currentTrick(play), pos = tr0 ? tr0.cards.length : 0;
   const wu = !!globalThis.ROLL_WARMUP; // (src/warm.js: not counted)
@@ -285,7 +286,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null) 
   const tm0 = bpNow();
   const ri = cands.indexOf(rc);
   const val = cands.map(() => 0);
-  const E = rollE(onDecl), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = (!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT;
+  const E = E0 != null ? E0 : rollE(onDecl), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = E === 6 ? 16000 : ((!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT);
   let nd = 0, guess = -1; // (nodes so far; previous layout's rc DD tricks)
   for (const h of lays) {
     const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
