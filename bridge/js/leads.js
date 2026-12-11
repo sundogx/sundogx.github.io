@@ -175,6 +175,7 @@ function leadPrior(hand, auction, contract, seat, W, vul, art) {
     if (!hand.some(c => c[0] === s)) continue;
     const f = leadFeatures(hand, s, auction, contract, seat, ctx);
     let v = 0; for (let i = 0; i < f.length; i++) v += f[i] * (W[i] || 0);
+    if (W === LEAD_WB.N && ctx.pLen[s] === 3) v += 0.8;
     out[s] = v;
   }
   return out;
