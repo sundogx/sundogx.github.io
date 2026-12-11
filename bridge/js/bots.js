@@ -152,8 +152,8 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
   let cands, prior = null; const xc = [];
-  const vd = !!pos && (onDecl || c.strain === 'N') && left <= ROLL_VMAX && !my.some(x => x[0] === tr0.cards[0].card[0]) && !OFF('rollfol') && !!(globalThis.ROLL_VOID != null ? +globalThis.ROLL_VOID : ROLL_VOID)
-    && String(globalThis.ROLL_VSEL || ROLL_VSEL).includes(c.strain === 'N' ? 'n' : my.some(x => x[0] === c.strain) ? 'r' : 's');
+  const vd = !!pos && left <= ROLL_VMAX && !my.some(x => x[0] === tr0.cards[0].card[0]) && !OFF('rollfol') && !!(globalThis.ROLL_VOID != null ? +globalThis.ROLL_VOID : ROLL_VOID)
+    && (onDecl ? String(globalThis.ROLL_VSEL || ROLL_VSEL).includes(c.strain === 'N' ? 'n' : my.some(x => x[0] === c.strain) ? 'r' : 's') : (c.strain === 'N' || !my.some(x => x[0] === c.strain)));
   if (pos && vd) { // (round 40) declarer's discard or ruff: the heuristic's card against the cheapest ruff that wins, the
     // lowest trump and the lowest card of each other suit (ROLL_NV in all)
     const tt = tr0.cards, tp = c.strain !== 'N' ? c.strain : null, led = tt[0].card[0];
