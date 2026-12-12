@@ -153,7 +153,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   if (OFF(onDecl ? 'rolldecl' : 'rolldef')) return null;
   let cands, prior = null; const xc = [];
   const vd = !!pos && left <= ROLL_VMAX && !my.some(x => x[0] === tr0.cards[0].card[0]) && !OFF('rollfol') && !!(globalThis.ROLL_VOID != null ? +globalThis.ROLL_VOID : ROLL_VOID)
-    && (onDecl ? String(globalThis.ROLL_VSEL || ROLL_VSEL).includes(c.strain === 'N' ? 'n' : my.some(x => x[0] === c.strain) ? 'r' : 's') : (c.strain === 'N' || !my.some(x => x[0] === c.strain)));
+    && (onDecl ? (c.strain === 'N' || (pos < 3 && my.some(x => x[0] === c.strain))) : (c.strain === 'N' || !my.some(x => x[0] === c.strain)));
   if (pos && vd) { // (round 40) declarer's discard or ruff: the heuristic's card against the cheapest ruff that wins, the
     // lowest trump and the lowest card of each other suit (ROLL_NV in all)
     const tt = tr0.cards, tp = c.strain !== 'N' ? c.strain : null, led = tt[0].card[0];
@@ -161,6 +161,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     const lo = a => a.reduce((x, y) => rankOf(y) < rankOf(x) ? y : x), tr = tp ? my.filter(x => x[0] === tp) : [];
     const win = tr.filter(x => w.card[0] !== tp || rankOf(x) > rankOf(w.card)), oc = [];
     if (win.length) oc.push(lo(win));
+    if (win.length > 1 && pos < 3) oc.push(win.reduce((x, y) => rankOf(y) > rankOf(x) ? y : x));
     if (tr.length) oc.push(lo(tr));
     for (const su of SUITS) if (su !== tp && su !== led) { const xs = my.filter(x => x[0] === su); if (xs.length) oc.push(lo(xs)); }
     cands = [rc]; const nv = +globalThis.ROLL_NV || ROLL_NV, dk = !tp && discKeepM();
