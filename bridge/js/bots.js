@@ -331,7 +331,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null, 
 // total score (the heuristic's card unless another scores higher); up to END_LAYOUTS layouts within END_NODES search
 // nodes (round 39: 35000; round 50: 45000 / 64), fewer than END_MINL (round 36: 2) solved: the heuristic's card. The page has its own limits
 // (globals END_PT, END_PN, END_PL: harness knobs). END_ROLLFB 1: the rollouts choose when the search gives up (off: CPU).
-const END_TRICKS = 7, END_TRICKSD = 8, END_LAYOUTS = 64, END_NODES = 45000, END_NODES_PAGE = 30000, END_POOL = 1024;
+const END_TRICKS = 7, END_TRICKSC = 8, END_TRICKSD = 8, END_LAYOUTS = 64, END_NODES = 45000, END_NODES_PAGE = 30000, END_POOL = 1024;
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24;
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
 const END_MINL = 2, END_ROLLFB = 0;
@@ -436,10 +436,11 @@ function botEndgame(t, seat, rc) {
   const play = t.play, c = t.contract, hands = t.hands;
   const my = remainingHand(hands, play, seat);
   const left = my.length;
-  // (round 60) the defenders search from END_TRICKSD cards (8; declarer END_TRICKS, 7): defence +0.019, +0.025, +0.030
-  // IMPs a board on three 20,000-board seeds, and less server CPU (the search is cheaper than the rollouts it replaces).
-  // Test knob ROLL_ENDD: the defenders' depth.
-  const endT = t.local ? +globalThis.END_PT || END_TRICKS_PAGE : sameSide(seat, c.declarer) ? +globalThis.END_TRICKS || END_TRICKS : +globalThis.ROLL_ENDD || +globalThis.END_TRICKS || END_TRICKSD;
+  // (round 60) the search starts at 8 cards (was 7; END_TRICKS 7 still bounds the rollouts): defenders END_TRICKSD
+  // +0.019, +0.025, +0.030 IMPs a board on three 20,000-board seeds (less server CPU: the search is cheaper than the
+  // rollouts it replaces); declarer END_TRICKSC +0.011, +0.025, +0.050, and +0.029 against double-dummy-sampling
+  // defenders. Test knobs: ROLL_ENDD the defenders' depth; BOT_OFF endd8 / endc8: back to 7.
+  const endT = t.local ? +globalThis.END_PT || END_TRICKS_PAGE : sameSide(seat, c.declarer) ? +globalThis.END_TRICKS || (OFF('endc8') ? END_TRICKS : END_TRICKSC) : +globalThis.ROLL_ENDD || +globalThis.END_TRICKS || (OFF('endd8') ? END_TRICKS : END_TRICKSD);
   if (left > endT || left < 2) return null;
   const legal = legalPlays(hands, play, c, seat);
   if (legal.length < 2) return null;
