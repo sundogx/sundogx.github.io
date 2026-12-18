@@ -46,6 +46,13 @@ const Learn = {
   wireOptions(m) {
     const s = m.querySelector('#optLevel');
     if (s) s.addEventListener('change', () => { Prefs.robotLevel = s.value; savePrefs(); });
+    m.querySelector('[data-pref="learnTricks"]')?.addEventListener('change', e => {
+      if (e.target.checked) return;
+      for (const badge of document.querySelectorAll('#felt .ddn, #myHand .ddn')) {
+        badge.parentElement.removeAttribute('title');
+        badge.remove();
+      }
+    });
   },
 
   // called from js/render.js render(): marks aided boards, and asks for the badges' solve

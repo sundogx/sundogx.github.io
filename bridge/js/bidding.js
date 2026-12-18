@@ -1520,7 +1520,14 @@ function afterCueRaise(ctx) { // partner showed a limit raise or better by cue b
   const opened = ctx.first && ctx.first.by === ctx.seat;
   const minH = opened ? 14 : 15;
   const os = ctx.theirs.length ? ctx.theirs[0].call[1] : null;
-  return [...(MIN(s) && os && os !== 'N' && ctx.cheap('N') <= 3 ? [T_('3N', h => h.H >= 12 && stopper(h, os), MM(12, 21, { nt: true }))] : []), T_(gameLevel(s) + s, h => (MAJ(s) ? h.H + h.lp >= minH : h.H >= 16), MM(minH, 21)), T_(ctx.cheap(s) + s, () => true, MM(opened ? 11 : 8, minH - 1, { t: 'signoff' }))];
+  // A two-level cue raise confirms a fit for the overcaller, whose shortness can supply a trick at game.
+  const countShortness = !opened && ctx.pLast.call[0] === '2';
+  const acceptsGame = h => MAJ(s) ? (countShortness ? ownPts(h, s) : h.H + h.lp) >= minH : h.H >= 16;
+  return [
+    ...(MIN(s) && os && os !== 'N' && ctx.cheap('N') <= 3 ? [T_('3N', h => h.H >= 12 && stopper(h, os), MM(12, 21, { nt: true }))] : []),
+    T_(gameLevel(s) + s, acceptsGame, MM(minH, 21)),
+    T_(ctx.cheap(s) + s, () => true, MM(opened ? 11 : 8, minH - 1, { t: 'signoff' })),
+  ];
 }
 function afterCueAdvance(ctx) { // partner cue-bid after my takeout double: describe
   const their = ctx.oppSuits;

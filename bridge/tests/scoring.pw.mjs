@@ -5,9 +5,15 @@
 // table, the kind menu, dark-mode colours, the More menu at a practice table (Leave goes back to the table), no
 // sideways scrolling, and no page errors.
 import { serve, chromium, args, sleep, ROOT } from './lib/pw.mjs';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import fs from 'node:fs'; import path from 'node:path';
 const A = args();
-const { server, base: BASE } = await serve(); // tests/lib/pw.mjs: static server for bridge/, /config.js = no server
+const { server, base: BASE } = await serve({ route(p, req, res) {
+  // Test the scoring source directly without rebuilding the generated bundle.
+  if (p !== '/js/min/scoring.js') return false;
+  res.writeHead(200, { 'content-type': 'text/javascript' });
+  res.end(fs.readFileSync(path.join(ROOT, 'js/scoring.js')));
+  return true;
+} });
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
 let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
 const shots = A.shots ? path.resolve(A.shots) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -61,6 +67,14 @@ for (const vp of ['phone', 'desktop']) for (const scheme of ['light', 'dark']) {
     check(await page.evaluate(k => SQ.p.kind === k && SQ.phase === 'ask' && localStorage.getItem('bridge-sq-kind') === k, k), `menu: ${k} question`);
     if (k === 'imps' || k === 'mp') check(await page.evaluate(() => document.querySelectorAll('#sqBody .sq-trav tr').length >= 3), `${k}: results table`);
     if (k === 'hand') check(await page.evaluate(() => document.querySelectorAll('#sqBody .sq-hands .rows').length >= 1), 'hand shown');
+    if (k === 'mp') {
+      await page.fill('#sqAns', '-0.5');
+      await page.keyboard.press('Enter');
+      const feedback = (await page.textContent('.sq-ans li.ct-no')).match(/You said [^:]+/)?.[0];
+      check(feedback === 'You said -½', `matchpoints: -0.5 echoed as -½ (${feedback})`);
+      if (shots) await page.screenshot({ path: path.join(shots, `${W}-${scheme}-scoring-mp-negative-half.png`), fullPage: true });
+      await tap('[data-sqnext]');
+    }
     const nq = await page.evaluate(() => SQ.p.qs.length);
     for (let i = 0; i < nq; i++) {
       const v = await page.evaluate(() => SQ.p.qs[SQ.qi].ans);

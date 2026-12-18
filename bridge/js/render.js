@@ -100,7 +100,11 @@ function stopRobot() { clearTimeout(robotTimer); robotTimer = null; }
 function scheduleRobot() {
   // practice: start the solver workers during the auction so the opening lead and first cards aren't cold
   // (after the frame is painted: starting the workers costs the first table's tap ~4 ms at 4x CPU; tap41)
-  if (T && T.local && T.phase === 'auction' && typeof robotDDWarm === 'function') afterPaint(() => { if (T && T.local && T.phase === 'auction') robotDDWarm(); });
+  // Beginner robots play by heuristic, so skip the warm-up unless hints or trick learning need the solver.
+  if (T && T.local && T.phase === 'auction' && typeof robotDDWarm === 'function') {
+    const heuristic = typeof Learn !== 'undefined' && Learn.ok(T) && Learn.LEVELS[Prefs.robotLevel]?.heuristic;
+    if (!heuristic || Prefs.hint || Prefs.learnTricks) afterPaint(() => { if (T && T.local && T.phase === 'auction') robotDDWarm(); });
+  }
   if (robotTimer || !T || (practiceStale && isPractice(T))) return; // (a practice that went on in another tab: app.js)
   const ts = turnSeat(T); if (!ts || T.claim) return;
   const o = occupant(T, controllerOf(T, ts));
@@ -894,7 +898,7 @@ function renderResultsPane(t) {
   // the par column (online tables) needs every board analysed; practice shows no par here, and its boards are analysed
   // as they end (render) or when opened, so a continued practice doesn't solve its 60 saved boards again /* feature: perf */
   t.history.forEach(h => { if (h.scoreNS > 0) ns += h.scoreNS; else ew -= h.scoreNS; if (!t.local) requestDD(h.hands, false); });
-  let head, rowsR, summary = '', note = 'Tap a board to see its hand record.';
+  let head, rowsR, boards = t.history.map(h => h.board).reverse(), summary = '', note = 'Tap a board to see its hand record.';
   if (t.local) {
     // your table against a table of four robots playing the same deals, board by board, in IMPs
     head = '<th>Bd</th><th>You</th><th class="num">N-S</th><th>Robots</th><th class="num">N-S</th><th class="num">IMPs</th>';
@@ -909,7 +913,7 @@ function renderResultsPane(t) {
     const other = otherRoom && otherRoom.history || [];
     const [openH, closedH] = t.match.room === 'Open' ? [t.history, other] : [other, t.history];
     head = `<th>Bd</th><th>Open</th><th class="num">N-S</th><th>Closed</th><th class="num">N-S</th><th class="num">IMPs</th>`;
-    const boards = [...new Set([...t.history, ...other].map(h => h.board))].sort((x, y) => y - x);
+    boards = [...new Set([...t.history, ...other].map(h => h.board))].sort((x, y) => y - x);
     let t1 = 0, t2 = 0;
     rowsR = boards.map(bd => {
       const o = openH.find(h => h.board === bd), c = closedH.find(h => h.board === bd);
@@ -949,17 +953,38 @@ function renderResultsPane(t) {
   const pre = rubber + redSym(`${totals}${summary}\n    `), rows = rowsR.map(redSym);
   const post = redSym(`<p class="note">${note}</p>
     ${t.history.length ? '<div class="row"><button class="btn small" id="pbnAll">Download all boards (PBN)</button></div>' : ''}`);
-  /* feature: perf */ // a board just finished: put its row at the top (and the new totals) rather than building the whole table again
   const L = resLast, k = L ? rows.length - L.rows.length : -1;
-  if (L && L.table.parentNode === pane && L.head === head && L.post === post && k >= 0 && L.rows.every((r, i) => r === rows[k + i])) {
+  const sameTable = L && L.id === t.id && L.table.parentNode === pane;
+  const focused = sameTable && pane.contains(document.activeElement) ? document.activeElement : null;
+  const focusedBoard = focused?.matches('[data-record]') && L.table.contains(focused) ? L.boards[focused.rowIndex - 1] : null;
+  // Add new boards at the top or update the cells of existing boards without removing a focused row.
+  if (sameTable && L.head === head && k >= 0 && L.boards.every((board, i) => board === boards[k + i])) {
+    let rowMarkup;
+    for (let i = 0; i < L.rows.length; i++) {
+      if (L.rows[i] === rows[k + i]) continue;
+      rowMarkup ??= document.createElement('tbody');
+      rowMarkup.innerHTML = rows[k + i];
+      const next = rowMarkup.firstElementChild, row = L.table.rows[i + 1];
+      if (row.dataset.record === next.dataset.record && row.getAttribute('aria-label') === next.getAttribute('aria-label')) {
+        row.replaceChildren(...next.childNodes);
+      } else row.replaceWith(next); // for example, a board becomes available to review in a team match
+    }
     if (k) L.table.rows[0].insertAdjacentHTML('afterend', rows.slice(0, k).join(''));
     if (pre !== L.pre) { while (L.table.previousSibling) L.table.previousSibling.remove(); L.table.insertAdjacentHTML('beforebegin', pre); }
+    if (post !== L.post) { while (L.table.nextSibling) L.table.nextSibling.remove(); L.table.insertAdjacentHTML('afterend', post); }
   } else {
     pane.innerHTML = `${pre}<table class="reslist"><tr>${head}</tr>${rows.join('')}</table>${post}`;
   }
-  resLast = { table: pane.querySelector(':scope > table.reslist:not(.people)'), head, pre, post, rows };
+  resLast = { id: t.id, table: pane.querySelector(':scope > table.reslist:not(.people)'), head, pre, post, rows, boards };
   if (!resLast.table) resLast = null;
   const pa = $('pbnAll'); if (pa) pa.onclick = () => downloadText(`bridge-${t.id}.pbn`, t.history.map(h => pbnBoard(h, t)).join('\n\n') + '\n');
+  if (focused && !focused.isConnected) {
+    const i = boards.indexOf(focusedBoard);
+    const row = i >= 0 && resLast?.table.rows[i + 1];
+    if (row && row.hasAttribute('data-record')) row.focus({ preventScroll: true });
+    else if (focused.id === 'pbnAll') pa?.focus({ preventScroll: true });
+    else if (focusedBoard != null) $('tab-results').focus({ preventScroll: true });
+  }
 }
 let resLast = null; // the results table as last drawn (renderResultsPane)
 const cShort = c => contractHTML(c, true);

@@ -5,9 +5,15 @@
 // and focus, Next deal, the More menu at a practice table (Leave goes back to the table), Escape to home, no
 // sideways scrolling, no main-thread long task over 50 ms while on the screen, and no page errors.
 import { serve, chromium, args, sleep, ROOT } from './lib/pw.mjs';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import fs from 'node:fs'; import path from 'node:path';
 const A = args();
-const { server, base: BASE } = await serve(); // tests/lib/pw.mjs: static server for bridge/, /config.js = no server
+const { server, base: BASE } = await serve({ route(p, req, res) {
+  if (p !== '/js/min/counting.js') return false;
+  // Exercise the current source through the normal lazy loader and worker URL, without rebuilding assets.
+  res.writeHead(200, { 'content-type': 'text/javascript' });
+  res.end(fs.readFileSync(path.join(ROOT, 'js/counting.js')));
+  return true;
+} });
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
 let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
 const shots = A.shots ? path.resolve(A.shots) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -54,6 +60,8 @@ for (const vp of ['phone', 'desktop']) {
   for (let i = 3; i < n; i++) await page.keyboard.press('n');
   check(await page.evaluate(() => !!document.querySelector('[data-ctask]')), 'last trick: Questions button');
   check(overflow ? (await overflow()) <= 0 : true, 'no sideways scrolling (watch)');
+  // Make the first answer accept two digits regardless of the randomly dealt questions.
+  await page.evaluate(() => { CT.qs[0].max = Math.max(CT.qs[0].max, 10); });
   await page.keyboard.press('ArrowRight');
   check(await phase() === 'ask', 'Questions');
   check(await page.evaluate(() => document.activeElement && document.activeElement.matches('.ct-pad')), 'focus on the answer pad group');
@@ -64,8 +72,15 @@ for (const vp of ['phone', 'desktop']) {
   const qs = await page.evaluate(() => CT.qs.map(q => ({ ans: q.ans, max: q.max, text: q.text })));
   console.log('     questions:', qs.map(q => q.text.replace(/<[^>]+>/g, '') + ' = ' + q.ans).join(' | '));
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-counting-ask.png`), fullPage: true });
-  await tap(`[data-ctans="${qs[0].ans}"]`); // right
+  const firstAnswer = `[data-ctans="${qs[0].ans}"]`;
+  if (!phone) await page.focus(firstAnswer);
+  await page.keyboard.press('1');
+  check(await page.evaluate(() => CT.qi === 0), 'first digit waits for a second digit');
+  if (phone) await tap(firstAnswer);
+  else await page.keyboard.press('Enter');
   check(await page.evaluate(() => document.querySelector('.ct-ans li.ct-ok') && /right/.test(document.querySelector('.ct-ans li').textContent)), 'right answer marked and explained');
+  await sleep(1000);
+  check(await page.evaluate(() => CT.qi === 1 && CT.qs[1].got == null), 'submitting with an answer button clears the pending digit');
   // a pad going past 9: type one above its top (two digits), kept as typed, not clamped; a 0-9 pad: a wrong digit
   // round 27: on a pad 0-19 (29...) "20" can't be typed: the page answers 2 at once as no number from 20 up is on the pad;
   // then a two-digit wrong answer on the pad (deal-dependent before: West's points shown has pad 0-19 on some deals)

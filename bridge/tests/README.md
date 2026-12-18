@@ -65,7 +65,8 @@ knobs cleared).
 | `ddtest.js` | WebAssembly DD solver vs brute force; reused vs fresh instance; ddView/ddDeals/ddSample | `node tests/ddtest.js 200` | 6 s | npm |
 | `bidfuzz.js` | Robots facing random (human) calls: legal, no throw, auctions end | `node tests/bidfuzz.js 1000` | 0.3 s | npm |
 | `bid-partner-regression.js` | Three-card preference for opener's second major after a quiet two-over-one | `node tests/bid-partner-regression.js` | <1 s | npm |
-| `play-heuristic-regression.js` | Positions where the long trump hand discards to a sure ruff and where declarer must ruff immediately | `node tests/play-heuristic-regression.js` | <1 s | npm |
+| `bid-cue-raise-regression.js` | A two-level cue-bid raise lets an overcaller count shortness for game in a major | `node tests/bid-cue-raise-regression.js` | <1 s | npm |
+| `play-heuristic-regression.js` | Positions for sure ruffs in the shorter hand, immediate ruffs, and ruffing high enough to beat dummy | `node tests/play-heuristic-regression.js` | <1 s | npm |
 | `describe.js` | Every robot call has a sane explanation (describeCall); fixed auctions: illegal calls, a human's king ask or to-play call after a key-card answer | `node tests/describe.js 500` | 0.4 s | npm |
 | `rulesfuzz.js` | Rules vs independent reference implementations (scoring, rotation, legality, par, PBN) | `node tests/rulesfuzz.js 600` | 2.5 s | npm |
 | `sharetest.js` | Deal links, PBN and LIN import (js/share.js) | `node tests/sharetest.js` | 0.1 s | npm |

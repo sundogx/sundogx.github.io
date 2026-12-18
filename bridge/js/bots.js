@@ -1263,7 +1263,8 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         if (unseenAboveN(best) && !voidIn(partner, led)) skip = true;
       }
     }
-    // Secure the setting trick in third hand when a low ruff can be overruffed by dummy and a top trump can win.
+    // In third hand, ruff above dummy with the cheapest trump that can win.
+    // Spend a master trump this way only to take the setting trick.
     if (ruffs.length > 1 && pos === 2 && !onDeclSide && nextSeat(seat) === dummy && !ofN(dummyCards, led)) {
       const dummyTrumps = of(dummyCards, trump);
       if (dummyTrumps.length) {
@@ -1271,7 +1272,7 @@ function botPlayH0(t, seat, want, mk) { // want (tests/heurfit.js): return the f
         const over = ruffs.filter(x => rankOf(x) > dummyTop);
         if (over.length && over.length < ruffs.length) {
           const cheapest = low(over);
-          if (isMaster(cheapest) && bpTricksWon(play, c).def === 13 - (c.level + 6)) return R('ruffOver', cheapest);
+          if (!isMaster(cheapest) || bpTricksWon(play, c).def === 13 - (c.level + 6)) return R('ruffOver', cheapest);
         }
       }
     }

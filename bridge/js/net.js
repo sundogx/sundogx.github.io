@@ -36,8 +36,11 @@ const Net = {
     const sendRtt = () => { if (rtt != null && this.ws === ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'rtt', ms: rtt })); rtt = null; } };
     ws.onmessage = e => {
       if (this.ws !== ws) return;
-      this.lastMsg = Date.now(); this.messageCount++;
-      if (e.data === 'pong') { if (pingAt) { rtt = Date.now() - pingAt; pingAt = 0; if (this.ready) sendRtt(); } return; }
+      this.lastMsg = Date.now();
+      // The hello pong can arrive after a queued move starts its own probe.
+      if (e.data === 'pong' && pingAt) { rtt = Date.now() - pingAt; pingAt = 0; if (this.ready) sendRtt(); return; }
+      this.messageCount++;
+      if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m.type === 'state') {
         const first = !this.gotState; this.gotState = true;

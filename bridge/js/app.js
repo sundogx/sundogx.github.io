@@ -16,7 +16,9 @@ function closeModal() {
   // a11y25: a window opened from the More menu (System card, Played cards...): the menu closed, so the focus goes back to More
   if (kbdNav && r && document.activeElement !== r && r.closest && r.closest('#moreBox') && $('moreBtn').offsetParent) $('moreBtn').focus({ preventScroll: true });
 }
-function modal(html, bare, focusLater) { // bare: a question with its own answer buttons (one of them cancels), so no ✕; focusLater: the caller focuses (tap41: one layout, not two)
+// bare: a question with its own answer buttons (one of them cancels), so no ✕
+// focus: a selector for the first focus, or any other true value when the caller focuses (tap41: one layout, not two)
+function modal(html, bare, focus) {
   hideBidTooltip();
   if (!$('modalRoot').firstChild) modalReturn = document.activeElement;
   // one close button, ✕ at the top right, which stays in view while a long window (the hand record) scrolls
@@ -35,7 +37,8 @@ function modal(html, bare, focusLater) { // bare: a question with its own answer
     else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
   });
   openRecord = null; replayDraw = null;
-  if (!focusLater) (m.querySelector('button:not(.mclose):not(:disabled):not([tabindex="-1"])') || m.querySelector('button'))?.focus({ preventScroll: true });
+  if (!focus || typeof focus === 'string') ((typeof focus === 'string' && m.querySelector(focus)) ||
+    m.querySelector('button:not(.mclose):not(:disabled):not([tabindex="-1"])') || m.querySelector('button'))?.focus({ preventScroll: true });
   return m;
 }
 function showLastTrick() {

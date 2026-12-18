@@ -68,7 +68,28 @@ async function main() {
   assert.equal(E.playTurn(hearts.play, hearts.contract), 'W');
   assert.equal(botPlay(hearts, 'W'), 'S2');
   assert.deepEqual(await scores(hearts), { S7: 6, S3: 6, S2: 6, HJ: 5, HT: 5, H7: 5, H4: 5 });
-  console.log('Short-hand ruffs preserve one double-dummy trick on two deals.');
+
+  // On the fifth trick in 2S, North can ruff with SQ above dummy's ST and S8.
+  // Declarer can still draw SQ with SA or SK if North ruffs low and loses the lead.
+  const ruffHands = E.deal(E.seededRand('cardplay-dec08-dev:1419'));
+  const thirdHandRuff = h => position(h, 'W', '2S P P P', 'NS',
+    'H8 H4 HT H3 HA H5 H2 H9 C8 C2 CA C5 CQ CK S4 C3 HK S2');
+  const overruff = thirdHandRuff(ruffHands);
+  assert.equal(E.playTurn(overruff.play, overruff.contract), 'N');
+  assert.equal(botPlay(overruff, 'N'), 'SQ');
+  assert.equal(botPlay({ ...overruff, phase: 'play' }, 'N'), 'SQ');
+  const ruffValues = await scores(overruff);
+  assert.equal(ruffValues.SQ, 2);
+  assert.equal(ruffValues.S3, 0);
+
+  // Move dummy's trumps to declarer. North can now win the same trick with S3.
+  const noOverruff = thirdHandRuff({
+    ...ruffHands,
+    E: E.sortHand(ruffHands.E.map(card => ({ ST: 'DT', S8: 'D9' })[card] || card)),
+    W: E.sortHand(ruffHands.W.map(card => ({ DT: 'ST', D9: 'S8' })[card] || card)),
+  });
+  assert.equal(botPlay(noOverruff, 'N'), 'S3');
+  console.log('Cardplay regressions passed for short-hand ruffs and ruffing above dummy.');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

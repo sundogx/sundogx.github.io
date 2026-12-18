@@ -165,7 +165,9 @@ if (on('offline')) {
     await page.goto(srv.base, { waitUntil: 'load' });
     if (kind === 'cached') {
       await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 60000 }).catch(() => { });
-      await page.waitForFunction(async () => { const ks = await caches.keys(); for (const k of ks) { const c = await caches.open(k); if (await c.match('js/conv-worker.js')) return true; } return false; }, null, { timeout: 60000, polling: 500 }).catch(() => { });
+      // Poll the resolved cache lookup before taking the context offline.
+      const cacheDeadline = Date.now() + 60000;
+      while (!(await page.evaluate(async () => !!(await caches.match('js/conv-worker.js')))) && Date.now() < cacheDeadline) await sleep(500);
       const ctl = await page.evaluate(() => !!navigator.serviceWorker.controller);
       console.log('  sw controller', ctl);
       if (!ctl) await page.reload({ waitUntil: 'load' }); // the first visit isn't controlled until the worker claims it

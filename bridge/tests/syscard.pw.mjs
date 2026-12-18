@@ -15,7 +15,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const C = checks();
 try {
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 568, height: 320 }, { width: 1280, height: 844 }]) {
-    const mobile = width < 1000, landscape = height === 320, fallback = width === 390;
+    const mobile = width < 1000, landscape = height === 320, portrait = width === 390;
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
     const page = await ctx.newPage(), errors = [];
     const requested = [];
@@ -26,17 +26,41 @@ try {
     let releaseWorker;
     const workerGate = new Promise(resolve => { releaseWorker = resolve; });
     // Exercise the sliced fallback in portrait and hold the second worker request in landscape.
-    if (fallback) await ctx.route('**/js/syscard-worker.js', route => route.abort());
+    if (portrait) await ctx.route('**/js/syscard-worker.js', route => route.abort());
     if (landscape) await ctx.route('**/js/syscard-worker.js', async route => {
       if (requested.length === 2) await workerGate;
       await route.continue();
     });
     await page.goto(srv.base);
-    await page.locator('#practiceBtn').click();
-    await page.locator('#moreBtn').click();
-    await page.locator('#toolsBox [data-syscard]').click();
+    const activate = locator => mobile ? locator.tap() : locator.click();
+    const focused = locator => locator.evaluate(el => el === document.activeElement);
+    const more = page.locator('#moreBtn'), openCard = page.locator('#toolsBox [data-syscard]');
+    await activate(page.locator('#practiceBtn'));
+    await activate(more);
+    await page.evaluate(() => {
+      window.cardFocusEvents = [];
+      $('modalRoot').addEventListener('focusin', e => window.cardFocusEvents.push(e.target.getAttribute('aria-label') || e.target.textContent));
+    });
+    if (portrait) await openCard.press('Enter');
+    else await activate(openCard);
     const card = page.locator('.sc-box'), field = card.getByRole('searchbox');
     const entries = card.locator('.sc li:visible');
+    if (portrait) {
+      const close = card.getByRole('button', { name: 'Close' });
+      C.check(await focused(close), 'portrait: keyboard opening starts at Close');
+      C.check(await page.evaluate(() => window.cardFocusEvents.join() === 'Close'), 'portrait: opening moves focus only once');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('Stayman');
+      const matches = await entries.allTextContents();
+      C.check(await focused(field) && await field.inputValue() === 'Stayman' &&
+        matches.length > 0 && matches.every(text => /Stayman/i.test(text)),
+        'portrait: the first Tab reaches search and typing filters to Stayman');
+      await page.keyboard.press('Escape');
+      C.check(await card.isHidden() && await focused(more), 'portrait: Escape returns keyboard focus to More');
+      await more.tap();
+      await openCard.tap();
+      await field.tap();
+    }
     const all = await entries.count();
     await field.fill('2♣');
     const clubEntries = await entries.allTextContents();
@@ -56,15 +80,15 @@ try {
       `${width}: no-trump and NT find the same opening`);
     const opening = entries.filter({ hasText: /^1NT: 15-17 balanced/ });
     const button = opening.getByRole('button', { name: 'Example' });
-    await button.click();
+    await activate(button);
     await field.fill('Stayman');
     C.check(await entries.count() > 0 && !(await opening.isVisible()), `${width}: search works while generating an example`);
     await field.fill('1NT balanced 15');
     await opening.locator('.sc-auc').waitFor({ timeout: 6000 });
     C.check(requested.length === 1 && /15-17|15 to 17/.test(await opening.textContent()),
-      `${width}: example loads through the ${fallback ? 'fallback' : 'worker'}`);
-    await button.click();
-    await button.click();
+      `${width}: example loads through the ${portrait ? 'fallback' : 'worker'}`);
+    await activate(button);
+    await activate(button);
     C.check(await opening.locator('.sc-auc').isVisible() && requested.length === 1,
       `${width}: reopening keeps the existing example`);
     const again = opening.getByRole('button', { name: 'Another' });
@@ -100,7 +124,6 @@ try {
       });
       const finish = data => page.evaluate(data => window.heldSyscardWorkers.at(-1).onmessage({ data }), data);
       const stopped = () => page.evaluate(() => window.heldSyscardWorkers.map(worker => !!worker.terminated));
-      const focused = locator => locator.evaluate(el => el === document.activeElement);
       await again.press('Enter');
       await finish(null);
       const retry = opening.getByRole('button', { name: 'Try again' });
@@ -132,7 +155,7 @@ try {
       const other = entries.filter({ hasText: /^2NT: 20-21 balanced/ }).getByRole('button', { name: 'Example' });
       await other.press('Enter');
     } else {
-      await again.click();
+      await again.tap();
     }
     await page.keyboard.press('Escape');
     C.check(await card.isHidden(), `${width}: the card can close during example generation`);

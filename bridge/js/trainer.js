@@ -363,7 +363,7 @@ function trShow(K, p, rev = null, soon = false) {
   // CPU the first time), so focus once it is painted, unless the player has moved on (perf14)
   const gen = S.gen, go = () => {
     const a = document.activeElement, r = trEl(K.id);
-    if (gen === S.gen && S.p === p && S.phase === 'ask' && r && (!a || a === document.body || r.contains(a) || !a.getClientRects().length)) trFocus(K);
+    if (gen === S.gen && S.p === p && S.phase === 'ask' && r && (!a || a === document.body || !a.getClientRects().length)) trFocus(K); // not when the player moved the focus (Leave, the menu) while waiting
   };
   if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(() => setTimeout(go, 0)); else go();
 }
@@ -527,7 +527,7 @@ function trClick(K, e) {
   if (b.id === x + 'Leave') trLeave(K);
   else if (d.play) trChoose(K, d.play);
   else if (d[x + 'next']) trNext(K);
-  else if (d[x + 'new']) { trGroupReset(K); trNext(K); if (trEl(x + 'Group')) trEl(x + 'Group').focus({ preventScroll: true }); } // (the first card takes focus when the problem comes)
+  else if (d[x + 'new']) { trGroupReset(K); trNext(K); } // (the first card takes focus when the problem comes)
   else if (d[x + 'retry']) { Object.assign(K.s, { err: '', fails: 0, noW: false, want: 0 }); K.s.gen++; trDrop(K); trNext(K); }
   else if (d.alert) { if (trEl('explainPop')) hideExplain(); else showExplain(b, d.alert); }
   else return;

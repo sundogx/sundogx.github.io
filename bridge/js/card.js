@@ -198,7 +198,8 @@ function syscardExHTML(r) {
 }
 
 function showSystemCard() {
-  const box = modal(syscardHTML());
+  // Start before Search in the tab order without focusing the text field on a phone.
+  const box = modal(syscardHTML(), false, '.mclose');
   box.querySelector('.box').classList.add('sc-box');
   wireSyscardSearch(box);
   const specs = SYSCARD.flatMap(([, items]) => items.map(([, , spec]) => spec));

@@ -1,4 +1,4 @@
-// Defence practice (js/defence.js) in real Chrome, phone (390 px) and desktop (1280 px), light and dark.
+// Defence practice (js/defence.js) in real Chrome, portrait and landscape phones and desktop, light and dark.
 //   NODE_PATH=<dir with node_modules/playwright-core> node tests/defence.pw.mjs [--shots=<dir>] [--headed]
 // Opens the screen from the home page (problems found in the worker), checks the position (your hand and dummy face
 // up, partner and declarer hidden, only legal cards playable), answers right by tap and wrong by keyboard, the
@@ -7,17 +7,25 @@
 // (worker closed), no sideways scrolling, dark mode readable, no main-thread long task over 50 ms, no page errors;
 // and without the solver (wasm blocked) a message instead of an endless wait.
 import { serve, chromium, args, sleep, ROOT } from './lib/pw.mjs';
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import fs from 'node:fs'; import path from 'node:path';
 const A = args();
-const { server, base: BASE } = await serve(); // tests/lib/pw.mjs: static server for bridge/, /config.js = no server
+const { server, base: BASE } = await serve({
+  route(p, req, res) {
+    // Test the source in both the page and the worker without rebuilding the shared assets.
+    if (p !== '/js/min/defence.js') return false;
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    fs.createReadStream(path.join(ROOT, 'js/defence.js')).pipe(res);
+    return true;
+  },
+});
 const browser = await chromium.launch({ channel: 'chrome', headless: !A.headed });
 let fails = 0; const check = (ok, m) => { console.log((ok ? 'ok   ' : 'FAIL ') + m); if (!ok) fails++; };
 const shots = A.shots ? path.resolve(A.shots) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
 
-for (const vp of ['phone', 'desktop']) {
-  const phone = vp === 'phone', W = phone ? 390 : 1280;
-  console.log(`-- ${W} px`);
-  const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block' });
+for (const [width, height] of [[320, 568], [568, 320], [390, 844], [1280, 800]]) {
+  const phone = width < 900, W = width;
+  console.log(`-- ${width} × ${height}`);
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block' });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(String(e.stack || e).split('\n').slice(0, 2).join(' ')));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push('console: ' + m.text()); });
@@ -63,7 +71,7 @@ for (const vp of ['phone', 'desktop']) {
   check(st && st.n === 1 && st.good === 1 && st.streak === 1, 'score kept: ' + JSON.stringify(st));
   check(/Right 1 of 1/.test(await page.textContent('#dfScore')), 'score line');
   check(await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-dfnext]')), 'focus on Next problem');
-  const inView = sel => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= -1 && r.bottom <= window.innerHeight + 1; }, sel);
+  const inView = sel => page.evaluate(s => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.top >= -1 && r.bottom <= window.innerHeight + 1; }, sel);
   await sleep(50); check(await inView('[data-dfnext]'), 'Next problem scrolled into view');
   // the daily-goal toast (3.5 s) over Next problem: taps go through to the button (polish29: it covered it at 390x844)
   const under = await page.evaluate(() => { toast('Daily goal reached: 10 today. See Your progress for your streak.', 3500); const b = document.querySelector('[data-dfnext]').getBoundingClientRect(), t = document.querySelector('.toast').getBoundingClientRect();
@@ -77,17 +85,42 @@ for (const vp of ['phone', 'desktop']) {
   await page.waitForFunction(() => !!DF.ahead, null, { timeout: 30000 });
   await page.keyboard.press('n');
   check(await page.evaluate(() => DF.phase === 'ask'), 'N: next problem at once (the spare)');
+  check(await page.evaluate(() => document.activeElement.matches('#dfTable .rk.play')), 'next problem focuses a playable card');
+  check(await inView('#dfTable .rk.play:focus'), 'next problem scrolls the focused card into view');
   const Q = await page.evaluate(() => ({ legal: DF.p.legal, dd: DF.p.dd, best: DF.p.best }));
   const wrong = Q.legal.find(c => Q.dd[c] < Q.dd[Q.best[0]]);
   await page.focus(`#dfTable [data-play="${wrong}"]`); await page.keyboard.press('Enter');
   check(await page.evaluate(() => DF.phase === 'done' && /costs \d+ tricks?\./.test(document.querySelector('#dfResult .tr-bad').textContent)), 'wrong card (Enter): costs n tricks');
   check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bridge-df')); return s.n === 2 && s.good === 1 && s.streak === 0; }), 'wrong answer scored, streak reset');
+  check(await page.evaluate(() => document.activeElement.matches('[data-dfnext]:focus-visible')), 'keyboard reveal visibly focuses Next problem');
   if (shots) await page.screenshot({ path: path.join(shots, `${W}-defence-wrong.png`), fullPage: true });
-  // the menu: ruffs and discards only (the spare is dropped; a new search starts)
+  // Hold the new worker's real reply so the keyboard can move focus during the search.
+  const oldGen = await page.evaluate(() => DF.gen);
+  await page.locator('#dfGroup').evaluate(group => group.addEventListener('change', () => {
+    const worker = DF.w, receive = worker.onmessage;
+    worker.onmessage = event => {
+      if (!event.isTrusted) return receive.call(worker, event);
+      worker.onmessage = receive;
+      window.releaseDefenceReply = () => receive.call(worker, event);
+    };
+  }, { once: true }));
   await page.selectOption('#dfGroup', 'void');
-  await page.keyboard.press('n').catch(() => { });
-  await page.waitForFunction(() => DF.phase === 'ask' && DF.p && ['ruff', 'noruff', 'discard'].includes(DF.p.kind.id), null, { timeout: 60000 }).catch(() => { });
+  await page.keyboard.press('Enter');
+  check(await page.evaluate(() => DF.phase === 'finding'), 'Enter on Next problem waits when there is no spare');
+  await page.locator('#dfGroup').focus();
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => document.activeElement.id === 'dfLeave'), 'Tab moves to Leave while the worker searches');
+  check(await page.evaluate(gen => {
+    DF.w.dispatchEvent(new MessageEvent('message', { data: { gen, error: 'stale generation' } }));
+    return DF.phase === 'finding' && DF.want === DF.gen && !DF.err && document.activeElement.id === 'dfLeave';
+  }, oldGen), 'stale reply leaves the search running and focus on Leave');
+  await page.waitForFunction(() => !!window.releaseDefenceReply, null, { timeout: 30000 });
+  await page.evaluate(async () => {
+    window.releaseDefenceReply();
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  });
   check(await page.evaluate(() => DF.phase === 'ask' && ['ruff', 'noruff', 'discard'].includes(DF.p.kind.id) && localStorage.getItem('bridge-df-group') === 'void'), 'menu: ruffs and discards only (' + await page.evaluate(() => DF.p && DF.p.kind.id) + ')');
+  check(await page.evaluate(() => document.activeElement.matches('#dfLeave:focus-visible')), 'worker reply preserves visible keyboard focus on Leave');
   await page.selectOption('#dfGroup', 'all');
   await page.waitForFunction(() => DF.phase === 'ask', null, { timeout: 30000 });
   await tap(`#dfTable [data-play="${await page.evaluate(() => DF.p.legal[0])}"]`);
@@ -119,24 +152,35 @@ for (const vp of ['phone', 'desktop']) {
   check(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await ctx.close();
 }
-// fast open/Escape and rapid menu changes: old workers (closed or replaced) must not count as failures
+// Fast open/Escape and rapid menu changes: replies from closed workers and old generations cannot change state or focus.
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(BASE, { waitUntil: 'load' });
   await page.evaluate(() => { window.__old = []; });
+  const rememberWorker = () => page.evaluate(() => { if (DF.w) window.__old.push({ worker: DF.w, gen: DF.gen }); });
   for (let i = 0; i < 4; i++) {
     await page.click('#defenceBtn');
-    await page.evaluate(() => { if (DF.w) window.__old.push(DF.w); });
+    await rememberWorker();
     await page.keyboard.press('Escape');
   }
   await page.click('#defenceBtn');
-  for (const g of ['lead', 'void', 'follow', 'all', 'lead', 'all']) { await page.evaluate(() => { if (DF.w) window.__old.push(DF.w); }); await page.selectOption('#dfGroup', g); }
+  for (const g of ['lead', 'void', 'follow', 'all', 'lead', 'all']) { await rememberWorker(); await page.selectOption('#dfGroup', g); }
   // a late error event from each old worker (as a terminated or replaced worker can send) is ignored
-  const n = await page.evaluate(() => { let k = 0; for (const w of window.__old) if (w !== DF.w) { w.dispatchEvent(new ErrorEvent('error', { message: 'late' })); k++; } return k; });
+  const n = await page.evaluate(() => { let k = 0; for (const { worker } of window.__old) if (worker !== DF.w) { worker.dispatchEvent(new ErrorEvent('error', { message: 'late' })); k++; } return k; });
   await page.waitForFunction(() => DF.phase === 'ask', null, { timeout: 30000 }).catch(() => { });
   check(n >= 4 && await page.evaluate(() => DF.phase === 'ask' && !DF.noW && !DF.err && DF.fails === 0), `fast open/Escape and menu changes: still works (${n} old workers sent errors)`);
+  await page.waitForFunction(() => document.activeElement.matches('#dfTable .rk.play'), null, { timeout: 2000 });
+  check(await page.evaluate(() => {
+    const focused = document.activeElement, problem = DF.p, current = DF.w, ahead = DF.ahead, wanted = DF.want;
+    for (const { worker, gen } of window.__old) {
+      if (worker === current) continue;
+      worker.dispatchEvent(new MessageEvent('message', { data: { gen, error: 'stale worker reply' } }));
+      current.dispatchEvent(new MessageEvent('message', { data: { gen, error: 'stale generation' } }));
+    }
+    return document.activeElement === focused && DF.p === problem && DF.w === current && DF.ahead === ahead && DF.want === wanted && !DF.err;
+  }), 'stale messages preserve the current problem, pending request and card focus');
   check(!errs.length, 'fast open/Escape: no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await ctx.close();
 }

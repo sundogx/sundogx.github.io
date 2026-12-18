@@ -16,6 +16,7 @@ ok(enc.length < 100, 'link length ' + enc.length);
 ok(JSON.stringify(r.tricks) === JSON.stringify(h.tricks) && r.declTricks === 7 && r.board === 3 && r.vul === 'EW', 'round trip');
 ok(['N', 'E', 'S', 'W'].every(s => r.hands[s].slice().sort().join() === h.hands[s].slice().sort().join()), 'round trip hands');
 ok(S.parseAnyDeal('see https://x/bridge/#deal=' + enc).declTricks === 7, 'our link pasted');
+ok(S.parseAnyDeal('#deal=' + enc).board === 3, 'our link fragment pasted');
 // a claim part-way: 4 tricks played, declarer claims 9 in all
 const c = S.parseLIN(LIN.replace(/pg\|\|pc\|S2.*$/, 'mc|9|'));
 ok(c.tricks.length === 4 && c.declTricks === 9 && S.shareDecode(S.shareEncode(c)).declTricks === 9, 'claim');
@@ -37,7 +38,7 @@ for (const original of [h, c]) {
 const PBN = `[Board "1"]\n[Dealer "N"]\n[Vulnerable "None"]\n[Deal "N:T5.982.874.AQ632 K43.73.KQ5.KJT54 AJ9.AQT6.JT62.98 Q8762.KJ54.A93.7"]\n[Declarer "W"]\n[Contract "3S"]\n[Result "9"]\n[Auction "N"]\nPass 1C =1= X =2= XX =3=\nPass 1NT =4= Pass 2S\nPass 3S Pass Pass\nPass\n[Note "1:Clubs"]\n[Play "N"]\nD4 DK D2 D3\n`;
 const p = S.parsePBN(PBN);
 ok(p.contract && p.contract.declarer === 'W' && p.contract.level === 3 && p.auction.length === 13, 'pbn auction');
-ok(p.tricks.length === 1 && p.tricks[0].leader === 'N' && p.declTricks === 9 && p.scoreNS === -140, 'pbn play/result');
+ok(p.tricks.length === 1 && p.tricks[0].cards.length === 4 && p.tricks[0].leader === 'N' && p.declTricks === 9 && p.scoreNS === -140, 'pbn play/result');
 const passedOut = S.parsePBN(PBN.split('[Declarer')[0] + '[Declarer ""]\n[Contract "Pass"]\n[Result ""]\n[Auction "N"]\nAP\n');
 ok(!passedOut.unfinished && passedOut.contract === null &&
   passedOut.auction.map(a => a.by + a.call).join() === 'NP,EP,SP,WP', 'pbn AP passes out the board');
@@ -45,6 +46,26 @@ const closedWithAP = S.parsePBN(PBN.replace('Pass 3S Pass Pass\nPass\n', 'Pass 3
 ok(JSON.stringify(closedWithAP) === JSON.stringify(p), 'pbn AP after a bid matches explicit passes');
 const two = '[Event "x"]\n' + PBN + '\n[Event "x"]\n' + PBN.replace('[Board "1"]', '[Board "2"]').replace('[Dealer "N"]', '[Dealer "E"]').replace('[Auction "N"]', '[Auction "E"]');
 ok(S.pbnBoards(two).join() === '1,2' && S.parsePBN(two, 1).board === 2 && S.parsePBN(two, 1).dealer === 'E' && S.parsePBN(two).board === 1, 'pbn several boards');
+const withLinkComment = two.replace('[Event "x"]', '[Event "x"]\n{ Example link: #deal=example }');
+ok(S.pbnBoards(withLinkComment).join() === '1,2' && S.parseAnyDeal(withLinkComment, 1).board === 2,
+  'pbn import selects board 2 when a comment contains a share link fragment');
+const commented = two.replace('\n\n[Event "x"]', '\n{Example tags:\n[Board "99"]\n[Deal "ignored"]\n}\n\n[Event "x"]');
+ok(S.pbnBoards(commented).join() === '1,2' && S.parseAnyDeal(commented, 1).board === 2,
+  'pbn picker skips commented-out boards and keeps the import index aligned');
+for (const [name, newline] of [['LF', '\n'], ['CRLF', '\r\n']]) {
+  const inline = PBN.replace('D4 DK D2 D3', 'D4 DK ; comment\nD2 D3');
+  ok(JSON.stringify(S.parsePBN(inline.replaceAll('\n', newline))) === JSON.stringify(p),
+    `pbn ${name} inline semicolon comment preserves all four cards`);
+
+  const mixed = two.replace('[Board "1"]', '[Board "1; {finals"] ; [Board "98"][Deal "ignored"] {')
+    .replace('Pass\n[Note "1:Clubs"]\n[Play "N"]', 'Pass { comment;\n% [Board "99"][Deal "ignored"] } [Play "N"]')
+    .replace('D4 DK D2 D3', 'D4 { ; still a brace comment } DK; [Play "E"]\n% ignored {\nD2 D3')
+    .replaceAll('\n', newline);
+  ok(S.pbnBoards(mixed).join() === '1; {finals,2' && S.parseAnyDeal(mixed, 1).board === 2,
+    `pbn ${name} picker preserves quoted tag values and skips tags in comments`);
+  ok(JSON.stringify(S.parseAnyDeal(mixed)) === JSON.stringify(p),
+    `pbn ${name} preserves auction and play across brace, semicolon and percent lines`);
+}
 const z = S.parseLIN(LIN.replace('ah|Board 3|', 'ah|Board 0|').replace('md|1', 'md|'));
 ok(z.board === 1 && z.dealer === 'N' && z.contract.declarer && z.auction.every(a => a.by), 'lin board 0 (no dealer digit): board 1, dealer N');
 // a board number of 0, negative or huge (no Dealer tag) still gives a dealer and vulnerability

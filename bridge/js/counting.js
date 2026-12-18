@@ -153,10 +153,10 @@ function startCounting() {
 }
 function ctHide() { // another screen takes over
   const el = typeof document !== 'undefined' && ctEl('counting');
-  CT.on = false; CT.gen++; clearTimeout(CT.timer); ctDrop();
+  CT.on = false; CT.gen++; clearTimeout(CT.timer); ctClearDigits(); ctDrop();
   if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); if (typeof hideExplain === 'function') hideExplain(); }
 }
-function ctLeave() { CT.on = false; CT.gen++; clearTimeout(CT.timer); ctDrop(); bxCloseScreen('counting', CT.fromTable, 'countingBtn'); }
+function ctLeave() { CT.on = false; CT.gen++; clearTimeout(CT.timer); ctClearDigits(); ctDrop(); bxCloseScreen('counting', CT.fromTable, 'countingBtn'); }
 if (typeof bxHideScreens === 'function' && typeof window !== 'undefined') {
   const base = bxHideScreens;
   bxHideScreens = function () { base(); ctHide(); }; // eslint-disable-line no-func-assign
@@ -304,6 +304,7 @@ function ctFocus() {
 }
 function ctAnswer(v) {
   if (CT.phase !== 'ask') return;
+  ctClearDigits();
   const q = CT.qs[CT.qi]; q.got = v;
   const st = ctStats(); st.n++; if (v === q.ans) st.good++;
   if (typeof progLog === 'function') progLog('count', v === q.ans); // feature: progress
@@ -327,6 +328,10 @@ function ctClick(e) {
   e.stopPropagation();
 }
 const ctDig = { s: '', t: 0, timer: 0 }; // typed digits of an answer
+function ctClearDigits() {
+  clearTimeout(ctDig.timer);
+  Object.assign(ctDig, { s: '', t: 0, timer: 0 });
+}
 if (typeof document !== 'undefined') {
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-counting]')) startCounting(); });
   // while the screen is open the table's keys must not reach a table left open under it; Escape leaves
@@ -348,7 +353,7 @@ if (typeof document !== 'undefined') {
       clearTimeout(ctDig.timer);
       const s = (now - ctDig.t < 900 ? ctDig.s : '') + e.key;
       Object.assign(ctDig, { s, t: now });
-      const go = () => { ctDig.s = ''; ctDig.t = 0; if (CT.phase === 'ask') ctAnswer(+s); };
+      const go = () => ctAnswer(+s);
       if (s[0] === '0' || +(s + '0') > max || s.length >= 2) go(); // no longer number possible: answer now
       else ctDig.timer = setTimeout(go, 900);
     }

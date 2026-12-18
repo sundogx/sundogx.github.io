@@ -1,17 +1,20 @@
 // Send a call while disconnected, then lose the first replacement socket just after its initial state.
 // Run against a local Worker with the normal time settings. The test loads js/net.js directly.
-//   NODE_PATH=<dir with node_modules> node tests/net-reconnect-edge.pw.mjs http://localhost:8987/ [--before-state]
+//   NODE_PATH=<dir with node_modules> node tests/net-reconnect-edge.pw.mjs http://localhost:8987/ [--before-state|--late-pong]
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { chromium, checks, sleep } from './lib/pw.mjs';
 
 const base = new URL(process.argv[2] || 'http://localhost:8987/');
 const beforeState = process.argv.includes('--before-state');
+const latePong = process.argv.includes('--late-pong');
 if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw new Error('Use a local Worker');
+if (beforeState && latePong) throw new Error('Choose one reconnect scenario');
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const { check, done } = checks();
 try {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  await ctx.route('**/*', route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
   await ctx.route('**/config.js', route => route.fulfill({ contentType: 'text/javascript', body: "window.BRIDGE_API = '';" }));
   await ctx.route('**/js/min/net.js', route => route.fulfill({ path: fileURLToPath(new URL('../js/net.js', import.meta.url)) }));
   await ctx.addInitScript(secret => localStorage.setItem('bt:me', JSON.stringify({ name: 'Reconnect', secret })), randomUUID());
@@ -20,19 +23,27 @@ try {
   const errors = [], calls = [];
   let connections = 0, probeAfterFlush = false, replacementPong = false;
   page.on('pageerror', e => errors.push(e.message));
-  await page.routeWebSocket(/\/api\/table\/[A-Z]+\/ws$/, ws => {
+  await page.routeWebSocket('**/*', ws => {
+    const url = new URL(ws.url());
+    if (url.host !== base.host) { ws.close(); return; }
+    if (!/^\/api\/table\/[A-Z]+\/ws$/.test(url.pathname)) { ws.connectToServer(); return; }
     const connection = ++connections;
     const server = ws.connectToServer();
     const stalls = connection === 2;
-    let initialState = false;
+    let initialState = false, helloPing = false, heldPong = false;
+    const releasePong = () => {
+      if (heldPong && probeAfterFlush && !replacementPong) { replacementPong = true; ws.send('pong'); }
+    };
     ws.onMessage(frame => {
       const msg = frame === 'ping' ? null : JSON.parse(frame);
       if (msg?.name === 'call') calls.push({ connection, msg });
-      if (stalls && frame === 'ping' && calls.some(c => c.connection === connection)) probeAfterFlush = true;
+      if (stalls && frame === 'ping' && calls.some(c => c.connection === connection)) { probeAfterFlush = true; releasePong(); }
+      if (stalls && latePong && frame === 'ping' && !helloPing) { helloPing = true; server.send(frame); return; }
       // After hello, the replacement goes silent in both directions. Keep the real initial state in flight.
       if (!stalls || msg?.type === 'hello' || (beforeState && frame === 'ping')) server.send(frame);
     });
     server.onMessage(frame => {
+      if (stalls && latePong && frame === 'pong') { heldPong = true; releasePong(); return; }
       if (stalls && beforeState && frame === 'pong') { replacementPong = true; ws.send(frame); }
       if (!stalls || (!beforeState && !initialState && frame !== 'pong' && JSON.parse(frame).type === 'state')) {
         initialState = true;
@@ -78,6 +89,7 @@ try {
 
   const recovered = await page.waitForFunction(() => T.auction.some(a => a.by === 'S' && a.call === 'P'), null, { timeout: beforeState ? 22000 : 12000 })
     .then(() => true, e => { if (e.name !== 'TimeoutError') throw e; return false; });
+  if (latePong) check(replacementPong, 'the hello pong arrives after the queued call triggers its probe');
   check(recovered, 'the page reconnects again and the Worker echoes the queued call');
   const attempts = calls.map(c => c.connection).join(',');
   if (beforeState) check(attempts === '3' && typeof calls[0].msg.pm === 'string', `one marked attempt after receiving state (connections ${attempts})`);

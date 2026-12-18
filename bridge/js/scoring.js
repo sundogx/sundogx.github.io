@@ -24,7 +24,11 @@ const sqPick = (rand, w) => { // w: [[value, weight], ...]
 const sqInt = (rand, a, b) => a + Math.floor(rand() * (b - a + 1));
 const sqSuit = s => s === 'N' ? 'NT' : `<span class="${s === 'H' || s === 'D' ? 'rs ' : ''}s-${s}">${SYM[s]}</span>`;
 const sqSigned = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
-const sqHalf = v => { const w = Math.floor(v); return v === w ? String(v) : (w ? w : '') + '½'; };
+const sqHalf = v => {
+  const whole = Math.trunc(v);
+  if (v === whole) return String(v);
+  return (v < 0 ? '-' : '') + (Math.abs(whole) || '') + '½';
+};
 const sqC = (level, strain, declarer, doubled = 0) => ({ level, strain, declarer, doubled });
 // "4♥X by North" without the page (tests): js/render.js's contractHTML when there
 const sqContract = c => (typeof contractHTML === 'function' ? contractHTML(c) : `${c.level}${sqSuit(c.strain)}${c.doubled === 2 ? 'XX' : c.doubled ? 'X' : ''} by ${SEAT_NAME[c.declarer]}`);

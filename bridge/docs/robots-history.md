@@ -2,6 +2,14 @@
 
 Moved here from `bridge/README.md` (round 28) so the README stays readable. The text is unchanged; the README keeps each feature's description and a summary of these results. Rounds 10-32 are summarised at the end ([Rounds 10-32](#rounds-10-32-bidding-and-card-play)); the full notes (local files, not in the repository) are `HANDOFF.md`, the reviews `REVIEW-r*.md` and the branch notes `HANDOFF-r<round>-<name>.md` in the top folder of the working copy.
 
+## Accepting a cue-bid raise after a major-suit overcall
+
+The overcaller counts shortness when partner shows a limit raise or better with a two-level cue bid. Compared with `2933019`, 324 auctions changed across 520,000 holdout deals. The change gained 401 ± 119 IMPs double dummy and 335 ± 127 IMPs when simulated cardplay used the endgame search. Plain heuristic play gained 112 ± 118 IMPs. The uncertainty is one estimated standard error. The sample used robot self-play, and some newly accepted games went down doubled. Run `node tests/bid-cue-raise-regression.js` for the singleton and balanced-hand examples.
+
+## Ruffing above dummy in third seat
+
+With dummy fourth and void in the led suit, a defender can use the cheapest non-master trump that beats dummy. A master trump still needs to take the setting trick for this rule to spend it. Two heuristic holdouts ran 70,000 and 100,000 deals each with fixed auctions and baseline declarer play. The first gained 147 defensive IMPs across 69,514 contracts, and the second gained 0.002 ± 0.001 IMPs per contract across 99,386 contracts. Tests with server-style endgame search gave inconsistent results across two smaller cohorts. Browser sampling was outside the trials. `node tests/play-heuristic-regression.js` checks a position where the spade queen saves two double-dummy tricks over the three.
+
 ## Three-card preference after a two-over-one
 
 In a quiet two-over-one game force, a raise of opener's second major may show three cards. Opener's second major can be four cards, so neither the preference nor opener's placement in game establishes an eight-card fit. `node tests/bid-partner-regression.js` covers two four-opposite-three hands that now stop in a making game and a five-opposite-three hand that still reaches a making slam.
@@ -36,6 +44,8 @@ On the server, dropping one warm-up rollout saved 3.44 ms of median startup CPU 
 
 An experimental combined startup script reduced median cold readiness from 4.81 to 2.28 seconds over three paired Slow 4G Chrome trials. The scratch server used HTTP/1.1, where serial script requests wait on a limited connection pool. The live site can multiplex requests, so this trial leaves the production effect unresolved.
 
+Beginner practice now skips auction solver warm-up when both Hints and Show tricks per card are off. In eight cold and eight cached-offline pairs, this reduced pre-lead double-dummy worker starts from five to zero. A cold page also avoided fetching the 314,349-byte decoded solver before the lead. Opening cards and the later full analysis tables agreed across the pairs. Median lead time increased about 9 ms, and the first analysis result arrived 17 ms later cold and 5 ms later offline. This was desktop Chrome with emulated page CPU and stock worker speed. Physical phones and changes to aids during play were outside that timing sample.
+
 In four paired trials on a loopback HTTP/2 server, the same grouping reduced median cold readiness from 2.50 to 2.31 seconds and largest contentful paint from 2.54 to 2.32 seconds. Median main-thread script time rose from 68 to 95 ms. Moving the config script out of the head, with or without a preload, painted the page title about 0.53 seconds sooner and delayed readiness by 33–46 ms. The production script order stays in use. The synthetic bundle kept its individual script files in the service-worker cache, so the page's transfer measurements leave total offline install and update cost unresolved. The trials used one emulated mobile connection in Chrome, 4× CPU throttling, and a local TLS server with no CDN.
 
 Use the same built tree for both arms. From `bridge/`, run the benchmark with the Playwright `NODE_PATH` in `tests/README.md` and a throwaway loopback certificate.
@@ -67,6 +77,8 @@ node tests/renderplay-perf.pw.mjs --before="$undo_baseline/render.js" \
 ## Refreshing analysis results
 
 An open hand record updates as cells arrive. The results list updates when a board finishes analysing or the solver reports a failure. With 60 saved boards and a scripted burst of 600 partial updates in Chrome at 4× throttling, the median callback time fell from 58.7 ms to about 0.1 ms across 11 pairs. This isolates the results refresh with a stubbed renderer and measures neither live frame time nor solver throughput. The completed results still refresh the list and save late MiniBridge comparisons, as exercised by `node tests/ddfail31.pw.mjs`.
+
+When a result updates, the Results pane keeps the board rows mounted and preserves keyboard focus. In nine paired Chrome trials at 4× CPU throttling, toggling one board's completed analysis in a 100-board results list took a median 4.85 ms per update before the change and 2.16 ms after it. The displayed HTML matched. Before the change, each refresh replaced all 100 board rows. Afterward, the test kept all 100 rows mounted. The measurement covers synchronous rendering and uses one seeded history with canned solver completion. `node tests/table-controls.pw.mjs` checks focus as analysis completes, the history trims, and new results arrive.
 
 ## Lebensohl after a diamond overcall
 

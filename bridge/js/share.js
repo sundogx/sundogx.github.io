@@ -117,12 +117,17 @@ function shParseCard(str) {
 }
 
 // ---------- PBN (the first board in the text) ----------
+function pbnDealSections(text) {
+  // Match quoted strings and comments in one pass so their delimiters stay local to each match.
+  const quotedOrComment = /"(?:[^"\\\r\n]|\\[^\r\n])*"|\{[^}]*\}|^%[^\r\n]*|;[^\r\n]*/gm;
+  const uncommented = String(text).replace(quotedOrComment, token =>
+    token[0] === '"' ? token : token.replace(/[^\r\n]+/g, ' '));
+  return uncommented.split(/(?=\[Board\s+")/).filter(b => /\[Deal\s+"/i.test(b));
+}
 // the boards in a PBN file that have a deal: their [Board] numbers, in file order
-function pbnBoards(text) { return String(text).split(/(?=\[Board\s+")/).filter(b => /\[Deal\s+"/i.test(b)).map(b => (/\[Board\s+"([^"]*)"/.exec(b) || [])[1] || '?'); }
+function pbnBoards(text) { return pbnDealSections(text).map(b => (/\[Board\s+"([^"]*)"/.exec(b) || [])[1] || '?'); }
 function parsePBN(text, pick = 0) { // pick: which of the boards that have a deal
-  text = String(text).replace(/\{[^}]*\}/g, ' ').replace(/^%.*$/gm, '').replace(/^;.*$/gm, '');
-  const boards = text.split(/(?=\[Board\s+")/);
-  const src = boards.filter(b => /\[Deal\s+"/i.test(b))[pick];
+  const src = pbnDealSections(text)[pick];
   if (!src) throw new Error('No [Deal] tag found');
   const tags = {}, sect = {};
   let cur = null;
@@ -257,7 +262,7 @@ function parseAnyDeal(text, pick = 0) {
   const s = String(text).trim();
   if (!s) throw new Error('Paste a deal first');
   const ours = /#deal=([A-Za-z0-9_.\-]+)/.exec(s);
-  if (ours) return shareDecode(ours[1]);
+  if (ours && !pbnDealSections(s).length) return shareDecode(ours[1]);
   if (/\[Deal\s+"/i.test(s)) return parsePBN(s, pick);
   if (/md\||md%7C|lin=|handviewer|[?&]n=/i.test(s)) return parseLIN(s);
   throw new Error('That isn\'t a PBN deal, a LIN string or a handviewer link');

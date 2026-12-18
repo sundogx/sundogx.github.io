@@ -33,6 +33,18 @@ try {
     throw new Error('No test deal with South or dummy on lead');
   });
   const count = await countCards(page);
+  await page.evaluate(() => {
+    Prefs.learnTricks = true;
+    Learn.res.set(playKey(T), Object.fromEntries(myLegal(T, turnSeat(T)).map(card => [card, 7])));
+    Learn.decorate();
+    showOptions();
+  });
+  const trickBadges = page.locator('#felt .ddn, #myHand .ddn');
+  C.check(await trickBadges.count() > 0, 'trick badges appear with the aid enabled');
+  await page.getByRole('checkbox', { name: 'Show tricks per card', exact: false }).uncheck();
+  C.check(await trickBadges.count() === 0 && await page.locator('#felt [title*="for your side, double dummy"], #myHand [title*="for your side, double dummy"]').count() === 0,
+    'turning off the aid clears existing badges and card tooltips');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowRight');
   C.check(await page.evaluate(() => !!selCard && document.activeElement.dataset.play === selCard), 'ArrowRight selects and focuses a playable card');
   await page.locator('#lastTrickBtn').focus();
@@ -169,6 +181,86 @@ try {
     'Tab moves through the replay controls before the board export buttons');
   await page.keyboard.press('Escape');
   C.check(await review.evaluate(el => el === document.activeElement), 'closing the replay returns focus to the review button');
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => {
+    const t = controlDeal('controls-result-focus');
+    t.local = false;
+    t.phase = 'done';
+    t.history = [t.hands, deal(seededRand('controls-result-pending'))].map((hands, i) => ({
+      board: i + 1, dealer: 'S', vul: 'None', hands, auction: [], tricks: [], scoreNS: 420, declTricks: 10,
+      contract: { level: 4, strain: 'S', doubled: 0, declarer: 'S' },
+    }));
+    requestDD = () => {}; // control when results are available
+    T = t; selectTab('results'); renderSide(true);
+  });
+  const firstBoard = page.locator('#pane-results [data-record="0"]');
+  await firstBoard.focus();
+  await page.evaluate(() => {
+    window.focusedResultBefore = document.activeElement;
+    const key = handsKey(T.history[0].hands);
+    const table = Object.fromEntries(SEATS.map(s => [s, Object.fromEntries(STRAINS.map(st => [st, 7]))]));
+    DD.cache.set(key, { table, done: true });
+    ddVersion++; onDDUpdate(key);
+  });
+  await page.waitForFunction(() => document.querySelector('#pane-results [data-record="0"] td:nth-child(5)').textContent !== '…');
+  C.check(await firstBoard.evaluate(el => el === document.activeElement && el === window.focusedResultBefore),
+    'late analysis updates the result in place and keeps keyboard focus');
+  await page.keyboard.press('Enter');
+  C.check(await page.evaluate(() => document.querySelector('#modalRoot .modal h2')?.textContent === 'Board 1'), 'Enter still opens the focused board after analysis');
+  await page.keyboard.press('Escape');
+  const download = page.locator('#pbnAll');
+  await download.focus();
+  await page.evaluate(() => ddFail());
+  await page.waitForFunction(() => document.querySelector('#pane-results [data-record="1"] td:nth-child(5)').textContent === '–');
+  C.check(await download.evaluate(el => el === document.activeElement), 'analysis failure refreshes the note and keeps the focused download action');
+
+  await page.locator('#pane-results [data-record="1"]').focus();
+  await page.evaluate(() => {
+    T.history = [T.history[1], { ...T.history[0], board: 3 }];
+    renderSide(true);
+  });
+  C.check(await firstBoard.evaluate(el => el === document.activeElement && el.cells[0].textContent === '2'),
+    'a trimmed history restores focus to the same board at its new record index');
+  await page.evaluate(() => {
+    const focused = document.activeElement;
+    window.focusedResultBefore = focused;
+    T.history.push({ ...T.history[0], board: 4 });
+    renderSide(true);
+  });
+  C.check(await firstBoard.evaluate(el => el === document.activeElement && el === window.focusedResultBefore),
+    'adding a new result above the focused board keeps its existing row');
+  await page.evaluate(() => { T.history.shift(); renderSide(true); });
+  C.check(await page.locator('#tab-results').evaluate(el => el === document.activeElement),
+    'evicting the focused board returns keyboard focus to the Results tab');
+
+  await page.evaluate(() => {
+    T.match = { room: 'Open' };
+    otherRoom = { history: [{ ...T.history[0], board: 4 }] };
+    T.history = [];
+    renderSide(true);
+    window.otherRoomBoard = document.querySelector('#pane-results .reslist').rows[1];
+  });
+  C.check(await page.evaluate(() => !window.otherRoomBoard.hasAttribute('data-record')), 'a result from the other room alone is read-only');
+  await page.evaluate(() => {
+    T.history = [{ ...otherRoom.history[0], scoreNS: 140 }];
+    renderSide(true);
+  });
+  C.check(await firstBoard.evaluate(el => el !== window.otherRoomBoard && el.tabIndex === 0 && el.cells[0].textContent === '4'),
+    'a scored board becomes keyboard-accessible when this room supplies the record');
+  C.check(await page.evaluate(() => {
+    T = controlDeal('controls-beginner-warm', 'S');
+    let warmed = 0;
+    robotDDWarm = () => { warmed++; };
+    const warm = () => { scheduleRobot(); runAfterPaint(); }; // the warm-up waits for the next paint (tap41)
+    Object.assign(Prefs, { robotLevel: 'beginner', hint: false, learnTricks: false });
+    warm();
+    if (warmed) return false;
+    Prefs.hint = true; warm();
+    Prefs.hint = false; Prefs.learnTricks = true; warm();
+    Prefs.learnTricks = false; Prefs.robotLevel = 'club'; warm();
+    return warmed === 3;
+  }), 'Beginner warms the solver only for enabled aids, and Club still warms it');
   C.check(errs.length === 0, 'no page errors ' + errs.join(' / '));
 } finally {
   await browser.close();

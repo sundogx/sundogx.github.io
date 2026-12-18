@@ -139,7 +139,13 @@ for (const [vp, scheme] of [['phone', 'light'], ['phone', 'dark'], ['desktop', '
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(osrv.base, { waitUntil: 'load' });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  const cached = await page.waitForFunction(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match('js/min/handeval.js')) return true; return false; }, null, { timeout: 30000, polling: 500 }).then(() => true, () => false);
+  const cacheDeadline = performance.now() + 30000;
+  let cached = false;
+  while (performance.now() < cacheDeadline) {
+    cached = await page.evaluate(async () => !!(await caches.match('js/min/handeval.js')));
+    if (cached) break;
+    await sleep(500);
+  }
   check(cached, 'offline: the service worker saved js/min/handeval.js');
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'load' });

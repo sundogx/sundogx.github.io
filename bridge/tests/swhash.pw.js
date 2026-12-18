@@ -140,7 +140,9 @@ async function playSome(page, cards) {
   log = []; ver = 'N2';
   await p2.evaluate(() => goHome());
   await p2.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
-  await p2.waitForFunction(() => caches.keys().then(k => k.includes('bridge-vN2')), null, { timeout: 20000 }).catch(() => { });
+  // waitForFunction treats a returned Promise as truthy, even when it resolves to false.
+  const n2Deadline = Date.now() + 20000;
+  while (!(await p2.evaluate(() => caches.has('bridge-vN2'))) && Date.now() < n2Deadline) await sleep(100);
   await sleep(2500);
   const got2 = log.map(x => x.p);
   console.log('N2 install downloaded:', JSON.stringify(got2));
