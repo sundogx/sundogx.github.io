@@ -106,4 +106,19 @@ function dealsOptionsWire(m) {
   g('optRotate').addEventListener('change', e => { Prefs.rotateDecl = e.target.checked; savePrefs(); });
 }
 
+// ---------- quick pick (feature: dealpick) ----------
+// The practice result panel's "Next deal" list: the same choice as Options > Deals in practice, one tap from the
+// board just played; it applies from the next board (the extra settings of Custom, a convention or a deal setup stay
+// as Options set them). Shown by js/render.js resultBanner where Play again is (practice, not MiniBridge).
+const DEAL_PICK_OTHER = { conv: 'A convention', gen: 'My deal setup' };
+function dealPickHTML() {
+  const cur = Prefs.deals || 'random', list = DEAL_TYPES.some(x => x[0] === cur) ? DEAL_TYPES : [...DEAL_TYPES, [cur, DEAL_PICK_OTHER[cur] || cur]];
+  return `<label class="dpick"><span>Next deal</span><select data-dealpick="1" title="Deals in practice (also in Options)">${list.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l.replace(/ \(.*\)$/, '')}</option>`).join('')}</select></label>`;
+}
+if (typeof document !== 'undefined') document.addEventListener('change', e => {
+  const s = e.target.closest && e.target.closest('[data-dealpick]'); if (!s) return;
+  Prefs.deals = s.value; savePrefs();
+  if (typeof toast === 'function') toast(`From the next board: ${s.selectedOptions[0].textContent}`);
+});
+
 if (typeof module !== 'undefined') module.exports = { practiceDeal, rotateTable, dealsAfterAct, DEAL_FILTERS, dealInfo };

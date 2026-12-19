@@ -207,7 +207,19 @@ function startReplay(h, scroll) {
     const cost = r && r.loss > 0 ? ` It cost ${r.loss} trick${r.loss > 1 ? 's' : ''} double dummy${r.best.length ? ` (better: ${betterText(r)})` : ''}.` : '';
     return `Trick ${cur.trick + 1}, card ${cur.pos + 1}: ${SEAT_NAME[cur.seat]} played ${cardText(cur.card)}.${cost} Declarer ${tw.decl}, defence ${tw.def}.`;
   };
-  replayDraw = () => { const el = box.querySelector('.rpnote'); if (el && box.isConnected) el.innerHTML = note(); };
+  // feature: costnav: jump to the previous or next card that cost a trick double dummy, once the review has found them
+  const costSteps = () => { const rv = playReview(h); return rv ? rv.res.map((r, i) => r && r.loss > 0 ? i + 1 : 0).filter(Boolean) : []; };
+  const costHTML = () => {
+    const c = costSteps(); if (!c.length) return '';
+    const prev = c.filter(x => x < step).pop(), next = c.find(x => x > step);
+    return `<button class="btn small" data-rc="${prev || ''}" aria-label="Previous card that cost a trick" aria-keyshortcuts="["${prev ? '' : ' disabled'}>‹ Costly card</button><button class="btn small" data-rc="${next || ''}" aria-label="Next card that cost a trick" aria-keyshortcuts="]"${next ? '' : ' disabled'}>Costly card ›</button>`;
+  };
+  const costWire = () => box.querySelectorAll('[data-rc]').forEach(b => { b.onclick = () => { if (!+b.dataset.rc) return; const a = b.getAttribute('aria-label'); step = +b.dataset.rc; draw(); (box.querySelector(`[data-rc][aria-label="${a}"]:not(:disabled)`) || box.querySelector('[data-rc]:not(:disabled)'))?.focus(); }; });
+  replayDraw = () => {
+    if (!box.isConnected) return;
+    const el = box.querySelector('.rpnote'); if (el) el.innerHTML = note();
+    const rc = box.querySelector('.rpc'), v = costHTML(); if (rc && rc._v !== v) { rc.innerHTML = rc._v = v; costWire(); }
+  };
   const draw = () => {
     const played = new Set(flat.slice(0, step).map(x => x.card));
     const cur = step ? flat[step - 1] : null;
@@ -216,9 +228,11 @@ function startReplay(h, scroll) {
     const hand = s => `<div><div class="lbl">${SEAT_NAME[s]}</div>${rowsHTML(h.hands[s].filter(c => !played.has(c)))}</div>`;
     // the trick so far, each card on its player's side of the table (as on the felt), later cards on top
     const centre = shown.length ? `<div class="tr cmp">${shown.map(x => `<div class="at-${x.seat}" title="${SEAT_NAME[x.seat]}">${cardHTML(x.card, x.seat === winner ? 'win' : '', 'tabindex="-1"')}</div>`).join('')}</div>` : '<div class="tr"><span class="lbl">Opening lead next</span></div>';
+    const ch = costHTML();
     box.innerHTML = `<div class="replay"><div class="diagram"><div></div>${hand('N')}<div></div>${hand('W')}${centre}${hand('E')}<div></div>${hand('S')}<div></div></div>
       <p class="note rpnote" style="text-align:center" aria-live="polite">${note()}</p>
-      <div class="row ctl"><button class="btn small" data-rp="start" aria-label="Back to the start">Start</button><button class="btn small" data-rp="trickback" aria-label="Previous trick">‹ Trick</button><button class="btn small" data-rp="back" aria-label="Previous card">Back</button><button class="btn small primary" data-rp="fwd" aria-label="Next card">Next</button><button class="btn small" data-rp="trickfwd" aria-label="Next trick">Trick ›</button><button class="btn small" data-rp="end">End</button></div>${typeof PlayFrom !== 'undefined' ? `<div class="row ctl" style="margin-top:6px">${PlayFrom.replayButton(h, step)}</div>` : '' /* feature: playfrom */}</div>`;
+      <div class="row ctl"><button class="btn small" data-rp="start" aria-label="Back to the start">Start</button><button class="btn small" data-rp="trickback" aria-label="Previous trick">‹ Trick</button><button class="btn small" data-rp="back" aria-label="Previous card">Back</button><button class="btn small primary" data-rp="fwd" aria-label="Next card">Next</button><button class="btn small" data-rp="trickfwd" aria-label="Next trick">Trick ›</button><button class="btn small" data-rp="end">End</button></div><div class="row ctl rpmore"><span class="rpc">${ch}</span>${typeof PlayFrom !== 'undefined' ? PlayFrom.replayButton(h, step) : '' /* feature: playfrom */}</div></div>`;
+    box.querySelector('.rpc')._v = ch; costWire();
     box.querySelectorAll('[data-rp]').forEach(b => b.addEventListener('click', () => {
       const a = b.dataset.rp;
       if (a === 'start') step = 0; else if (a === 'end') step = flat.length;
@@ -631,7 +645,7 @@ function showOptions() {
     <table class="reslist"><tr><td>Bidding</td><td><b>1</b>–<b>7</b> then <b>C D H S N</b> to bid, <b>P</b> pass, <b>X</b> double or redouble, <b>Enter</b> to confirm</td></tr>
     <tr><td>Playing</td><td><b>←</b> <b>→</b> choose a card, <b>Enter</b> to play it, <b>C</b> claim the rest (when offered)</td></tr>
     <tr><td>Anytime</td><td><b>L</b> last trick, <b>U</b> undo, <b>H</b> hint (when hints are on), <b>N</b> next board, <b>A</b> play the deal again (practice), <b>?</b> this window, <b>Esc</b> close a window</td></tr>
-    <tr><td>Replay</td><td><b>←</b> <b>→</b> step through the play</td></tr></table></div>`);
+    <tr><td>Replay</td><td><b>←</b> <b>→</b> step through the play, <b>[</b> <b>]</b> the previous or next card that cost a trick</td></tr></table></div>`);
   m.querySelectorAll('[data-pref]').forEach(cb => cb.addEventListener('change', () => {
     Prefs[cb.dataset.pref] = cb.checked; savePrefs(); applyPrefs(); if (cb.dataset.pref === 'confirm') selCard = null; if (cb.dataset.pref === 'confirmBid') pendingCall = null; if (window.Notify) Notify.optionChanged(cb.dataset.pref, cb.checked); /* feature: notify */ if (T) render();
   }));
@@ -667,7 +681,8 @@ document.addEventListener('keydown', e => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if ($('modalRoot').firstChild) {
     const rb = k === 'ArrowRight' ? 'fwd' : k === 'ArrowLeft' ? 'back' : null;
-    const btn = rb && document.querySelector(`#replayBox [data-rp="${rb}"]`);
+    const rc = k === ']' ? 'Next' : k === '[' ? 'Previous' : null; /* feature: costnav */
+    const btn = rb ? document.querySelector(`#replayBox [data-rp="${rb}"]`) : rc && document.querySelector(`#replayBox [data-rc][aria-label^="${rc}"]:not(:disabled)`);
     if (btn) { btn.click(); e.preventDefault(); }
     return;
   }

@@ -694,7 +694,7 @@ function resultBanner(t) {
   return `<div class="banner result"><h2>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h2>
     <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br><span class="ddres" data-ddres="1" title="Tricks for declarer with perfect play by everyone">${ddResText(h)}</span>` : ''}${label} <b class="sc">${sgn(sideScore)}</b>${h.vs ? `<br>${vsText(h)}` : ''}${robotsLine(t, h, mine)}</div>
     ${go}
-    <div class="row sub"><button class="btn small" data-record="${i}">Hand record</button>${h.tricks && h.tricks.length ? `<button class="btn small" data-review="${i}" aria-label="Review the play">Review</button>` : ''}${againOK(t, h) ? `<button class="btn small" data-again="${h.board}" title="Play this deal again (A)" aria-keyshortcuts="A">Play again</button>` : ''}</div></div>`;
+    <div class="row sub"><button class="btn small" data-record="${i}">Hand record</button>${h.tricks && h.tricks.length ? `<button class="btn small" data-review="${i}" aria-label="Review the play">Review</button>` : ''}${againOK(t, h) ? `<button class="btn small" data-again="${h.board}" title="Play this deal again (A)" aria-keyshortcuts="A">Play again</button>` : ''}</div>${phoneInfo.matches && !(typeof drawerMode !== 'undefined' && drawerMode.matches) ? '' : dealPickFor(t) /* feature: dealpick: on a phone held upright it sits under your hand (renderPlayInfo), where there is room */}</div>`;
 }
 // feature: resultplus: the result panel's at-a-glance extras. ddResText: declarer's double-dummy tricks in the contract
 // played, "Double dummy: 9" (a line of its own; empty, it takes no room), once the board's analysis has that cell (js/analysis.js redrawDD fills it in later).
@@ -712,6 +712,8 @@ function robotsLine(t, h, mine) {
 }
 // Play again (the hand record's "Play this deal again", one tap from the panel): practice boards only, not daily deals,
 // challenges, an 8-board match or a what-if table
+// feature: dealpick: the "Next deal" list (js/deals.js) after a practice board, where Play again is offered (not MiniBridge)
+const dealPickFor = t => { const h = t.phase === 'done' && t.history[t.history.length - 1]; return h && againOK(t, h) && !h.mini && typeof dealPickHTML === 'function' ? dealPickHTML() : ''; };
 const againOK = (t, h) => !!(t.local && t.phase === 'done' && h.board === t.board && !t.daily && !t.challenge && !t.match && !t.whatIf && !(typeof Match8 !== 'undefined' && Match8.on(t)));
 function playAgain(board) {
   if (!T || !againOK(T, T.history[T.history.length - 1] || {})) return;
@@ -724,8 +726,21 @@ const movesOK = t => !t.local && !t.match && isHost(t) && (t.phase === 'done' ||
 // Phones: the contract and the trick count sit under your hand (the sidebar is out of sight there); a phone held
 // sideways also shows the end-of-board panel there, in the room the bidding box leaves, rather than over the table.
 const phoneInfo = window.matchMedia('(max-width: 560px), (orientation: landscape) and (max-height: 520px)');
-const pinfoHTML = t => t.contract && t.phase !== 'auction' ? `<div class="pinfo"><p class="pc">${contractHTML(t.contract)}</p>${trickBoxHTML(t)}</div>` : '';
-function renderPlayInfo(t, banner) { setHTML($('playInfo'), !phoneInfo.matches || t.masked ? '' : banner || pinfoHTML(t) + (typeof Match8 !== 'undefined' ? Match8.infoHTML(t) : '') /* feature: match8 */); }
+// feature: tneed: during the play, how many more tricks your side needs to make the contract (declaring) or to beat it
+// (defending); a watcher sees declarer's count. Once the trick count settles it, "Made" or "Defeated".
+function needText(t) {
+  const c = t.contract; if (!c || t.phase !== 'play' || !t.play) return null;
+  const me = mySeat(t), side = me || c.declarer, decl = sameSide(side, c.declarer), done = completedTricks(t.play);
+  const ours = done.filter(tr => sameSide(trickWinner(tr, c.strain), side)).length, theirs = done.length - ours;
+  const target = decl ? c.level + 6 : 8 - c.level, n = target - ours, tr = n === 1 ? 'trick' : 'tricks';
+  const made = { short: 'Made', long: 'The contract has made.' }, down = { short: 'Defeated', long: 'The contract is defeated.' };
+  if (n <= 0) return { k: 'good', ...(decl ? made : down) }; // your side reached its target
+  if (theirs > 13 - target) return { k: 'bad', ...(decl ? down : made) }; // the other side reached theirs
+  return { k: 'need', short: `${!me ? 'Declarer needs' : 'Need'} ${n} more`, long: !me ? `Declarer needs ${n} more ${tr} to make the contract.` : decl ? `Your side needs ${n} more ${tr} to make the contract.` : `Your side needs ${n} more ${tr} to beat the contract.` };
+}
+const needHTML = t => { const r = needText(t); return r ? `<p class="tneed ${r.k}" title="${r.long}"><span aria-hidden="true">${r.short}</span><span class="sr">${r.long}</span></p>` : ''; };
+const pinfoHTML = t => t.contract && t.phase !== 'auction' ? `<div class="pinfo"><p class="pc">${contractHTML(t.contract)}</p>${trickBoxHTML(t)}${needHTML(t)}</div>` : '';
+function renderPlayInfo(t, banner) { setHTML($('playInfo'), !phoneInfo.matches || t.masked ? '' : banner || pinfoHTML(t) + (typeof Match8 !== 'undefined' ? Match8.infoHTML(t) : '') /* feature: match8 */ + dealPickFor(t) /* feature: dealpick */); }
 /* feature: perf */ // your hand's width from a ResizeObserver (read after the browser's own layout); if it changes, the hand is
 // drawn again before the frame is painted
 let handW = null, handWUsed = null;

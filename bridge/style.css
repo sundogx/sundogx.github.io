@@ -331,17 +331,28 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .banner.result .ddres { display: block; color: var(--ink-soft); font-size: 13px; } /* feature: resultplus */
 .banner.result .ddres:empty { display: none; }
 .banner.result .note { font-size: 13px; }
+.dpick { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--ink-soft); } /* feature: dealpick (under your hand on phones) */
+.dpick span { white-space: nowrap; } .dpick select { font-size: 16px; padding: 2px 4px; } /* 16 px: phones don't zoom in on it */
+.banner.result .dpick { margin-top: 6px; font-size: 12px; }
+.banner.result .dpick select { font-size: 12px; max-width: 150px; min-width: 0; }
+#playInfo .dpick select { font-size: 16px; } /* phones, the sideways panel too */
 .banner.result .row.sub { flex-wrap: wrap; } /* Hand record, Review and Play again: two rows on a phone */
 @media (max-width: 560px) { .banner.result .row.sub { gap: 4px; } .banner.result .row.sub .btn, .banner.result .row [data-seats] { padding: 3px 5px; font-size: 12px; } }
 .modal .rphead { margin: -4px 0 6px; text-align: center; }
 /* phones: contract and trick count under your hand (see renderPlayInfo) */
 #playInfo:empty { display: none; }
 .pinfo .pc { margin: 10px 0 0; }
+/* feature: tneed: tricks still needed, under the trick count (beside it on phones) */
+.pinfo .tneed { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.pinfo .tneed.good { color: var(--pass); }
+@media (prefers-color-scheme: dark) { html:not([data-contrast]) .pinfo .tneed.good { color: #6fcf97; } }
+.pinfo .tneed.bad { color: var(--vul); }
 @media (max-width: 560px), (orientation: landscape) and (max-height: 520px) {
   #pane-auction .pinfo { display: none; }
   #playInfo .pinfo { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 4px; }
   #playInfo .pc { margin: 0; font-size: 17px; font-weight: 600; }
   #playInfo .tbx { margin-top: 0; }
+  #playInfo .tneed { margin: 0; max-width: 92px; line-height: 1.25; }
   #playInfo .bwrap { position: static; transform: none; width: min(300px, 100%); margin: 6px auto 0; }
 }
 .announce { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fff; color: #1b1b1b; border-radius: 10px; padding: 10px 18px; text-align: center; box-shadow: 0 4px 14px #0004; white-space: nowrap; }
@@ -473,6 +484,7 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .replay .card { width: 36px; height: 52px; }
 .replay .card :is(.cr, .cs) { font-size: 14px; left: 3px; } .replay .card .cs { top: 16px; }
 .replay .ctl { justify-content: center; }
+.replay .rpmore { margin-top: 6px; } .replay .rpmore:not(:has(button)) { display: none; } .replay .rpc { display: contents; } /* feature: costnav */
 .replay .tr.cmp { display: block; position: relative; width: 108px; height: 96px; }
 .replay .tr.cmp > div { position: absolute; }
 .replay .at-N { left: 36px; top: 0; } .replay .at-S { left: 36px; bottom: 0; } .replay .at-W { left: 0; top: 22px; } .replay .at-E { right: 0; top: 22px; }
