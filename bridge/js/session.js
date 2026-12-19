@@ -2,8 +2,8 @@
 // ===== The last practice session, summed up on the home page =====
 // A session is the boards finished at the practice table between opening it (Practice with robots, Continue practice,
 // New practice) and going home. Back home after two or more boards, a box under the practice buttons says how many
-// boards, the IMPs against the robot table (the Results pane's comparison, h.other), and the best and the worst board,
-// each a link to its hand record (the practice table opens with that record). ✕ dismisses it. A later session of
+// boards, the IMPs against the robot table (the Results pane's comparison, h.other), and the best and the worst board
+// (a deal played again counts once, at its last play), each a link to its hand record (the practice table opens with that record). ✕ dismisses it. A later session of
 // two or more boards replaces it; one of a single board clears it; opening the table only to look at a record keeps it.
 // Kept in localStorage (bridge-sess), so it is still there after a reload. MiniBridge boards are left out (their
 // comparison is the best double-dummy contract, not the robots).
@@ -26,13 +26,15 @@ const Sess = {
   },
   // the summary of boards (a table's history entries): null when there is nothing to say
   summary(id, boards) {
-    boards = boards.filter(h => !h.mini);
+    // a deal played again (h.replayOf, feature: resultplus) counts once, at its last play: it was in Best and Worst twice
+    const last = new Map(); for (const h of boards) if (!h.mini) { const k = h.replayOf || h.board; last.delete(k); last.set(k, h); }
+    boards = [...last.values()];
     if (!boards.length) return null;
     let imps = 0, n = 0, best = null, worst = null;
     for (const h of boards) {
       if (!h.other || typeof h.other.scoreNS !== 'number') continue;
       const im = toImps(h.scoreNS - h.other.scoreNS); imps += im; n++;
-      const x = { board: h.board, imps: im, contract: h.contract || null, declTricks: h.declTricks };
+      const x = { board: h.board, imps: im, contract: h.contract || null, declTricks: h.declTricks, ...(h.replayOf ? { again: h.replayOf } : {}) };
       if (im > 0 && (!best || im > best.imps)) best = x;
       if (im < 0 && (!worst || im < worst.imps)) worst = x;
     }
@@ -52,7 +54,8 @@ const Sess = {
   },
   lineHTML(label, x) {
     if (!x) return '';
-    const link = Sess.canOpen() ? `<button class="linkbtn" type="button" data-sessrec="${x.board}" aria-label="Board ${x.board}: hand record">Board ${x.board}</button>` : `Board ${x.board}`;
+    const ag = Number.isInteger(x.again) ? ` (board ${x.again} again)` : '';
+    const link = Sess.canOpen() ? `<button class="linkbtn" type="button" data-sessrec="${x.board}" aria-label="Board ${x.board}${ag}: hand record">Board ${x.board}${ag}</button>` : `Board ${x.board}${ag}`;
     const c = x.contract, ok = !c || (/^[1-7]$/.test(c.level) && 'SHDCN'.includes(c.strain) && SEATS.includes(c.declarer) && [0, 1, 2].includes(c.doubled || 0) && Number.isInteger(x.declTricks)); // (kept in localStorage: drawn only when well formed)
     return `<li><span class="sess-k">${label}:</span> ${link}${ok ? ` <span class="sess-r">${resShort({ contract: c, declTricks: x.declTricks })}</span>` : ''}, ${sgn(x.imps)} IMP${Math.abs(x.imps) === 1 ? '' : 's'}</li>`;
   },

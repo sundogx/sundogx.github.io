@@ -252,6 +252,24 @@ function feltGeom() {
   if (feltG) return feltG;
   return feltG = feltGUsed = feltObs ? feltRO || { innerW: 346, h: 446, colW: 88.4062, topW: 219.60000610351562 } /* a 390x844 phone */ : feltMeasure();
 }
+// The extra height a dummy will take over its row of backs, for the backs to keep before the opening lead. A constant
+// for the felt's size (nothing is given away about the hand): the median over how often a dummy's longest suit has 4,
+// 5, 6 or 7+ cards (35, 44, 17, 4 %), as colsHTML steps such a hand, or as suit rows where seatBlock draws rows (a
+// short felt, a narrow side column). Was the room of a 4-card longest suit, across the top only: a 5-6 card suit then
+// still moved the side plates 13-23 px, and a dummy at the side moved its own plate ~50 px up.
+function dummyRoom(side, g, cwid, room) {
+  const ch = cssPx('--ch', 92), min = Math.round(cwid * 0.4), budget = side ? g.h - 216 : g.h - 300;
+  const rowsExtra = 4 * 24 + 10 + 2 * cssPx('--bw', 1) - ch - 2; // .rows (4 suit rows, padding, border) over .backs (padding-top 2)
+  const extra = L => {
+    if (side ? room < 4 * cwid + 12 : ch + (L - 1) * min > budget + 100) return rowsExtra;
+    let st = Math.max(min, Math.min(28, (budget - ch) / (L - 1)));
+    if (ch + (L - 1) * st > budget + 140) st = Math.max(14, (budget + 140 - ch) / (L - 1));
+    return (L - 1) * st;
+  };
+  const xs = [[4, .35], [5, .44], [6, .17], [7, .04]].map(([L, p]) => [extra(L), p]).sort((a, b) => a[0] - b[0]);
+  let c = 0; for (const [x, p] of xs) if ((c += p) >= .5) return Math.max(0, Math.round(x));
+  return 0;
+}
 function seatBlock(t, seat, where, seatParts) {
   const o = occupant(t, seat);
   const mine = mySeat(t);
@@ -284,21 +302,9 @@ function seatBlock(t, seat, where, seatParts) {
       // overlap the backs more when the hand would not fit its space (narrow felts, phones; down to 1 px a card on a
       // 320 px phone, where 2 px ran 12 px off the table)
       const step = n > 1 ? Math.max(1, Math.min(cwid * 0.28, (room - cwid - 2) / (n - 1))) : 0;
-      // the dummy across the top, before the opening lead: the backs keep the room of a dummy whose longest suit has 4
-      // cards (the fewest a longest suit can have, so nothing is given away), as colsHTML would step it. It grew by
-      // ~57 px at the lead and the side hands in the row below jumped ~30 px down; now only a longer suit moves them.
-      // Where a 5-card suit already turns the dummy into suit rows (tooTall above: short felts), most dummies are rows:
-      // then no more than the rows' ~104 px, so the sides don't jump up instead.
-      let room4 = 0;
-      if (where === 'top' && t.phase === 'play' && t.contract && seat === partnerOf(t.contract.declarer)) {
-        const budget = g.h - 300, ch = cssPx('--ch', 92), min = Math.round(cwid * 0.4), rowsAt = L => ch + (L - 1) * min > budget + 100;
-        if (!rowsAt(4)) {
-          let st = Math.max(min, Math.min(28, (budget - ch) / 3));
-          if (ch + 3 * st > budget + 140) st = Math.max(14, (budget + 140 - ch) / 3);
-          room4 = Math.round(rowsAt(5) ? Math.min(3 * st, 102 - ch) : 3 * st);
-        }
-        room4 = Math.max(0, room4);
-      }
+      // the dummy before the opening lead: the backs keep the room the dummy will most likely take (below), so the
+      // seats around it move little when it is shown (it grew by ~57 px at the lead and the side hands jumped ~30 px)
+      const room4 = t.phase === 'play' && t.contract && seat === partnerOf(t.contract.declarer) ? dummyRoom(side, g, cwid, room) : 0;
       const style = `--bo:${(step - cwid).toFixed(1)}px${step < 2.5 ? ';--bl:0;--bsh:#1c3577' : ''}${room4 ? `;margin-bottom:${room4}px` : ''}`; // the pack's side (style.css .backs)
       if (seatParts) {
         parts.push('<span class="backs" role="img"></span>');
@@ -707,14 +713,14 @@ function resultBanner(t) {
   const empty = t.local ? [] : SEATS.filter(s => !t.seats[s]);
   const seatsBtn = movesOK(t) ? '<button class="btn small" data-seats="1" title="Move players before the next board">Seats</button>' : '';
   let go = !next ? '' : empty.length /* feature: daily: let */ ? `<p class="note" style="margin:4px 0 0">${empty.map(s => SEAT_NAME[s]).join(' and ')} ${empty.length > 1 ? 'are' : 'is'} empty.</p><div class="row">${empty.map(s => `<button class="btn primary" data-robot="${s}">${empty.length > 1 ? 'Robot ' + s : 'Add robot'}</button>`).join('')}${seatsBtn}</div>`
-    : `<div class="row"><button class="btn primary" data-next="1">Next board</button>${seatsBtn}</div>`;
+    : `<div class="row"><button class="btn primary" data-next="1" title="Deal the next board (N)" aria-keyshortcuts="N">Next board</button>${seatsBtn}</div>`;
   if (t.daily) go = Daily.resultButtons(t, go); /* feature: daily */
   if (t.whatIf && typeof PlayFrom !== 'undefined') go = PlayFrom.resultButtons(t, go); /* feature: playfrom */
   if (typeof Match8 !== 'undefined') go = Match8.resultButtons(t, go); /* feature: match8 */
   if (typeof Chal !== 'undefined') go = Chal.resultButtons(t, go); /* feature: challenge */
   // one compact panel: contract and result, tricks and score, then the buttons (it must fit the middle of a phone's table)
   return `<div class="banner result"><h2>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h2>
-    <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br><span class="ddres" data-ddres="1" title="Tricks for declarer with perfect play by everyone">${ddResText(h)}</span>` : ''}${label} <b class="sc">${sgn(sideScore)}</b>${h.vs ? `<br>${vsText(h)}` : ''}${robotsLine(t, h, mine)}</div>
+    <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br><span class="ddres" data-ddres="1" title="Tricks for declarer with perfect play by everyone">${ddResText(h)}</span>` : ''}${label} <b class="sc">${sgn(sideScore)}</b>${h.vs ? `<br><span class="note">${vsText(h)}</span>` : ''}${robotsLine(t, h, mine)}</div>
     ${go}
     <div class="row sub"><button class="btn small" data-record="${i}">Hand record</button>${h.tricks && h.tricks.length ? `<button class="btn small" data-review="${i}" aria-label="Review the play">Review</button>` : ''}${againOK(t, h) ? `<button class="btn small" data-again="${h.board}" title="Play this deal again (A)" aria-keyshortcuts="A">Play again</button>` : ''}</div>${phoneInfo.matches && !(typeof drawerMode !== 'undefined' && drawerMode.matches) ? '' : dealPickFor(t) /* feature: dealpick: on a phone held upright it sits under your hand (renderPlayInfo), where there is room */}</div>`;
 }
@@ -793,7 +799,7 @@ let kbdNav = false;  // the last input was the keyboard: when your turn to bid c
 document.addEventListener('keydown', e => { if (['Tab', 'Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) kbdNav = true; }, true);
 document.addEventListener('pointerdown', () => { kbdNav = false; }, true);
 const bidSeated = t => !!(t.phase === 'auction' && mySeat(t) && !t.timeUp && !t.masked);
-const focusLost = () => { const a = document.activeElement; return !a || a === document.body || !a.isConnected || !!a.closest('.hidden'); }; // no layout read
+const focusLost = () => { const a = document.activeElement; return !a || a === document.body || !a.isConnected || !!a.closest('.hidden') || a.id === 'myHand' || a.id === 'bidArea'; }; // no layout read; #myHand, #bidArea: focus parked there (render)
 const bidActive = () => !$('bidArea').classList.contains('hidden') && !$('bidArea').classList.contains('idle');
 const bidAuctionKey = (t, seat) => [t.id, t.board, t.boardStart, t.dealer, t.vul, seat,
   ...t.auction.map(a => a.by + a.call)].join('|');
@@ -1116,7 +1122,11 @@ function render() {
   if (kbdNav && focusLost() && !$('modalRoot').firstChild && !T.masked) {
     const ts = turnSeat(T), legal = T.phase === 'play' && ts ? myLegal(T, ts) : [];
     const el = T.claim ? $('felt').querySelector('[data-claim="yes"]') : legal.length ? document.querySelector(`#tableView [data-play="${legal.includes(selCard) ? selCard : sortForHand(legal)[0]}"]`) : T.phase === 'done' ? $('tableView').querySelector('[data-next]') : null;
-    el?.focus({ preventScroll: true });
+    // nothing to act on until the robots have played or called: the focus waits in your hand or the bidding box (out of
+    // the Tab order), not on the page, where Tab started again from the top; the card or call above takes it in your turn
+    const park = el ? null : T.phase === 'play' && mySeat(T) ? $('myHand') : bidSeated(T) ? $('bidArea') : null;
+    if (park) park.tabIndex = -1;
+    (el || park)?.focus({ preventScroll: true });
   }
   if (T.daily) Daily.onRender(T); /* feature: daily */
   if (T.challenge && typeof Chal !== 'undefined') Chal.onRender(T); /* feature: challenge */

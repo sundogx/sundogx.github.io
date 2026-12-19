@@ -71,6 +71,13 @@ for (const scheme of ['light', 'dark']) for (const [w, h] of [[375, 812], [1280,
   await page.click('#sessBox [data-sessx]'); await sleep(100);
   const x = await page.evaluate(() => ({ hidden: $('sessBox').classList.contains('hidden'), stored: localStorage.getItem('bridge-sess'), focus: document.activeElement.id }));
   check(x.hidden && !x.stored && x.focus === 'practiceBtn', `${tag}: ✕ dismisses it (${JSON.stringify(x)})`);
+  // a deal played again counts once, at its last play (it was in Best and Worst twice): board 2 is board 1 again
+  const ag = await page.evaluate(() => {
+    const b = (board, diff, replayOf) => ({ board, scoreNS: 0, contract: null, declTricks: null, other: { scoreNS: -diff }, ...(replayOf ? { replayOf } : {}) });
+    const s = Sess.summary('x', [b(1, 200), b(2, -450, 1), b(3, 200), b(4, 100, 3), b(5, 0)]);
+    return { s, html: Sess.html(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') };
+  });
+  check(ag.s.boards === 3 && ag.s.n === 3 && ag.s.imps === -7 && ag.s.best.board === 4 && ag.s.worst.board === 2 && /Best: Board 4 \(board 3 again\)[^,]*, \+3 IMPs/.test(ag.html) && /Worst: Board 2 \(board 1 again\)[^,]*, -10 IMPs/.test(ag.html), `${tag}: a deal played again counts once, at its last play (${ag.html})`);
   // a broken store draws nothing
   await page.evaluate(() => { localStorage.setItem('bridge-sess', '{"v":1,"boards":"<b>x</b>","n":1,"imps":2}'); Sess.render(); });
   check(await page.evaluate(() => $('sessBox').classList.contains('hidden')), `${tag}: a malformed store is ignored`);

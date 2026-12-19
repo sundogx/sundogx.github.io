@@ -40,6 +40,8 @@ for (const [w, h] of [[375, 812], [1280, 800]]) {
   check(r.text.includes(`Robots ${r.other > 0 ? '+' : ''}${r.other}: ${im ? (im > 0 ? '+' : '') + im + ' IMP' : 'no swing'}`), `${w}px: the robot table's score and swing (${r.text.split('\n').find(x => x.startsWith('Robots'))})`);
   check(r.again, `${w}px: a Play again button`);
   check(r.inside, `${w}px: the panel stays inside the table`);
+  // the hand record offers it too (practice, not a rubber: below)
+  check(await page.evaluate(() => { showRecord(T.history.length - 1); const r = !!$('playAgain'); closeModal(); return r; }), `${w}px: the hand record's Play this deal again at practice`);
   // Play again deals the same board again (the hand record's "Play this deal again")
   const p = await page.evaluate(async () => {
     const h = T.history[T.history.length - 1];
@@ -72,39 +74,44 @@ for (const [w, h] of [[375, 812], [1280, 800]]) {
     await act(s => { s.rubber = { mode: 'chicago', honours: false, log: [] }; s.contract = { level: 1, strain: 'S', declarer: 'N', doubled: 0 }; s.phase = 'play'; finishBoard(s, 7); });
     const b0 = T.board; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
     await new Promise(r => setTimeout(r, 100));
-    const r = { again: !!$('tableView').querySelector('[data-again]'), pick: !!$('tableView').querySelector('[data-dealpick]'), same: T.board === b0 };
+    showRecord(T.history.length - 1); const rec = !!$('playAgain'); closeModal(); // nor the hand record's "Play this deal again"
+    const r = { again: !!$('tableView').querySelector('[data-again]'), rec, pick: !!$('tableView').querySelector('[data-dealpick]'), same: T.board === b0 };
     await act(s => { delete s.rubber; });
     return r;
   });
-  check(!rb.again && rb.same && rb.pick, `${w}px: no Play again (button or A) in a rubber, the Next deal list stays (${JSON.stringify(rb)})`);
+  check(!rb.again && !rb.rec && rb.same && rb.pick, `${w}px: no Play again (button, A or the hand record's) in a rubber, the Next deal list stays (${JSON.stringify(rb)})`);
   check(!errs.length, `${w}px: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }
 // short narrow phones: a deal played again adds "Board N again: ..." over the robots' line; the panel still clears North's
 // and South's plates (it was ~300 px tall at 320 and 360 px and covered both, and at 375 px in high contrast)
-for (const [w, h, hc] of [[320, 640], [360, 640], [375, 667, true]]) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', hasTouch: true, isMobile: true });
+// (round 44: also 1280x800 in high contrast, 1000x800 and 768x1024, where a swing ("Board 1 again: N-S -12 IMPs") took
+// two lines: the panel covered the plates' edges at 1280x800 and 29 px of them at 1000x800, and at 768-1150 px Hand
+// record, Review and Play again took a row each)
+for (const [w, h, hc] of [[320, 640], [360, 640], [375, 667, true], [1280, 800, true], [1000, 800], [768, 1024]]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', ...(w < 600 ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   if (hc) await page.addInitScript(() => localStorage.setItem('bridge-prefs', JSON.stringify({ contrast: true })));
   await page.goto(srv.base); await sleep(1000);
   await page.evaluate(() => { startPractice(true); stopRobot(); scheduleRobot = () => { }; });
-  const playOut = () => page.evaluate(() => act(s => { // every card played, so the panel has Review too
+  const playOut = last => page.evaluate(last => act(s => { // every card played, so the panel has Review too
     s.contract = { level: 3, strain: 'N', declarer: 'S', doubled: 1 }; s.phase = 'play'; s.play = { tricks: [] };
-    while (s.phase === 'play') { const seat = playTurn(s.play, s.contract); A.card(s, seat, legalPlays(s.hands, s.play, s.contract, seat)[0]); }
-  }));
-  await playOut(); await page.evaluate(() => playAgain(T.board)); await sleep(100); await playOut();
+    while (s.phase === 'play') { const seat = playTurn(s.play, s.contract), l = legalPlays(s.hands, s.play, s.contract, seat); A.card(s, seat, l[last ? l.length - 1 : 0]); }
+  }), last);
+  await playOut(false); await page.evaluate(() => playAgain(T.board)); await sleep(100); await playOut(w >= 600); // wider: other cards, so most often a swing
   let r;
   for (let i = 0; i < 40; i++) {
     await sleep(200);
     r = await page.evaluate(() => {
       const b = document.querySelector('#felt .banner.result'), bb = b.getBoundingClientRect();
       const plates = [...$('felt').querySelectorAll('.plate')].filter(p => { const q = p.getBoundingClientRect(); return q.bottom > bb.top + 1 && q.top < bb.bottom - 1 && q.right > bb.left + 1 && q.left < bb.right - 1; }).map(p => p.textContent.slice(0, 1));
-      return { dd: b.querySelector('[data-ddres]').textContent, vs: /again:/.test(b.innerText), robots: /Robots /.test(b.innerText), review: !!b.querySelector('[data-review]'), again: !!b.querySelector('[data-again]'), h: Math.round(bb.height), plates };
+      return { rows: new Set([...b.querySelectorAll('.row.sub .btn')].map(x => Math.round(x.getBoundingClientRect().top))).size, dd: b.querySelector('[data-ddres]').textContent, vs: /again:/.test(b.innerText), robots: /Robots /.test(b.innerText), review: !!b.querySelector('[data-review]'), again: !!b.querySelector('[data-again]'), h: Math.round(bb.height), plates };
     });
     if (r.dd) break;
   }
   check(r.vs && r.robots && r.review && r.again && !r.plates.length, `${w}x${h}${hc ? ' high contrast' : ''}: a deal played again, the panel (${r.h} px) clears the plates (${JSON.stringify(r)})`);
+  if (w >= 600) check(r.rows <= 2, `${w}x${h}: Hand record and Review share a row (${r.rows} rows)`);
   check(!errs.length, `${w}px: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }
