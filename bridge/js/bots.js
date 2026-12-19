@@ -91,7 +91,7 @@ const ROLL_PRIOR = { N: 0.5, S: 0.5 };
 // (round 42 cand42) ROLL_CX: extra declarer lead candidates while the budget still pays for ROLL_CXK layouts: h = the other
 // end of the heuristic's suit (not when the two are equals), s = the fourth suit's card.
 const ROLL_CX = 'hs', ROLL_CXK = 8;
-const ROLL_DD = 5, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
+const ROLL_DD = 5, ROLL_DDD = 6, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
 // (round 30 play30, round 48) Second-hand follows at 8-12 cards: the heuristic's card, the lowest, the cheapest winner, the highest
 // (one card of each run of equals; ROLL_NF 3 in all): declarer ROLL_KF layouts within ROLL_CARDSF (margin ROLL_MF);
 // defenders ROLL_KFD layouts within ROLL_CARDSFD (margin ROLL_MFD, matching third-hand rollouts).
@@ -267,8 +267,9 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   return rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior, E);
 }
 // the cards a hand holds when a play-out's double-dummy finish starts
+// (round 61) defenders' play-outs are solved from 6 cards (ROLL_DDD; was ROLL_DD 5): see HANDOFF-r61-cardplay.md. BOT_OFF ddd6: 5.
 function rollE(onDecl) {
-  return !onDecl && globalThis.ROLL_DDD != null ? +globalThis.ROLL_DDD : globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : ROLL_DD;
+  return !onDecl && globalThis.ROLL_DDD != null ? +globalThis.ROLL_DDD : globalThis.ROLL_DD != null ? +globalThis.ROLL_DD : !onDecl && !OFF('ddd6') ? ROLL_DDD : ROLL_DD;
 }
 // Plays each candidate in each layout (the hidden hands' whole 13 cards: the cards they played plus the layout's) and
 // the rest of the hand by the heuristic for all four seats; the candidate with the best mean IMPs against the
