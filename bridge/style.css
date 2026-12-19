@@ -173,7 +173,9 @@ html:not(.home-ready) #home > :not(.mast) { visibility: hidden; animation: home-
 :is(.pos-left, .pos-right) .sitbtns { flex-wrap: wrap; } /* ux4: on phones Sit here + Add robot were wider than the side column and covered the table's message */
 .backs { display: inline-flex; padding-top: 2px; }
 .backs i { width: var(--cw); height: var(--ch); flex: none; border-radius: 5px; border: 1.5px solid #fff; background: repeating-linear-gradient(45deg, #2c4f9e 0 3px, #4167c4 3px 6px); box-shadow: -1px 0 0 #0003; }
-.backs i + i { margin-left: var(--bo, calc(var(--cw) * -0.72)); } /* --bo: tighter overlap set by the page when the hand would not fit */
+.backs i + i { margin-left: var(--bo, calc(var(--cw) * -0.72)); border-left-width: var(--bl, 1.5px); box-shadow: -1px 0 0 var(--bsh, #0003); } /* --bo: tighter overlap set by the page when the hand would not fit */
+/* --bl, --bsh: under 2.5 px a card (320-360 px phones) the white edges and shadows ran together into a grey slab; the page
+   sets --bl:0;--bsh:#1c3577 there, so the stack's covered edges read as one dark blue side of the pack */
 
 /* compact (suit rows) hand */
 .rows { background: #fff; color: #000; border: var(--bw) solid var(--bcard-line); border-radius: 8px; padding: 5px 8px; font-size: 15px; text-align: left; min-width: 96px; }
@@ -338,6 +340,17 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 #playInfo .dpick select { font-size: 16px; } /* phones, the sideways panel too */
 .banner.result .row.sub { flex-wrap: wrap; } /* Hand record, Review and Play again: two rows on a phone */
 @media (max-width: 560px) { .banner.result .row.sub { gap: 4px; } .banner.result .row.sub .btn, .banner.result .row [data-seats] { padding: 3px 5px; font-size: 12px; } }
+/* short upright phones (felt at its 350 px floor: 320x640, 375x667): the panel with "Double dummy", the robots' line and
+   three small buttons was ~275 px tall and covered North's and South's plates; tighter lines and buttons (~235 px) */
+@media (max-width: 560px) and (max-height: 760px) and (orientation: portrait) {
+  .banner.result { padding: 5px 6px; font-size: 13px; line-height: 1.25; }
+  .banner.result h2 { font-size: 16px; margin-bottom: 1px; }
+  .banner.result .ddres { font-size: 12px; } .banner.result .note { font-size: 12px; }
+  .banner.result .row { margin-top: 5px; }
+  .banner.result .row .btn { min-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+  .banner.result .row.sub { margin-top: 4px; }
+  .banner.result .row.sub .btn { min-height: 28px; padding: 2px 6px; }
+}
 .modal .rphead { margin: -4px 0 6px; text-align: center; }
 /* phones: contract and trick count under your hand (see renderPlayInfo) */
 #playInfo:empty { display: none; }
@@ -401,7 +414,11 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
 .modal h3, .modal .box > h2 { font-size: 20px; margin-bottom: 10px; } /* the title is an h2 (js/app.js modal) */
 .modal .box > :is(h2, h3):nth-child(2) { padding-right: 40px; }
 /* close button pinned to the top corner while a long window scrolls */
-.modal .mtop { position: sticky; top: 0; height: 0; display: flex; justify-content: flex-end; z-index: 2; margin: -8px -8px 0 0; }
+.modal .mtop { position: sticky; top: -8px; height: 0; display: flex; justify-content: flex-end; z-index: 2; margin: -8px -8px 0 0; }
+/* once scrolled (js/app.js modal), a full-width band behind it: the content passes under the band rather than under the ✕,
+   which covered the right-hand column (History's values, the play table's W) */
+.modal .box.scrolled .mtop::before { content: ''; position: absolute; top: -8px; left: -16px; right: -8px; height: 48px; z-index: -1; background: var(--panel); box-shadow: 0 1px 0 var(--line), 0 3px 6px -3px #0003; }
+@media (pointer: coarse) { .modal .box.scrolled .mtop::before { height: 56px; } } /* the ✕ is 40 px tall there */
 :is(.modal, .sidehead) .mclose { height: 32px; min-width: 32px; padding: 0 8px; }
 .modal .mclose { box-shadow: 0 1px 4px #0003; }
 .diagram { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto auto auto; gap: 8px; align-items: center; justify-items: center; margin: 8px 0 12px; }
@@ -528,6 +545,7 @@ ul.costs li { margin: 1px 0; }
   .rows { font-size: 14px; min-width: 0; padding: 4px; }
   :is(.pos-left, .pos-right) .plate { flex-wrap: wrap; white-space: normal; row-gap: 0; padding: 2px 6px; }
   .plate { height: auto; min-height: 30px; }
+  :is(.pos-left, .pos-right) .seat { min-height: 140px; } /* plate (30) + 4 suit rows (106): West's and East's plates line up whether they show backs, suit rows (a claim, a side dummy) or no cards */
   .corner.tl { transform: scale(.6); transform-origin: top left; } /* board box and trick count fit the narrow corner */
   .felt > .corner.tl { top: 6px; left: 6px; }
   .rows .rk { padding: 1px .5px; }
@@ -1045,6 +1063,10 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
 .modes .pchip .pc-n:empty::before { content: '0/10'; visibility: hidden; } /* room for the count (the default goal's width) until js/stats.js fills it in, so the chip doesn't widen after the first paint (CLS 0.0004 at 390 px) */
 .modes .mgrp:has(> .pchip), .modes .mgrp:has(> .hechip) { position: relative; }
 .modes .mgrp > :is(.pchip, .hechip) { position: absolute; top: -3px; right: 0; min-height: 0; height: 26px; padding: 0 9px; font-size: 13px; }
+@media (max-width: 679px) { /* the chips 34 px tall, a comfortable tap (26 px before): their headings 8 px taller to make room */
+  .modes .mgrp:has(> :is(.pchip, .hechip)) > h2 { padding: 4px 0; }
+  .modes .mgrp > :is(.pchip, .hechip) { top: -4px; height: 34px; }
+}
 @media (max-width: 339px) { .modes .mgrp > .pchip .pc-n { display: none; } } /* 320 px phones: the count would push the chip over the heading text */
 @media (min-width: 900px) {
   .modes .mgrp > :is(.pchip, .hechip) { bottom: 0; right: auto; left: calc(138px + 2 * ((100% - 138px - 24px) / 4 + 8px)); height: 40px; width: calc((100% - 138px - 24px) / 4); font-size: inherit; padding: 7px 8px; }

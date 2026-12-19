@@ -131,7 +131,7 @@ const Daily = {
     const s = Daily.saved(), btn = $('dailyBtn');
     if (!btn) return;
     const cur = s && s.daily === Daily.today() ? s : null;
-    btn.textContent = !cur ? 'Daily deals' : cur.phase === 'done' && cur.board >= Daily.BOARDS ? 'Daily deals (done)' : `Daily deals, board ${cur.board} of ${Daily.BOARDS}`;
+    btn.textContent = !cur ? 'Daily deals' : cur.phase === 'done' && cur.board >= Daily.BOARDS ? 'Daily deals (done)' : `Daily deals, ${cur.board}\u00a0of\u00a0${Daily.BOARDS}`; // one line on a 375 px phone (with "board" it took two); at 320 px it breaks before the count
   },
 };
 // robots' claim answers and their own claims (js/table.js resolveRobotClaim and robotClaim call these globals)

@@ -26,6 +26,7 @@ function modal(html, bare, focus) {
   html = html.replace(/^(\s*)<h3([ >][\s\S]*?)<\/h3>/, '$1<h2$2</h2>');
   $('modalRoot').innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="box">${bare ? '' : '<div class="mtop"><button class="btn small mclose" data-close="1" aria-label="Close">✕</button></div>'}${html}</div></div>`;
   const m = $('modalRoot').firstChild;
+  if (!bare) { const box = m.firstChild; box.addEventListener('scroll', () => box.classList.toggle('scrolled', box.scrollTop > 0), { passive: true }); } // the ✕'s band (style.css)
   setBackgroundInert(true);
   m.addEventListener('click', e => { if (e.target === m || e.target.dataset.close) closeModal(); });
   m.addEventListener('keydown', e => { // Tab and Shift+Tab cycle within the dialog

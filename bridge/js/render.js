@@ -284,7 +284,22 @@ function seatBlock(t, seat, where, seatParts) {
       // overlap the backs more when the hand would not fit its space (narrow felts, phones; down to 1 px a card on a
       // 320 px phone, where 2 px ran 12 px off the table)
       const step = n > 1 ? Math.max(1, Math.min(cwid * 0.28, (room - cwid - 2) / (n - 1))) : 0;
-      const style = `--bo:${(step - cwid).toFixed(1)}px`;
+      // the dummy across the top, before the opening lead: the backs keep the room of a dummy whose longest suit has 4
+      // cards (the fewest a longest suit can have, so nothing is given away), as colsHTML would step it. It grew by
+      // ~57 px at the lead and the side hands in the row below jumped ~30 px down; now only a longer suit moves them.
+      // Where a 5-card suit already turns the dummy into suit rows (tooTall above: short felts), most dummies are rows:
+      // then no more than the rows' ~104 px, so the sides don't jump up instead.
+      let room4 = 0;
+      if (where === 'top' && t.phase === 'play' && t.contract && seat === partnerOf(t.contract.declarer)) {
+        const budget = g.h - 300, ch = cssPx('--ch', 92), min = Math.round(cwid * 0.4), rowsAt = L => ch + (L - 1) * min > budget + 100;
+        if (!rowsAt(4)) {
+          let st = Math.max(min, Math.min(28, (budget - ch) / 3));
+          if (ch + 3 * st > budget + 140) st = Math.max(14, (budget + 140 - ch) / 3);
+          room4 = Math.round(rowsAt(5) ? Math.min(3 * st, 102 - ch) : 3 * st);
+        }
+        room4 = Math.max(0, room4);
+      }
+      const style = `--bo:${(step - cwid).toFixed(1)}px${step < 2.5 ? ';--bl:0;--bsh:#1c3577' : ''}${room4 ? `;margin-bottom:${room4}px` : ''}`; // the pack's side (style.css .backs)
       if (seatParts) {
         parts.push('<span class="backs" role="img"></span>');
         backs = { count: n, style };
