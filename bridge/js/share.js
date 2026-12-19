@@ -288,7 +288,7 @@ if (typeof document !== 'undefined') {
     m.recordDeal = h; // polish31: js/solver.js's "Play it out in the solver" reads the board here (no openRecord for it)
     if (hasPlay) startReplay(h);
     m.querySelector('#shPlay').addEventListener('click', () => playSharedDeal(h)); // openTable closes this window
-    m.querySelector('#shCopy').addEventListener('click', () => copyText(shareURL(h)));
+    m.querySelector('#shCopy').addEventListener('click', () => shareLink(h)); // feature: sharesheet
     m.querySelector('#shPbn').addEventListener('click', () => copyText(pbnBoard(h, { name: 'Shared deal', seats: {} })));
     // the analysis callbacks only follow the open table's hand record, so this window polls for itself
     let lastDD = '', lastPlay = '';
@@ -344,5 +344,19 @@ if (typeof document !== 'undefined') {
   window.addEventListener('hashchange', fromHash);
   if (document.readyState === 'complete') setTimeout(fromHash, 0); else window.addEventListener('load', () => setTimeout(fromHash, 0)); // round 45: index.html may load this file after the load event
   // round 45: the perf15 loader calls this after an early tap on a hand record's Copy link (js/app.js keeps the board in shareAsked)
-  window.shareCopyAsked = () => { const h = window.shareAsked; window.shareAsked = null; if (h) copyText(shareURL(h)); };
+  window.shareCopyAsked = () => { const h = window.shareAsked; window.shareAsked = null; if (h) shareLink(h); };
+  // feature: sharesheet: on a phone or tablet (a coarse pointer, where the browser can share) Share link opens the
+  // system's share sheet with the board's link and a line about it ("Bridge, board 5: 4♠ by North +1"), so it goes
+  // straight to a chat or a mail; elsewhere, or if the sheet can't open, the link is copied as before. Closing the sheet
+  // does nothing. (The image of a hand record shares its PNG the same way: js/picture.js.)
+  window.shareText = h => `Bridge, board ${h.board}${h.contract ? `: ${contractText(h.contract)}${h.declTricks != null ? ' ' + resultText(h.contract, h.declTricks) : ''}` : h.auction && h.auction.length >= 4 ? ': passed out' : ''}`;
+  window.shareLink = async h => {
+    const url = shareURL(h);
+    const sheet = typeof navigator.share === 'function' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (sheet) {
+      try { await navigator.share({ title: shareText(h), text: shareText(h), url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; } // closed: nothing to do; any other refusal (no user tap left after a late load): copy
+    }
+    copyText(url);
+  };
 }

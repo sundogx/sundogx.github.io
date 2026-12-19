@@ -930,6 +930,7 @@ function renderAuctionPane(t) {
   patchHTML(pane, [
     typeof Mini !== 'undefined' && Mini.on(t) ? '' : auctionGridHTML(t),
     pinfoHTML(t),
+    typeof Showed !== 'undefined' ? Showed.btnHTML(t) : '', /* feature: showed */
     t.phase === 'auction' ? '<p class="note">Hover over or tap an outlined call to read its meaning. Red outlines indicate alerts.</p>' : '',
     typeof Match8 !== 'undefined' ? Match8.stripHTML(t) : '',
   ].filter(Boolean));

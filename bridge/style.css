@@ -1120,3 +1120,26 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
   html[data-deck="4"] :is(#defence, #declarer) .tr-tricks .s-C { color: #3fb35a !important; } /* four-colour clubs there: 3.7:1 -> 6.8:1 */
   .pg-up, .modes .pchip.met .pc-n { color: #5fcf85; }
 }
+/* feature: showed — what the bidding showed (a window from the auction pane and More) */
+.sw-open { margin: 10px 0 0; }
+.sw-modal .box { max-width: 460px; }
+.sw-seat { padding: 8px 0; border-top: 1px solid var(--line); }
+.sw-seat:first-child { border-top: 0; }
+.sw-seat h3 { margin: 0 0 2px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.sw-seq { font-weight: 600; color: var(--ink-soft); font-size: 14px; }
+.sw-sum { margin: 2px 0 4px; font-weight: 600; }
+.sw-calls { margin: 2px 0 0; padding-left: 18px; font-size: 14px; }
+.sw-calls li { margin: 2px 0; }
+.sw-calls .sw-t { color: var(--ink-soft); }
+/* feature: session — the last practice session on the home page */
+.sess { max-width: 420px; margin: 12px auto 0; padding: 8px 10px 8px 12px; text-align: left; font-size: 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+.sess-h { display: flex; align-items: flex-start; gap: 8px; }
+.sess-h p { margin: 4px 0 0; flex: 1; }
+.sess .mclose { flex: none; height: 28px; min-width: 28px; padding: 0 6px; }
+.sess ul { margin: 4px 0 2px; padding: 0; list-style: none; }
+.sess li { margin: 3px 0; }
+.sess-k { color: var(--ink-soft); }
+.sess .linkbtn { background: none; border: 0; padding: 4px 2px; min-height: 0; font: inherit; font-weight: 600; color: var(--focus); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.sw-rec { margin: 4px 0; }
+.sw-rec > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
+.sw-rec .sw { padding: 0 0 4px; }
