@@ -92,6 +92,9 @@ const ROLL_PRIOR = { N: 0.5, S: 0.5 };
 // end of the heuristic's suit (not when the two are equals), s = the fourth suit's card.
 const ROLL_CX = 'hs', ROLL_CXK = 8;
 const ROLL_DD = 5, ROLL_DDD = 6, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000;
+// (round 62) A decision's node total for the double-dummy finishes when they start at 6 cards (either side): ROLL_DDT6
+// (test knob; was a hard-coded 16000, so ROLL_DDT / ROLL_DDTD apply only to finishes from 5 or fewer cards).
+const ROLL_DDT6 = 16000;
 // (round 30 play30, round 48) Second-hand follows at 8-12 cards: the heuristic's card, the lowest, the cheapest winner, the highest
 // (one card of each run of equals; ROLL_NF 3 in all): declarer ROLL_KF layouts within ROLL_CARDSF (margin ROLL_MF);
 // defenders ROLL_KFD layouts within ROLL_CARDSFD (margin ROLL_MFD, matching third-hand rollouts).
@@ -288,7 +291,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null, 
   const tm0 = bpNow();
   const ri = cands.indexOf(rc);
   const val = cands.map(() => 0);
-  const E = E0 != null ? E0 : rollE(onDecl), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = E === 6 ? 16000 : ((!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT);
+  const E = E0 != null ? E0 : rollE(onDecl), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = E === 6 ? (+globalThis.ROLL_DDT6 || ROLL_DDT6) : ((!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT);
   let nd = 0, guess = -1; // (nodes so far; previous layout's rc DD tricks)
   for (const h of lays) {
     const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
