@@ -351,6 +351,15 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
   .banner.result .row.sub { margin-top: 4px; }
   .banner.result .row.sub .btn { min-height: 28px; padding: 2px 6px; }
 }
+/* the narrowest of them (a 140-150 px panel): a deal played again adds "Board 1 again: ..." over the robots' line; with
+   the contract, both lines and the three buttons each taking two lines or rows the panel was ~300 px and covered
+   North's and South's plates (and at 375 px in high contrast). Review and Play again share a row here too (~240 px) */
+@media (max-width: 380px) and (max-height: 760px) and (orientation: portrait) {
+  .banner.result { padding: 4px 3px; font-size: 12px; }
+  .banner.result h2 { font-size: 15px; }
+  .banner.result .row.sub { gap: 3px; }
+  .banner.result .row.sub .btn { padding: 2px 4px; }
+}
 .modal .rphead { margin: -4px 0 6px; text-align: center; }
 /* phones: contract and trick count under your hand (see renderPlayInfo) */
 #playInfo:empty { display: none; }

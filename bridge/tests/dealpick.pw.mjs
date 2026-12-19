@@ -54,6 +54,30 @@ for (const [w, h, scheme] of [[375, 812, 'light'], [1280, 800, 'dark'], [320, 64
     return r;
   });
   check(o.val === 'conv' && o.text === 'A convention', `${w}px: a convention deal type shows as chosen (${JSON.stringify(o)})`);
+  // the list keeps the focus after a pick: A there plays the deal again (it picked "A convention" by type-ahead before)
+  const k0 = await page.evaluate(async () => {
+    await act(s => { s.contract = { level: 1, strain: 'S', declarer: 'N', doubled: 0 }; s.phase = 'play'; finishBoard(s, 7); });
+    [...document.querySelectorAll('[data-dealpick]')].find(e => e.offsetParent).focus();
+    return { board: T.board, focused: document.activeElement.matches('[data-dealpick]') };
+  });
+  await page.keyboard.press('a'); await sleep(200);
+  const k1 = await page.evaluate(() => ({ board: T.board, replayOf: T.replayOf, deals: Prefs.deals }));
+  check(k0.focused && k1.board === k0.board + 1 && k1.replayOf === k0.board && k1.deals === 'random', `${w}px: A with the focus on the list plays the deal again and leaves the list alone (${JSON.stringify({ k0, k1 })})`);
+  // Next board automatically (Options): it waits while the list has the focus (the next board took the list away
+  // mid-choice), and counts down again once it's left
+  if (w === 1280) {
+    const an = await page.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      Prefs.autoNext = true; Prefs.speed = 'fast'; // 5 s x 0.45
+      await act(s => { s.contract = { level: 1, strain: 'S', declarer: 'N', doubled: 0 }; s.phase = 'play'; finishBoard(s, 7); });
+      const b0 = T.board; [...document.querySelectorAll('[data-dealpick]')].find(e => e.offsetParent).focus();
+      await wait(3000); const held = T.board === b0 && T.phase === 'done' && document.activeElement.matches('[data-dealpick]');
+      document.activeElement.blur(); await wait(3000); const went = T.board === b0 + 1;
+      Prefs.autoNext = false; Prefs.speed = 'normal';
+      return { held, went };
+    });
+    check(an.held && an.went, `${w}px: Next board automatically waits while the Next deal list has the focus, then goes on (${JSON.stringify(an)})`);
+  }
   // not in an 8-board match or a what-if table
   const m = await page.evaluate(async () => {
     const out = {};

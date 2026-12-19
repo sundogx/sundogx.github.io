@@ -219,7 +219,11 @@ function startReplay(h, scroll) {
   replayDraw = () => {
     if (!box.isConnected) return;
     const el = box.querySelector('.rpnote'); if (el) el.innerHTML = note();
-    const rc = box.querySelector('.rpc'), v = costHTML(); if (rc && rc._v !== v) { rc.innerHTML = rc._v = v; costWire(); }
+    const rc = box.querySelector('.rpc'), v = costHTML(); if (!rc || rc._v === v) return;
+    // the review finds costly cards one by one: a button that had the focus keeps it (it went to the page)
+    const a = rc.contains(document.activeElement) && document.activeElement.getAttribute('aria-label');
+    rc.innerHTML = rc._v = v; costWire();
+    if (a) (rc.querySelector(`[aria-label="${a}"]:not(:disabled)`) || rc.querySelector('[data-rc]:not(:disabled)') || box.querySelector('[data-rp="fwd"]'))?.focus({ preventScroll: true });
   };
   const draw = () => {
     const played = new Set(flat.slice(0, step).map(x => x.card));
@@ -615,6 +619,9 @@ function autoNext(t) {
     if (!T || !Prefs.autoNext || T.phase !== 'done' || T.id + ':' + T.board !== key || $('modalRoot').firstChild || !$('tableView').querySelector('[data-next]')) return;
     // in another tab or app: wait, so the result is there to see when you come back (the countdown starts again then)
     if (document.hidden) { autoNextAt = null; document.addEventListener('visibilitychange', () => { if (T) autoNext(T); }, { once: true }); return; }
+    // choosing in the result's Next deal list (feature: dealpick): wait until it's left (the next board took the list away
+    // mid-choice, and a pick made then was lost), then count down again
+    const dp = document.activeElement; if (dp && dp.matches('[data-dealpick]')) { autoNextAt = null; dp.addEventListener('blur', () => { if (T) autoNext(T); }, { once: true }); return; }
     doAct('next');
   }, Math.round(5000 * speedMult()));
 }
@@ -678,7 +685,9 @@ const sortForHand = (cards, o = handSuits(T)) => cards.slice().sort((a, b) => o.
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = (e.target.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  // the result panel's Next deal list keeps the focus after a pick: its letters are still the shortcuts (A there picked
+  // "A convention" by type-ahead instead of playing the deal again), its arrows still choose (feature: dealpick)
+  if (tag === 'input' || tag === 'textarea' || (tag === 'select' && !(e.target.matches('[data-dealpick]') && /^[a-z?]$/i.test(e.key)))) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if ($('modalRoot').firstChild) {
     const rb = k === 'ArrowRight' ? 'fwd' : k === 'ArrowLeft' ? 'back' : null;

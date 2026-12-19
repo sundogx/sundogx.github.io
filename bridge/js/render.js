@@ -733,10 +733,12 @@ function robotsLine(t, h, mine) {
   return `<br><span class="note">Robots ${sgn(flip * o.scoreNS)}: ${im ? `${sgn(im)} IMP${Math.abs(im) === 1 ? '' : 's'}` : 'no swing'}</span>`;
 }
 // Play again (the hand record's "Play this deal again", one tap from the panel): practice boards only, not daily deals,
-// challenges, an 8-board match or a what-if table
-// feature: dealpick: the "Next deal" list (js/deals.js) after a practice board, where Play again is offered (not MiniBridge)
-const dealPickFor = t => { const h = t.phase === 'done' && t.history[t.history.length - 1]; return h && againOK(t, h) && !h.mini && typeof dealPickHTML === 'function' ? dealPickHTML() : ''; };
-const againOK = (t, h) => !!(t.local && t.phase === 'done' && h.board === t.board && !t.daily && !t.challenge && !t.match && !t.whatIf && !(typeof Match8 !== 'undefined' && Match8.on(t)));
+// challenges, an 8-board match, a what-if table or a rubber / Chicago (there the deal played again counted in the rubber,
+// with the rubber's next dealer and vulnerability)
+// feature: dealpick: the "Next deal" list (js/deals.js) after a practice board (in a rubber too, where Play again is not offered; not MiniBridge)
+const dealPickFor = t => { const h = t.phase === 'done' && t.history[t.history.length - 1]; return h && practiceDone(t, h) && !h.mini && typeof dealPickHTML === 'function' ? dealPickHTML() : ''; };
+const practiceDone = (t, h) => !!(t.local && t.phase === 'done' && h.board === t.board && !t.daily && !t.challenge && !t.match && !t.whatIf && !(typeof Match8 !== 'undefined' && Match8.on(t)));
+const againOK = (t, h) => practiceDone(t, h) && !t.rubber;
 function playAgain(board) {
   if (!T || !againOK(T, T.history[T.history.length - 1] || {})) return;
   act(s => A.next(s, s.history.find(x => x.board === board)));

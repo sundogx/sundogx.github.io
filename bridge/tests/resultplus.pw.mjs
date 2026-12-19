@@ -66,6 +66,45 @@ for (const [w, h] of [[375, 812], [1280, 800]]) {
     return r;
   });
   check(!m.on || (!m.again && !m.robots), `${w}px: no Play again or robots line during an 8-board match (${JSON.stringify(m)})`);
+  // not in a rubber or Chicago either (the deal played again counted in the rubber, with the rubber's next dealer and
+  // vulnerability); the Next deal list stays
+  const rb = await page.evaluate(async () => {
+    await act(s => { s.rubber = { mode: 'chicago', honours: false, log: [] }; s.contract = { level: 1, strain: 'S', declarer: 'N', doubled: 0 }; s.phase = 'play'; finishBoard(s, 7); });
+    const b0 = T.board; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    await new Promise(r => setTimeout(r, 100));
+    const r = { again: !!$('tableView').querySelector('[data-again]'), pick: !!$('tableView').querySelector('[data-dealpick]'), same: T.board === b0 };
+    await act(s => { delete s.rubber; });
+    return r;
+  });
+  check(!rb.again && rb.same && rb.pick, `${w}px: no Play again (button or A) in a rubber, the Next deal list stays (${JSON.stringify(rb)})`);
+  check(!errs.length, `${w}px: no page errors ${errs.join(' | ')}`);
+  await ctx.close();
+}
+// short narrow phones: a deal played again adds "Board N again: ..." over the robots' line; the panel still clears North's
+// and South's plates (it was ~300 px tall at 320 and 360 px and covered both, and at 375 px in high contrast)
+for (const [w, h, hc] of [[320, 640], [360, 640], [375, 667, true]]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  if (hc) await page.addInitScript(() => localStorage.setItem('bridge-prefs', JSON.stringify({ contrast: true })));
+  await page.goto(srv.base); await sleep(1000);
+  await page.evaluate(() => { startPractice(true); stopRobot(); scheduleRobot = () => { }; });
+  const playOut = () => page.evaluate(() => act(s => { // every card played, so the panel has Review too
+    s.contract = { level: 3, strain: 'N', declarer: 'S', doubled: 1 }; s.phase = 'play'; s.play = { tricks: [] };
+    while (s.phase === 'play') { const seat = playTurn(s.play, s.contract); A.card(s, seat, legalPlays(s.hands, s.play, s.contract, seat)[0]); }
+  }));
+  await playOut(); await page.evaluate(() => playAgain(T.board)); await sleep(100); await playOut();
+  let r;
+  for (let i = 0; i < 40; i++) {
+    await sleep(200);
+    r = await page.evaluate(() => {
+      const b = document.querySelector('#felt .banner.result'), bb = b.getBoundingClientRect();
+      const plates = [...$('felt').querySelectorAll('.plate')].filter(p => { const q = p.getBoundingClientRect(); return q.bottom > bb.top + 1 && q.top < bb.bottom - 1 && q.right > bb.left + 1 && q.left < bb.right - 1; }).map(p => p.textContent.slice(0, 1));
+      return { dd: b.querySelector('[data-ddres]').textContent, vs: /again:/.test(b.innerText), robots: /Robots /.test(b.innerText), review: !!b.querySelector('[data-review]'), again: !!b.querySelector('[data-again]'), h: Math.round(bb.height), plates };
+    });
+    if (r.dd) break;
+  }
+  check(r.vs && r.robots && r.review && r.again && !r.plates.length, `${w}x${h}${hc ? ' high contrast' : ''}: a deal played again, the panel (${r.h} px) clears the plates (${JSON.stringify(r)})`);
   check(!errs.length, `${w}px: no page errors ${errs.join(' | ')}`);
   await ctx.close();
 }

@@ -93,6 +93,18 @@ for (const [w, h, scheme] of [[375, 812, 'light'], [1280, 800, 'dark']]) {
   check(nav.nextEnd && nav.focus, `${w}px: at the last one "Costly card ›" is disabled and focus stays on a costly-card button (${nav.focus})`);
   check(/It cost/.test(nav.back), `${w}px: "‹ Costly card" goes back to the one before`);
   check(nav.key1 === nav.notes[0] && nav.key2 === nav.notes[0], `${w}px: ] goes to the first costly card from the start, ] then [ comes back to it`);
+  // the review finds costly cards one by one while the replay is open: the costly-card button with the focus keeps it
+  const keep = await page.evaluate(async first => {
+    const box = $('replayBox'), rv = playReview(T.history[T.history.length - 1]), was = rv.res[first - 1];
+    box.querySelector('[data-rp="start"]').click(); await new Promise(r => setTimeout(r, 30));
+    box.querySelector('[data-rc][aria-label^="Next"]').focus();
+    rv.res[first - 1] = { loss: 0, best: [] }; replayDraw(); // as if that card's result had not come in yet...
+    const a1 = document.activeElement.getAttribute('aria-label') || document.activeElement.tagName;
+    rv.res[first - 1] = was; replayDraw(); // ...and now it has: the buttons are drawn again
+    const a2 = document.activeElement.getAttribute('aria-label') || document.activeElement.tagName;
+    return { a1, a2 };
+  }, c[0]);
+  check(keep.a1 !== 'BODY' && (c.length > 1 ? keep.a2 === 'Next card that cost a trick' : keep.a2 !== 'BODY'), `${w}px: a costly card found while the focus is on its button: the focus stays (${JSON.stringify(keep)})`);
   const fit = await page.evaluate(() => { const b = $('replayBox').querySelector('.rpmore'), m = b.closest('.box') || b.parentElement; const r = b.getBoundingClientRect(), mr = m.getBoundingClientRect(); return r.left >= mr.left - 1 && r.right <= mr.right + 1; });
   check(fit, `${w}px: the costly-card row fits the dialog`);
   if (A.shots) { await page.evaluate(() => $('replayBox').scrollIntoView({ block: 'start' })); await page.screenshot({ path: `${A.shots}/costnav-${w}.png` }); }
