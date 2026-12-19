@@ -169,6 +169,12 @@ function onDDUpdate(k) { // many messages arrive per board; redraw at most once 
 function redrawDD(keys) {
   if (typeof bpAnalysisUpdated === 'function') for (const k of keys) bpAnalysisUpdated(k);
   if (!T) return;
+  // feature: resultplus: the result panel's "Double dummy: 9" once the contract's cell is solved (a span, no redraw)
+  const last = T.phase === 'done' && T.history[T.history.length - 1];
+  if (last && last.contract && keys.has(handsKey(last.hands)) && typeof ddResText === 'function') {
+    const txt = ddResText(last);
+    document.querySelectorAll('#tableView [data-ddres]').forEach(el => { if (el.textContent !== txt) el.textContent = txt; });
+  }
   const unavailable = keys.has(undefined);
   const record = openRecord === null ? null : T.history[openRecord];
   if (record && (unavailable || keys.has(handsKey(record.hands)))) {

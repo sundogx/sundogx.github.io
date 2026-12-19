@@ -49,7 +49,7 @@ for (const [vp, scheme] of [['phone', 'light'], ['phone', 'dark'], ['desktop', '
   // the screen
   await tap('#solverBtn');
   await page.waitForSelector('#solver:not(.hidden)');
-  check(await page.evaluate(() => document.getElementById('home').classList.contains('hidden') && document.activeElement.id === 'svInN'), `${L}: screen open, focus on North's hand`);
+  check(await page.evaluate(phone => document.getElementById('home').classList.contains('hidden') && (phone ? document.activeElement.dataset.svrand === '1' : document.activeElement.id === 'svInN'), phone), `${L}: screen open, focus on ${phone ? 'New random deal (a touch phone: no keyboard over the screen)' : "North's hand"}`);
   check(await page.evaluate(() => /The table shows/.test(document.getElementById('svSide').textContent)), `${L}: empty deal: the table waits for 52 cards`);
   await page.fill('#svInS', 'AKX');
   check(await page.evaluate(() => document.getElementById('svStS').classList.contains('sv-bad') && /isn't a card rank/.test(document.getElementById('svStS').textContent)), `${L}: a bad rank is marked`);

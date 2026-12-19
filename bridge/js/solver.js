@@ -215,7 +215,9 @@ function startSolver(h) {
   SV.fromTable = bxOpenScreen('solver');
   SV.on = true;
   if (h && h.hands) svFrom(h); else { SV.phase = 'edit'; svRender(); }
-  const f = SV.phase === 'edit' ? document.querySelector('#solver [data-svin="N"]') : null;
+  // on a touch phone the focus goes to a button, not the North box: a text box would bring up the keyboard over the screen
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (hover: none)').matches;
+  const f = SV.phase === 'edit' ? document.querySelector(touch ? '#solver [data-svrand]' : '#solver [data-svin="N"]') : null;
   if (f) f.focus({ preventScroll: true });
 }
 function svStop() { SV.on = false; clearTimeout(SV.poll); SV.pollKey = null; clearTimeout(SV.wait); SV.cur = SV.want = null; svDrop(); }

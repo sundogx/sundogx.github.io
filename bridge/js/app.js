@@ -630,7 +630,7 @@ function showOptions() {
     <div class="kbdhelp"><h3 style="font-size:16px;margin-top:14px">Keyboard shortcuts</h3>
     <table class="reslist"><tr><td>Bidding</td><td><b>1</b>–<b>7</b> then <b>C D H S N</b> to bid, <b>P</b> pass, <b>X</b> double or redouble, <b>Enter</b> to confirm</td></tr>
     <tr><td>Playing</td><td><b>←</b> <b>→</b> choose a card, <b>Enter</b> to play it, <b>C</b> claim the rest (when offered)</td></tr>
-    <tr><td>Anytime</td><td><b>L</b> last trick, <b>H</b> hint (when hints are on), <b>N</b> next board, <b>?</b> this window, <b>Esc</b> close a window</td></tr>
+    <tr><td>Anytime</td><td><b>L</b> last trick, <b>U</b> undo, <b>H</b> hint (when hints are on), <b>N</b> next board, <b>A</b> play the deal again (practice), <b>?</b> this window, <b>Esc</b> close a window</td></tr>
     <tr><td>Replay</td><td><b>←</b> <b>→</b> step through the play</td></tr></table></div>`);
   m.querySelectorAll('[data-pref]').forEach(cb => cb.addEventListener('change', () => {
     Prefs[cb.dataset.pref] = cb.checked; savePrefs(); applyPrefs(); if (cb.dataset.pref === 'confirm') selCard = null; if (cb.dataset.pref === 'confirmBid') pendingCall = null; if (window.Notify) Notify.optionChanged(cb.dataset.pref, cb.checked); /* feature: notify */ if (T) render();
@@ -705,6 +705,8 @@ document.addEventListener('keydown', e => {
   else if (k === 'h' && hintOK(T)) { showHint(); e.preventDefault(); }
   else if (k === 'c' && typeof ClaimRest !== 'undefined' && ClaimRest.offered(T)) { ClaimRest.claim(); e.preventDefault(); } /* feature: claimrest */
   else if (k === 'n' && T.phase === 'done' && $('tableView').querySelector('[data-next]')) { doAct('next'); e.preventDefault(); } // a phone held sideways shows the panel under the hand (#playInfo)
+  else if (k === 'a' && T.phase === 'done' && $('tableView').querySelector('[data-again]')) { playAgain(T.board); e.preventDefault(); } /* feature: resultplus */
+  else if (k === 'u' && !$('undoBtn').disabled && !$('undoBtn').classList.contains('hidden')) { doAct('undo'); e.preventDefault(); } /* feature: resultplus: as the Undo button */
   else if (k === '?') { showOptions(); e.preventDefault(); }
 });
 
@@ -805,6 +807,7 @@ document.addEventListener('click', e => {
   else if (d.claim === 'no') doAct('respond', false);
   else if (d.claim === 'cancel') doAct('cancelClaim');
   else if (d.next) doAct('next');
+  else if (d.again) playAgain(+d.again); /* feature: resultplus */
   else if (d.review !== undefined) showRecord(+d.review, true);
   else if (d.record !== undefined) showRecord(+d.record);
   else if (d.alert) toggleExplain(b, d.alert);

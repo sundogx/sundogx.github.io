@@ -57,7 +57,7 @@ html, body { margin: 0; background: var(--page); color: var(--ink); font-family:
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible, #tCode:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button:disabled { cursor: not-allowed; opacity: .4; }
-input[type=text] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; }
+input:is([type=text], [type=search]) { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; }
 .red { color: var(--card-red); }
 .hidden { display: none !important; }
 h1, h2, h3 { font-weight: 600; margin: 0; }
@@ -220,6 +220,8 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .dhand .card + .card { margin-top: calc(var(--dstep, 28px) - var(--ch)); } /* --dstep: closer for long suits */
 .dhand .card .cr { font-size: calc(var(--cw) * .36); top: 3px; left: 4px; }
 .dhand .card .cs { font-size: calc(var(--cw) * .32); top: 4px; left: auto; right: 4px; }
+.dhand.tight .card .cs { display: none; }
+.dhand.tight .card:last-child .cs { display: block; left: 4px; right: auto; top: calc(var(--cw) * .36 + 7px); }
 .dhand .card.legal { cursor: pointer; }
 .dhand .card.legal:focus-visible { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass); outline: none; }
 .dhand .card.dim { background: #c4c4c4; cursor: default; }
@@ -243,6 +245,7 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .fan .card { width: var(--cw); height: var(--ch); transition: transform .1s; box-shadow: -1px 0 0 #0003; }
 .fan .card .cr, .fan .card .cs { font-size: calc(var(--cw) * .36); left: 5px; }
 .fan .card .cr { top: 4px; } .fan .card .cs { top: calc(var(--cw) * .36 + 6px); }
+#myHand .fan .card .cr { transform: scaleX(.88); transform-origin: left; } /* a ten's 0 ran into the next card ("103") on tablets and computers */
 .fan .card.legal { cursor: pointer; transform: translateY(-10px); }
 .fan .card.legal:focus-visible { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass), -1px 0 0 #0003; outline: none; } /* same as dummy's cards */
 @media (hover: hover) { .rows .rk.play:hover { background: #ffb800; } .dhand .card.legal:hover { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass); outline: none; } .fan .card.legal:hover { background: #fff4c4; box-shadow: inset 0 0 0 3px var(--brass), -1px 0 0 #0003; outline: none; } } /* a phone keeps :hover on the last tapped spot, which would highlight the card that slides under the finger */
@@ -325,6 +328,10 @@ html[data-deck="4"] .s-C { color: var(--club4, #12822e) !important; }
 .banner.result .row { flex-wrap: nowrap; } /* Next board and Seats share a row, on phones too */
 .banner.result .row.sub { margin-top: 6px; gap: 6px; }
 .banner.result .row.sub .btn { white-space: nowrap; }
+.banner.result .ddres { display: block; color: var(--ink-soft); font-size: 13px; } /* feature: resultplus */
+.banner.result .ddres:empty { display: none; }
+.banner.result .note { font-size: 13px; }
+.banner.result .row.sub { flex-wrap: wrap; } /* Hand record, Review and Play again: two rows on a phone */
 @media (max-width: 560px) { .banner.result .row.sub { gap: 4px; } .banner.result .row.sub .btn, .banner.result .row [data-seats] { padding: 3px 5px; font-size: 12px; } }
 .modal .rphead { margin: -4px 0 6px; text-align: center; }
 /* phones: contract and trick count under your hand (see renderPlayInfo) */
@@ -458,7 +465,7 @@ input[type=checkbox] { flex: none; } /* a long label beside it must not squeeze 
   #tableView .topbar.open:has(#moreCode:not(:empty)) { position: relative; }
   #tableView .topbar.open:has(#moreCode:not(:empty)) .tt { padding-right: 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tableView .topbar.open #moreCode:not(:empty) { display: flex; align-items: center; position: absolute; top: 0; right: 0; height: calc(17px * 1.45); white-space: nowrap; } /* (out of the flex rows: the title's row, whose height is the title's 17 px line) */
-  #exLeave, #bpLeave, #fcLeave, #ltLeave, #dailyLeave, #ctLeave, #drLeave, #sqLeave, #dfLeave { margin-left: auto; } /* ux2: the way out of a practice screen sits at the right end, where Options is on home, not between its controls */
+  #exLeave, #bpLeave, #fcLeave, #ltLeave, #dailyLeave, #ctLeave, #drLeave, #sqLeave, #dfLeave, #dcLeave, #svLeave, #heLeave { margin-left: auto; } /* ux2: the way out of a practice screen sits at the right end, where Options is on home, not between its controls */
 }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .replay { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
@@ -542,9 +549,12 @@ ul.costs li { margin: 1px 0; }
   .sidehead { display: flex; justify-content: flex-end; padding: 6px 8px 0; }
   .side .pane { max-height: calc(100vh - 90px); }
 }
-/* fix34: the narrowest sideways phones (96-98 px side column) and 320 px: no rank padding or gap, so a side dummy's
-   6- and 7-card suits keep one line */
-@media (max-width: 340px), (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
+/* 361-380 px phones: no gap between a side hand's ranks (their own padding keeps them apart), so a 5-card suit with the
+   10 ("A 10 9 8 4") keeps one line; it wrapped (and up to 360 px, below, the taller hand ran over South's plate) */
+@media (max-width: 380px) { :is(.pos-left, .pos-right) .rows .rr { gap: 0; } }
+/* fix34: the narrowest sideways phones (96-98 px side column) and 320-360 px: no rank padding or gap, so a side dummy's
+   6- and 7-card suits (5 at 360 px) keep one line */
+@media (max-width: 360px), (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
   :is(.pos-left, .pos-right) .rows .rk { padding: 1px 0; } :is(.pos-left, .pos-right) .rows .rr { gap: 0; }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
@@ -584,6 +594,8 @@ ul.costs li { margin: 1px 0; }
   .tslot .card .cr, .tslot .card .cs { left: calc(4px * var(--tk)); }
   .corner { font-size: 11px; } .corner b { font-size: 13px; }
   .felt .agrid { max-height: min(100%, 128px); font-size: 15px; gap: 2px; padding: 4px; } .felt .agrid .h { font-size: 12px; }
+  /* a Pass is as wide as its column here ("PassPass"): smaller, on the same row height as a bid */
+  .felt .agrid .c.cp { font-size: 13px; line-height: calc(15px * 1.45); }
   .bwrap { width: 100%; gap: 4px; }
   .banner { padding: 6px; font-size: 13px; line-height: 1.3; }
   .banner h2 { font-size: 15px; margin-bottom: 2px; } .banner .big { font-size: 19px; }
@@ -607,6 +619,7 @@ ul.costs li { margin: 1px 0; }
 .benbox .note { margin: 2px 0 6px; }
 /* feature: stats — History and statistics window */
 .reslist.stats td:last-child { text-align: right; }
+.reslist.stats td .note { white-space: nowrap; } /* "(0 of 1)" in one piece, not "(0 of" over "1)" */
 .trend { margin: 6px 0 12px; }
 .trend svg { display: block; margin-top: 2px; }
 .trend polyline { stroke: #1e5a44; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -696,7 +709,7 @@ table.daily-lb tr.you td { font-weight: 600; }
   #defence .diagram .rows .rr { flex-wrap: wrap; }
 }
 /* the score line gets its own row, kept while empty, so it does not move the problem when it appears (stab3) */
-@media (max-width: 760px) { #drills #drScore, #leadTrainer #ltScore, #defence #dfScore, #declarer #dcScore, #counting #ctScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
+@media (max-width: 760px) { #drills #drScore, #leadTrainer #ltScore, #defence #dfScore, #declarer #dcScore, #counting #ctScore, #bidPractice #bpScore { display: block; order: 1; flex-basis: 100%; line-height: 1.4; min-height: 1.4em; } }
 /* feature: card (the robots' system card) */
 .modal .box.sc-box { max-width: 760px; }
 .sc-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
@@ -750,7 +763,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 @media (max-width: 900px) and (pointer: coarse), (max-width: 600px) {
   .modal .box { overflow-x: hidden; overflow-wrap: anywhere; }
   .modal .box select { min-height: 36px; font-size: 16px; max-width: 100%; }
-  .modal .box input[type="text"], .modal .box textarea { font-size: 16px; max-width: 100%; }
+  .modal .box input:is([type="text"], [type="search"]), .modal .box textarea { font-size: 16px; max-width: 100%; }
   .modal .box .sc-ex { min-height: 32px; padding: 0 6px; }
   .modal .box .row { min-width: 0; }
 }
@@ -758,6 +771,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 /* feature: history — flags, notes and the leak finder in the History window */
 .hstar { background: none; border: 0; padding: 0 4px; font-size: 16px; line-height: 1; color: var(--ink-soft); cursor: pointer; min-height: 0; }
 .hstar[aria-pressed="true"] { color: var(--brass); }
+@media (pointer: coarse) { .hstar { position: relative; } .hstar::after { content: ""; position: absolute; inset: -8px -6px; } } /* a 24x16 star in a row that opens the board: a finger-sized target (36x32) without a taller row */
 .reslist.hist tr.hasnote td { border-bottom: 0; padding-bottom: 0; }
 .reslist.hist tr.hnote td { font-size: 12px; font-style: italic; color: var(--ink-soft); padding: 0 2px 5px 26px; }
 .hflagf { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; }
@@ -823,7 +837,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 .ct-hand .lbl { font-size: 12px; color: var(--ink-soft); margin-bottom: 2px; }
 .ct-hand .rows { border: 1px solid var(--line); }
 .ct-trick { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 40px); gap: 4px; justify-content: center; align-items: center; }
-.ct-c { border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #000; height: 40px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 18px; position: relative; }
+.ct-c { border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #000; height: 40px; padding-left: 8px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 18px; position: relative; }
 .ct-c .ct-seat { position: absolute; top: 1px; left: 4px; font-size: 10px; color: #555; }
 .ct-c.ct-lead .ct-seat { color: #000; font-weight: 700; }
 .ct-n { grid-area: 1 / 2; } .ct-w { grid-area: 2 / 1; } .ct-e { grid-area: 2 / 3; } .ct-s { grid-area: 3 / 2; }
@@ -1024,6 +1038,12 @@ fieldset.pm legend { font-weight: 600; margin-bottom: 6px; }
   .modes .mgrp > :is(.pchip, .hechip) { bottom: 0; right: auto; left: calc(138px + 2 * ((100% - 138px - 24px) / 4 + 8px)); height: 40px; width: calc((100% - 138px - 24px) / 4); font-size: inherit; padding: 7px 8px; }
   .modes .mgrp > .pchip { top: 0; margin: auto 0; }
   .modes .mgrp > .hechip { top: auto; }
+}
+/* tablets and phones held sideways (680-899 px: headings above four-column grids): the same empty third slot of the
+   group's last row, not a small chip at the right of the heading line over an empty slot (below 680 px a slot is too
+   narrow for "Your progress 0/10" on one line) */
+@media (min-width: 680px) and (max-width: 899px) {
+  .modes .mgrp > :is(.pchip, .hechip) { top: auto; bottom: 0; right: auto; left: calc(2 * ((100% - 24px) / 4 + 8px)); height: 40px; width: calc((100% - 24px) / 4); font-size: inherit; padding: 7px 8px; }
 }
 .pgbox { max-width: 640px; }
 .pghead { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; margin: 4px 0 6px; }

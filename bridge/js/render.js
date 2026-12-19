@@ -184,7 +184,8 @@ function colsHTML(cards, legal = [], seat = '', small = false, budget = 0, maxW 
   const cols = UI_SUITS.filter(s => cards.some(c => suitOf(c) === s)).length, cw = cssPx('--cw', 64);
   const gap = maxW && cols > 1 ? Math.min(4, (maxW - cols * cw) / (cols - 1)) : 4;
   const dgap = gap < 4 ? `;--dgap:${Math.round(Math.max(-0.45 * cw, gap))}px` : '';
-  return `<div class="dhand ${small ? 'sm' : ''}" style="--dstep:${Math.round(step)}px${dgap}">${order.map(s => {
+  // overlapped this much, the next suit covers each card's top-right suit symbol: show it once, under the rank of the suit's last card
+  return `<div class="dhand ${small ? 'sm' : ''}${gap < -4 ? ' tight' : ''}" style="--dstep:${Math.round(step)}px${dgap}">${order.map(s => {
     const cs = cards.filter(c => suitOf(c) === s).sort((a, b) => rankOf(b) - rankOf(a));
     if (!cs.length) return '';
     return `<div class="dcol">${cs.map(c => {
@@ -273,8 +274,9 @@ function seatBlock(t, seat, where, seatParts) {
     }
     else {
       const n = currentCards(t, seat).length;
-      // overlap the backs more when the hand would not fit its space (narrow felts, phones)
-      const step = n > 1 ? Math.max(2, Math.min(cwid * 0.28, (room - cwid - 2) / (n - 1))) : 0;
+      // overlap the backs more when the hand would not fit its space (narrow felts, phones; down to 1 px a card on a
+      // 320 px phone, where 2 px ran 12 px off the table)
+      const step = n > 1 ? Math.max(1, Math.min(cwid * 0.28, (room - cwid - 2) / (n - 1))) : 0;
       const style = `--bo:${(step - cwid).toFixed(1)}px`;
       if (seatParts) {
         parts.push('<span class="backs" role="img"></span>');
@@ -690,9 +692,30 @@ function resultBanner(t) {
   if (typeof Chal !== 'undefined') go = Chal.resultButtons(t, go); /* feature: challenge */
   // one compact panel: contract and result, tricks and score, then the buttons (it must fit the middle of a phone's table)
   return `<div class="banner result"><h2>${h.contract ? `${contractHTML(h.contract)} <span class="res">${resultText(h.contract, h.declTricks)}</span>` : 'Passed out'}</h2>
-    <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br>` : ''}${label} <b class="sc">${sgn(sideScore)}</b>${h.vs ? `<br>${vsText(h)}` : ''}</div>
+    <div>${h.contract ? `${h.declTricks} trick${h.declTricks === 1 ? '' : 's'} for declarer<br><span class="ddres" data-ddres="1" title="Tricks for declarer with perfect play by everyone">${ddResText(h)}</span>` : ''}${label} <b class="sc">${sgn(sideScore)}</b>${h.vs ? `<br>${vsText(h)}` : ''}${robotsLine(t, h, mine)}</div>
     ${go}
-    <div class="row sub"><button class="btn small" data-record="${i}">Hand record</button>${h.tricks && h.tricks.length ? `<button class="btn small" data-review="${i}" aria-label="Review the play">Review</button>` : ''}</div></div>`;
+    <div class="row sub"><button class="btn small" data-record="${i}">Hand record</button>${h.tricks && h.tricks.length ? `<button class="btn small" data-review="${i}" aria-label="Review the play">Review</button>` : ''}${againOK(t, h) ? `<button class="btn small" data-again="${h.board}" title="Play this deal again (A)" aria-keyshortcuts="A">Play again</button>` : ''}</div></div>`;
+}
+// feature: resultplus: the result panel's at-a-glance extras. ddResText: declarer's double-dummy tricks in the contract
+// played, "Double dummy: 9" (a line of its own; empty, it takes no room), once the board's analysis has that cell (js/analysis.js redrawDD fills it in later).
+function ddResText(h) {
+  const en = h.contract && typeof ddEntry === 'function' ? ddEntry(h.hands) : null, v = en && en.table[h.contract.declarer][h.contract.strain];
+  return Number.isInteger(v) ? `Double dummy: ${v}` : '';
+}
+// practice: the robot table's score on the same deal from your side and the swing (Match8 says its own swing; MiniBridge's
+// comparison is the best double-dummy choice, filled in later, and its Results tab says so)
+function robotsLine(t, h, mine) {
+  const o = h.other;
+  if (!t.local || !o || h.mini || t.whatIf || t.daily || t.challenge || (typeof Match8 !== 'undefined' && Match8.on(t))) return '';
+  const flip = mine && sideOf(mine) === 'EW' ? -1 : 1, im = flip * toImps(h.scoreNS - o.scoreNS);
+  return `<br><span class="note">Robots ${sgn(flip * o.scoreNS)}: ${im ? `${sgn(im)} IMP${Math.abs(im) === 1 ? '' : 's'}` : 'no swing'}</span>`;
+}
+// Play again (the hand record's "Play this deal again", one tap from the panel): practice boards only, not daily deals,
+// challenges, an 8-board match or a what-if table
+const againOK = (t, h) => !!(t.local && t.phase === 'done' && h.board === t.board && !t.daily && !t.challenge && !t.match && !t.whatIf && !(typeof Match8 !== 'undefined' && Match8.on(t)));
+function playAgain(board) {
+  if (!T || !againOK(T, T.history[T.history.length - 1] || {})) return;
+  act(s => A.next(s, s.history.find(x => x.board === board)));
 }
 // a deal played again: N-S here against N-S on the board it repeats
 const vsText = h => `Board ${h.vs.board} again: ${h.vs.imps ? `N-S ${sgn(h.vs.imps)} IMP${Math.abs(h.vs.imps) === 1 ? '' : 's'}` : 'no swing'}`;
