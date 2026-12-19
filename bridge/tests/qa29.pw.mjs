@@ -136,7 +136,7 @@ if (on('slow')) {
         showRecord(T.history.length - 1, false); return { bidreview: typeof BidReview !== 'undefined', box: !!document.getElementById('brvBox') }; });
     }
     if (what === 'histrecord') { // fixes29b: a History board (Stats.record, openRecord = null) opened before bidreview.js has arrived
-      await page.waitForFunction(() => typeof Stats !== 'undefined' && typeof simulateBoard === 'function' && typeof me !== 'undefined', null, { timeout: 15000 });
+      await page.waitForFunction(() => typeof Stats !== 'undefined' && typeof simulateBoard === 'function' && typeof me !== 'undefined' && typeof showRecord === 'function', null, { timeout: 15000 }); // (History opens only once app.js has run: on a slow visit stats.js arrives first)
       rec = await page.evaluate(() => { const R = seededRand('qa29hist'), h = deal(R), o = simulateBoard(h, 'N', 'None');
         Stats.list.push({ id: 'qa29hist', seat: 'S', mode: 'practice', table: 'Test', date: Date.now(), h: { board: 1, dealer: 'N', vul: 'None', hands: h, auction: o.auction, contract: o.contract, tricks: o.tricks, declTricks: o.declTricks, scoreNS: o.scoreNS } });
         Stats.record('qa29hist'); return { bidreview: typeof BidReview !== 'undefined', open: !!document.querySelector('#modalRoot [data-hist]'), calls: o.auction.filter(a => a.by === 'S').length }; });
