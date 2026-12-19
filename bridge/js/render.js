@@ -112,8 +112,15 @@ function scheduleRobot() {
   const tr = T.play && T.play.tricks[T.play.tricks.length - 1];
   const m = speedMult() * (dummyIdle(T) ? 0.5 : 1), pause = T.phase === 'auction' ? 500 * m : (tr && tr.cards.length === 4 ? trickHoldMs() + 300 * m : 900 * m); // a robot's card waits at least this long (raised from 550 ms, owner 2026-11-20)
   // card play: the solver thinks (in a worker, at most ~1.5 s) while the robot's usual pause runs
-  const key = T.phase === 'play' ? playKey(T) : null;
-  const hint = key ? robotDDCard(T, ts).then(card => card && { key, card }) : null;
+  // feature: perf (b2): the solver is started after the frame is painted. Its start runs on this thread (the robot's view;
+  // at the first two tricks also the heuristic's card and the shared decision's setup, up to ~25 ms at 4x CPU), and
+  // this runs inside the tap or robot card that drew the table, so it held that card back from the screen. The pause
+  // below is 200 ms or more, so the robot waits no longer. The same table (t) is read, so the card is the same.
+  // (A task of its own, not with the rest of afterPaint's queue, so no task is longer for it.)
+  const key = T.phase === 'play' ? playKey(T) : null, t = T;
+  const hint = key ? new Promise(res => afterPaint(() => setTimeout(res, 0)))
+    .then(() => robotTimer === id && T && playKey(T) === key ? robotDDCard(t, ts) : null)
+    .then(card => card && { key, card }) : null;
   const ben = !key && typeof BenBridge !== 'undefined' ? BenBridge.call(T, ts) : null; // BEN robots' call (js/benbridge.js), if that option is on
   const id = robotTimer = setTimeout(async () => {
     const h = hint ? await hint.catch(() => null) : null, bc = ben ? await ben.catch(() => null) : null; // a failed solver or BEN never stalls the robots

@@ -791,7 +791,7 @@ table.daily-lb tr.you td { font-weight: 600; }
 .histbar input[type="text"] { flex: 1; min-width: 0; padding: 4px 8px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 .leaks { margin: 4px 0 12px; }
 .leaks summary { cursor: pointer; font-weight: 600; }
-.leaktab th[scope="row"] { font-weight: 400; font-size: 14px; color: var(--ink); }
+.leaktab th[scope="row"] { font-weight: 400; font-size: 14px; color: var(--ink); overflow-wrap: break-word; } /* b2: not the phone window's "anywhere", which let the table squeeze the kind to a few letters a line ("battle / s") */
 .leaktab td:last-child { line-height: 1.8; }
 .lnk { background: none; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .lnk:focus-visible { border-color: var(--brass); }

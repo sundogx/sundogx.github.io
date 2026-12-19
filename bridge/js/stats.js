@@ -13,6 +13,7 @@ const Stats = {
   picked: null, // the boards ticked for export (a Set of ids), or null when not selecting (feature: history)
 };
 
+const STATS_CHUNK = 200;
 Stats.open = function () {
   if (Stats.ready) return Stats.ready;
   Stats.ready = new Promise(res => {
@@ -24,10 +25,23 @@ Stats.open = function () {
     rq.onsuccess = () => {
       Stats.db = rq.result;
       Stats.db.onversionchange = () => { Stats.db.close(); Stats.db = null; };
-      let all;
-      try { all = Stats.db.transaction('boards').objectStore('boards').getAll(); } catch (e) { console.error(e); res(); return; }
-      all.onsuccess = () => { Stats.list = (all.result || []).sort((a, b) => a.date - b.date); Stats.list.forEach(r => Stats.keys.add(r.id)); res(); };
-      all.onerror = () => res();
+      // feature: perf (b2): read in chunks of STATS_CHUNK boards, each its own task, so the page doesn't freeze while
+      // the boards are read: 2,000 boards in one getAll were one 290 ms task at 4x CPU, about 0.8 s after the page
+      // opened (a tap then waited for it). One read-only transaction for all the chunks, so they are one snapshot.
+      let store; const got = [];
+      try { store = Stats.db.transaction('boards').objectStore('boards'); } catch (e) { console.error(e); res(); return; }
+      const done = () => { Stats.list = got.sort((a, b) => a.date - b.date); Stats.list.forEach(r => Stats.keys.add(r.id)); res(); };
+      const chunk = after => {
+        let rq;
+        try { rq = store.getAll(after === undefined ? null : IDBKeyRange.lowerBound(after, true), STATS_CHUNK); } catch (e) { console.error(e); done(); return; }
+        rq.onsuccess = () => {
+          const rs = rq.result || [];
+          for (const r of rs) got.push(r);
+          if (rs.length < STATS_CHUNK) done(); else chunk(rs[rs.length - 1].id);
+        };
+        rq.onerror = () => res();
+      };
+      chunk();
     };
   });
   return Stats.ready;

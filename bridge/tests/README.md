@@ -189,6 +189,7 @@ All need `node build.mjs` first and compare src/worker.js with a base commit (fi
 | `layout.pw.mjs` | Page perf: no forced layouts, observed sizes = measured | ~1 min |
 | `loadperf.pw.mjs` | Slow phone startup (4× CPU, Slow 4G), repeat and offline visits, and paired startup experiments with optional local HTTP/2 | ~1 min |
 | `memsoak.pw.mjs` | Page perf: heap, DOM nodes, listeners, workers over a long session | 8 min (501 s, 3 in parallel) |
+| `statsload.pw.mjs` | Page perf: History's 2,000 boards are read from IndexedDB in chunks (no long task over 120 ms at 4× CPU; one read was ~370 ms), every board in the same order, a new board added once; also 0 and 200 boards | ~40 s |
 | `practicetabs.pw.mjs` | Practice open in two tabs (the tab left behind doesn't save over the newer table, and takes it when used again); storage full mid-board | 60 s |
 | `qa29.pw.mjs` | Round 29: Convention practice's worker failing (404, no answer, throws), conventions switched mid-search, offline with and without the service worker copy; a slow first visit with early taps on Conventions, Your progress and a hand record, from the table or from History (its bid review comes when bidreview.js does); a late file that failed once loads on the next tap (`--only=fail,hang,throw,switch,practice,slow,offline,latefail`) | ~2 min |
 | `swinstall.pw.mjs` | The service worker installs under `serve({ realConfig: true })` and fails under the default stand-in config.js | ~10 s |
