@@ -293,6 +293,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null, 
   const val = cands.map(() => 0);
   const E = E0 != null ? E0 : rollE(onDecl), ENODES = (!onDecl && +globalThis.ROLL_DDND) || +globalThis.ROLL_DDN || ROLL_DDN, dside = SEATS.indexOf(c.declarer) & 1, tts = {}, ETOT = E === 6 ? (+globalThis.ROLL_DDT6 || ROLL_DDT6) : ((!onDecl && +globalThis.ROLL_DDTD) || +globalThis.ROLL_DDT || ROLL_DDT);
   let nd = 0, guess = -1; // (nodes so far; previous layout's rc DD tricks)
+  const resL = !wu && !onDecl && !pos && rollDdb() && +(globalThis.ROLL_DDBR || 0) ? [] : null; // (ROLL_DDBR: each layout's scores)
   for (const h of lays) {
     const H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
     let baseD = -1;
@@ -320,14 +321,64 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null, 
       return (onDecl ? 1 : -1) * scoreContract(c, d, t.vul);
     });
     for (let i = 0; i < cands.length; i++) val[i] += toImps(res[i] - res[ri]);
+    if (resL) resL.push(res);
   }
   if (prior) for (let i = 0; i < cands.length; i++) val[i] += (prior[i] || 0) * lays.length;
+  if (globalThis.ROLL_CDBG && globalThis.ROLL_CLAST && !wu) { const cl = globalThis.ROLL_CLAST; cl.cands = cands.slice(); cl.val = val.map(v => v / lays.length); cl.prior = prior ? prior.slice() : null; cl.lays = lays; cl.M = M; cl.visible = visible; cl.playedBy = playedBy; } // (test: the rollout's values, tests/d4diag.js)
   let best = ri, bs = M * lays.length;
   for (let i = 0; i < cands.length; i++) if (val[i] > bs + 1e-9) { bs = val[i]; best = i; }
+  if (!wu && !onDecl && !pos && left >= 9 && left <= rollDdb() && !OFF('ddb')) { const b2 = rollDdbPick(t, seat, cands, val, lays, visible, playedBy, left, resL); if (b2 >= 0) best = b2; }
   if (wu) return cands[best];
   if (best !== ri) botRollStats.changed++;
   { const dt = bpNow() - tm0; botRollStats.ms += dt; if (dt > botRollStats.max) botRollStats.max = dt; }
   return cands[best];
+}
+// (round 63 d4) ROLL_DDB n: a defender's switch with 9 to n cards left (0 off, BOT_OFF ddb) re-checks the rollout's best
+// ROLL_DDBC (2) candidates double dummy on the rollout's own layouts (the best-fitting first), within ROLL_DDBT nodes a
+// decision, and plays the best of (1 - w) * rollout value + w * mean double-dummy IMPs (w: ROLL_DDBW, 0.5). The rollouts play
+// declarer by the robots' heuristic; this corrects their value against declarers who play better. ROLL_DDBK: most layouts.
+// ROLL_DDBX 1: only ask whether the contract makes (one null-window search a candidate and layout), scored as made exactly
+// or one down. ROLL_DDBR 1: instead, on each layout solved, w of the play-out's IMPs (best two against each other) is
+// replaced by the double-dummy IMPs (the layouts not solved keep the play-out's value). ROLL_DDBM m: only when the
+// rollout's best two are within m IMPs a layout. Fewer than 2 layouts (ROLL_DDBR: 1) solved within the budget: the
+// rollout's choice stands.
+// On since round 63 at ROLL_DDB 10, ROLL_DDBT 55000 (code after 62398ce): r32-stim def +0.024 +- 0.007 (20,000, r63m5);
+// r19-vsdd def +0.026 +- 0.010 (6,000, r63m6). Earlier, on 9441e3d: +0.013 +- 0.011 (8,000), +0.016 +- 0.007 (20,000); vsdd
+// +0.024 +- 0.011 (6,000). Server CPU (r32-alarmcpu ac3, idle): total +5%, p95 +1%, p99 5.4 -> 8.2 ms.
+const ROLL_DDB = 10, ROLL_DDBT = 55000;
+const rollDdb = () => globalThis.ROLL_DDB != null ? +globalThis.ROLL_DDB : ROLL_DDB;
+function rollDdbPick(t, seat, cands, val, lays, visible, playedBy, left, resL) {
+  const play = t.play, c = t.contract, hands = t.hands, n = Math.min(cands.length, +globalThis.ROLL_DDBC || 2);
+  const T = cands.map((x, i) => i).sort((a, b) => val[b] - val[a]).slice(0, n);
+  if (T.length < 2 || val[T[0]] - val[T[1]] > (+globalThis.ROLL_DDBM || 99) * lays.length) return -1;
+  const tot = +globalThis.ROLL_DDBT || ROLL_DDBT, w = globalThis.ROLL_DDBW != null ? +globalThis.ROLL_DDBW : 0.5, wonly = !!+(globalThis.ROLL_DDBX || 0), K = +globalThis.ROLL_DDBK || 99;
+  const dside = SEATS.indexOf(c.declarer) & 1, got0 = bpTricksWon(play, c).decl, need = c.level + 6 - got0, tts = {};
+  if (wonly && (need < 1 || need > left)) return -1;
+  const sc = d => -scoreContract(c, got0 + d, t.vul);
+  let nd = 0, L = 0, guess = -1; const sum = T.map(() => 0);
+  for (let li = 0; li < lays.length && li < K; li++) {
+    const h = lays[li], H = {}; for (const s of SEATS) H[s] = visible.has(s) ? hands[s] : [...(playedBy[s] || []), ...h[s]];
+    const dv = []; let ok = true;
+    for (let k = 0; k < T.length && ok; k++) {
+      const p2 = { tricks: play.tricks.map(tr => ({ leader: tr.leader, cards: tr.cards.slice() })) };
+      applyPlay(p2, c, seat, cands[T[k]]);
+      const rh = {}; for (const s of SEATS) rh[s] = remainingHand(H, p2, s);
+      const S = claimSolver(claimPos({ play: p2, contract: c }, rh), dside, tot - nd, tts);
+      let v;
+      if (wonly) { const r = S.win(need); v = r === null ? null : r ? need : need - 1; }
+      else v = rollStepVal(S, Math.max(0, Math.min(left, k ? dv[0] : guess >= 0 ? guess : need)), left);
+      nd += S.nodes();
+      if (v === null) ok = false; else { dv.push(v); if (!k) guess = v; }
+    }
+    if (!ok) break;
+    L++; for (let k = 0; k < T.length; k++) sum[k] += toImps(sc(dv[k]) - sc(dv[0])) - (resL ? toImps(resL[li][T[k]] - resL[li][T[0]]) : 0);
+    if (tot - nd < 200) break;
+  }
+  botRollStats.ddbNodes = (botRollStats.ddbNodes || 0) + nd; botRollStats.ddbCalls = (botRollStats.ddbCalls || 0) + 1;
+  if (L < (resL ? 1 : 2)) { botRollStats.ddbFb = (botRollStats.ddbFb || 0) + 1; return -1; }
+  let best = -1, bs = -1e9;
+  for (let k = 0; k < T.length; k++) { const v = resL ? val[T[k]] + w * sum[k] : (1 - w) * val[T[k]] / lays.length + w * sum[k] / L; if (v > bs + 1e-9) { bs = v; best = T[k]; } }
+  return best;
 }
 // (round 19) Opening-lead rollouts lost (def -0.10 to -0.17 IMPs): not used.
 // The endgame (round 10): with END_TRICKS or fewer cards left, deal the unseen cards (the layouts that fit the auction
