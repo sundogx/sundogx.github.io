@@ -1,0 +1,55 @@
+# Round 63 card play: faster solver, equal-card check on, lazy endgame, double-dummy checks at 9-10 cards (19-20 Dec)
+
+**What ships (5 commits after f4a55ce, cache bridge-v246):** the final code (f94d616) against f4a55ce, r32-stim 20,000-board seeds: defence **+0.078 ± 0.017** IMPs/board (+0.025 tricks, r63m7), declarer **+0.131 ± 0.016** (+0.040 tricks, r63m8). At 62398ce: defence +0.080 ± 0.016 (r63m3), declarer +0.116 ± 0.015 (r63m4). Server CPU (r32-alarmcpu ac3 40 3, idle, alternated): total 2,365-2,583 ms → 2,031-2,113 (before 3e387b4), 2,119-2,164 with it; p95 4.40-4.92 → 4.45-4.63; p99 6.7-7.3 → 8.2 (switch check).
+
+| Commit | Change | Measured |
+|---|---|---|
+| 9441e3d | claimSolver 47% fewer nodes, same values | def +0.034 ± 0.013, decl +0.033 ± 0.010 (20k each, r63m1/m2) |
+| 61eca83 | equal-card check on (`ROLL_EQPEN` 3, 'pdo'), robot seats only | def +0.062 ± 0.012 (20k); decl pooled +0.023 ± 0.006 (60k) |
+| 62398ce | `END_LAZY` 1: endgame bounds cards that can't beat the heuristic's | decl +0.023 ± 0.007, def +0.005 ± 0.006 (20k each) |
+| 3e387b4 | defenders' switch at 9-10 cards checked double dummy (`ROLL_DDB` 10, `ROLL_DDBT` 55000) | def +0.024 ± 0.007 (20k) |
+| f94d616 | declarer's lead at 9-10 cards checked the same way (`ROLL_DDBD` 10, `ROLL_DDBTD` 55000) | decl +0.056 ± 0.009 (20k), +0.048 ± 0.015 (8k) |
+
+Against double-dummy-sampling opponents (r19-vsdd, K=12): equal-card defence +0.031 ± 0.020, +0.035 ± 0.022 (4k each); declarer +0.049 ± 0.021, +0.033 ± 0.018, +0.035 ± 0.018 (4-6k); END_LAZY def +0.049 ± 0.013, decl +0.050 ± 0.020 (4k each); switch check +0.026 ± 0.010, +0.024 ± 0.011 (6k each); declarer lead check +0.038 ± 0.016 (6k), −0.011 ± 0.018, +0.064 ± 0.019 (4k each; pooled +0.030 ± 0.010). Lead check variants (8k, r63e1a, same boards as +0.048): 9 cards only +0.026, 30k nodes +0.005, 100k +0.053, weight 0.25 / 0.75 / 1: +0.034 / +0.045 / +0.044.
+
+Server CPU of f94d616 (r32-alarmcpu ac3, load ~7, alternated): total +11% and p95 +6% over 3e387b4; 3e387b4 was 15% below f4a55ce on an idle machine, so the total stays about 5% below the pushed code.
+
+## Solver (9441e3d)
+
+Quick-trick and sure-trump bounds, 2nd/3rd-hand follow order, discard killer by tricks left/seat/suit, `value()` steps from a guess instead of binary search, table probes skip empty sets. Bench (1,000 real 7-8 card positions): nodes 2.08M → 1.11M, CPU 0.55x; held-out hash 86e85ef99b56 unchanged; 0 differences on 40k random positions (verify.js). Budget-bound endgame decisions solve 1.56x the layouts. Bench and checkers: `~/Projects/bridge-r63-work/bench` (clbench.js, verify.js, wchk.js). Gate solver changes on verify.js and wchk.js, not only the bench hash: one early bug kept the hash.
+
+## Equal-card check (61eca83)
+
+A robot that won a trick following suit held no lower card that would also have won (robots play the lowest of equals). Only seats played by robots are read (`robotSeat`: `t.seats` kind 'robot', not `t.subs`; no seats = tests = all robots).
+
+| Opponent's equal cards | Side, seed | IMPs/board |
+|---|---|---|
+| robot (control) | def, r63d7ba 12k | +0.031 ± 0.014 |
+| declarer picks at random | def, r63d7ba 12k | +0.003 ± 0.017 |
+| declarer plays higher half the time | def, r63d7ba 12k | +0.004 ± 0.016 |
+| both defenders at random, every seat read | decl, r63d7bc 5.5k | **−0.069 ± 0.026** |
+| one human defender at random, robot seats only | decl, r63d7ca 12k | +0.019 ± 0.011 |
+| same, higher half the time | decl, r63d7cc 12k | +0.023 ± 0.010 |
+| human declarer at random, robot seats only | def, r63d7cb 12k | +0.017 ± 0.010 |
+
+So reading people's cards could lose; reading only robots is safe. Harness: `~/Projects/bridge-r63-work/d7c/bridge/tests/eqrand.js`, `r32-stim-eq.js` (EQRAND=rand|false, EQSEAT=lho).
+
+## END_LAZY (62398ce)
+
+A non-heuristic candidate gets one null-window test against the heuristic card's count + 1; if it can't beat it, the count stays as a bound, made exact only when that card leads or the 8-layout stop needs it. At an unlimited budget the decisions are identical (endbench 25 boards) with 40% fewer nodes; budget-bound decisions go from 16 to 29 layouts.
+
+## Switch check (3e387b4)
+
+At a defender's switch with 9-10 cards, the rollout's best two candidates are solved double dummy on the rollout's own layouts (best-fitting first) within 55,000 nodes; the card with the best 50/50 blend of rollout and DD IMPs is played. Fewer than 2 layouts solved: the rollout stands. The rollouts model declarer by the robots' heuristic; this corrects them toward better declarers. Offline (old solver): unlimited top-2 +0.094 DD IMPs/board; switch decision mean 4.0 → ~15 ms.
+
+## Measured, not shipped
+
+- **Bigger switch check (e2 variant A: `ROLL_DDB` 11, `ROLL_DDBT` 100000, `ROLL_DDBW` 0.7):** vs robots +0.014 ± 0.012 (8k), +0.007 ± 0.008, +0.014 ± 0.008 (20k each; pooled +0.011 ± 0.005); vs DD declarers +0.042 ± 0.013 (6k), +0.017 ± 0.017 (3k). CPU on top of f94d616: total +6%, p99 13.4 → 19.4 ms. Not shipped for the worst-case time; constants patch `~/Projects/bridge-r63-work/e2/patch.diff`. Offline (e2diag/e2sim): unlimited, 3 candidates, to 11 cards +0.104 DD IMPs/board, so a faster solver would pay here.
+
+- **lnt5 NT lead model:** vs robots +0.006, +0.013; vs DD-sampling declarers 9 runs x 12k pooled −0.003 ± 0.004. The robot gain comes from the robots' own declarer play.
+- **Suit-contract leads (offline, l61 data):** side-suit length, own trumps and card choice all flat on validation. The hidden value is the led suit's honours (oracle partner HCP +0.118), which the auction explains only 30-41%.
+- **Declarer leads (d5):** 0.49 of declarer's 0.898 DD-trick loss/board. The DD-best card is in the rollout's candidates 98.7% of the time; the play-outs are the error. Vetoing DD-bad rollout changes loses (the changes create guesses). cf6 (2nd-hand follow rollouts 600 cards / 8 layouts): vs robots +0.017 ± 0.0065 (48k), vs DD defenders −0.010 ± 0.016 (8k). Patch: `~/Projects/bridge-r63-work/d5/patch.diff`.
+
+## Files
+
+`~/Projects/bridge-r63-work/` (outside the repo; survives reboots): BRIEF.md, bench/, per-agent folders with NOTES.md, patches and logs. Seeds are named r63<agent><letter>.
