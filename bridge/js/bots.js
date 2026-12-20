@@ -338,7 +338,7 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null, 
 const END_TRICKS = 7, END_TRICKSC = 8, END_TRICKSD = 8, END_LAYOUTS = 64, END_NODES = 45000, END_NODES_PAGE = 30000, END_POOL = 1024;
 const END_TRICKS_PAGE = 7, END_LAYOUTS_PAGE = 24;
 let botEndStats = { calls: 0, over: 0, nodes: 0, lays: 0 };
-const END_MINL = 2, END_ROLLFB = 0;
+const END_MINL = 2, END_ROLLFB = 0, END_LAZY = 1;
 let endGave = false; // the last botEndgame call gave up on the node budget
 // What a hidden hand's calls showed, as limits for the endgame's layouts: js/ddplay.js ddAuctionLimits (shown() from
 // js/bidding.js, plus the ranges of opening bids and a passed hand), with a 2C opener's minimum never lowered.
@@ -625,6 +625,42 @@ function botEndgame(t, seat, rc) {
     else { while (r === false && v > got) { v--; r = S.win(v - got); } }
     return r === null ? null : v;
   };
+  // (round 63) END_LAZY 1: a card the heuristic's did not beat on a layout keeps the heuristic card's count there as an
+  // upper bound (one null-window solve instead of stepping down to its exact count); a bound is made exact only when its
+  // card's total with bounds is the best (after each layout) or when the stop at 8 layouts needs exact counts. The same
+  // card as without it on the same layouts, with fewer nodes a layout: more layouts in the budget. BOT_OFF elazy: off
+  // (on since round 63, solver 9441e3d: decisions at an unlimited budget identical, nodes -40%; decisions at the budget
+  // 16 -> 29 layouts. r32-stim def +0.005 +- 0.006, decl +0.023 +- 0.007 (20,000 each, r63d3j/l); r19-vsdd def +0.049 +- 0.013
+  // (4,000, r63d3k). On the solver before: def +0.027 +- 0.007, decl +0.017 +- 0.009 (20,000), vsdd def +0.016 +- 0.014,
+  // decl +0.050 +- 0.020 (4,000).)
+  const lz = !OFF('elazy') && !!(globalThis.END_LAZY != null ? +globalThis.END_LAZY : END_LAZY), LV = [];
+  const scOf = v => { const s = scoreContract(c, onDecl ? v : 13 - v, t.vul); return onDecl ? s : -s; };
+  const refine = (Lw, i) => { // card i's exact count on layout Lw, down from its bound (false: out of nodes)
+    const P = pre[i], got = P.got, h2 = Lw.hl.slice();
+    h2[P.i] &= ~P.bit;
+    const S = claimSolver({ h: h2, trump: P.trump, leader: P.leader, cur: P.cur }, side, Math.max(1, budget - nodes), ttShare);
+    let v = Lw.val[i], r = S.win(v - got);
+    while (r === false && v > got) { v--; r = S.win(v - got); }
+    nodes += S.nodes();
+    if (r === null) return false;
+    sc[i] += scOf(v) - scOf(Lw.val[i]); Lw.val[i] = v; Lw.ex[i] = 1; Lw.nx--;
+    return true;
+  };
+  const pickLz = () => { // the best total (bounds included), the heuristic's card on a tie (as the pick below)
+    let best = cands.indexOf(rc), bs = best >= 0 ? sc[best] : -1e18;
+    for (let i = 0; i < cands.length; i++) if (sc[i] > bs + 1e-9) { bs = sc[i]; best = i; }
+    return best;
+  };
+  const exactLz = () => { // make the best card's bounds exact until the best card has only exact counts (false: out of nodes)
+    for (;;) {
+      const b = pickLz();
+      if (b < 0 || b === ri) return true;
+      const Lw = LV.find(x => !x.ex[b]);
+      if (!Lw) return true;
+      if (!refine(Lw, b)) return false;
+    }
+  };
+  let lzOut = false;
   for (let k = 0; k < L && nodes < budget; k++) {
     const hl = hv.slice();
     if (lays) { if (k >= lays.length) return null; const q = 4 * lays[k]; for (let su = 0; su < 4; su++) { const m = LM[q + su]; hl[hid[0] + su] |= m; hl[hid[1] + su] |= poolM[su] ^ m; } }
@@ -636,14 +672,20 @@ function botEndgame(t, seat, rc) {
     }
     // this side's tricks after each candidate: the heuristic's card exactly, the others compared with it
     const val = cands.map(() => 0), order = [ri, ...cands.keys()].filter((i, j) => j === 0 || i !== ri);
-    let ok = true, base = 0;
+    let ok = true, base = 0, nx = 0;
+    const ex = lz ? new Uint8Array(cands.length).fill(1) : null;
     for (const i of order) {
       const P = pre[i], got = P.got, h2 = hl.slice();
       h2[P.i] &= ~P.bit;
       const S = claimSolver({ h: h2, trump: P.trump, leader: P.leader, cur: P.cur }, side, Math.max(1, budget - nodes), ttShare);
       let v;
       if (i === ri) { if (guess >= got) v = stepVal(S, Math.min(guess, got + left), got); else { v = S.value(); if (v !== null) v += got; } if (v !== null) guess = v; }
-      else v = stepVal(S, base, got); // up or down from the heuristic card's count, one trick at a time
+      else if (lz) { // (END_LAZY) only whether it beats the heuristic's card; if not, at most the same count (a bound)
+        let r = S.win(base + 1 - got);
+        if (r === false) { v = base; if (base > got) { ex[i] = 0; nx++; } }
+        else if (r === null) v = null;
+        else { v = base + 1; while (v - got < left) { r = S.win(v + 1 - got); if (r === null) { v = null; break; } if (!r) break; v++; } }
+      } else v = stepVal(S, base, got); // up or down from the heuristic card's count, one trick at a time
       nodes += S.nodes();
       if (v === null) { ok = false; break; }
       val[i] = v;
@@ -652,11 +694,34 @@ function botEndgame(t, seat, rc) {
     if (!ok) break;
     for (let i = 0; i < cands.length; i++) { const dT = onDecl ? val[i] : 13 - val[i]; const s = scoreContract(c, dT, t.vul); sc[i] += onDecl ? s : -s; }
     n++;
+    if (lz) {
+      const Lw = { hl, val, ex, nx };
+      LV.push(Lw);
+      if (!exactLz()) { // out of nodes: this layout dropped (its refinements too), the counts so far kept
+        for (let i = 0; i < cands.length; i++) sc[i] -= scOf(val[i]);
+        LV.pop(); n--; lzOut = true; break;
+      }
+      // the stop below needs every total exactly equal: bounds that equal totals hide are made exact first
+      // (a refinement only lowers a card's total, so the heuristic's card stays the best)
+      if (n >= 8 && sc.every(x => x === sc[0]) && LV.some(x => x.nx)) {
+        let eq = true, out = false;
+        for (const x of LV) for (let i = 0; eq && !out && x.nx && i < cands.length; i++) if (!x.ex[i]) {
+          if (!refine(x, i)) out = true; else eq = sc.every(y => y === sc[0]);
+        }
+        if (out) break;
+        if (!eq) continue;
+      }
+    }
     if (n >= 8 && sc.every(x => x === sc[0])) break; // no difference so far: the heuristic's card
   }
   botEndStats.nodes += nodes; botEndStats.lays += n;
   if (nodes >= budget) botEndStats.over++;
   if (n < (+globalThis.END_MINL || END_MINL)) { endGave = nodes >= budget; return null; }
+  if (lz && lzOut && !exactLz()) { // (END_LAZY, a layout dropped) the best card with only exact counts
+    let best = ri, bs = sc[ri];
+    for (let i = 0; i < cands.length; i++) if (sc[i] > bs + 1e-9 && LV.every(x => x.ex[i])) { bs = sc[i]; best = i; }
+    return cands[best];
+  }
   let best = cands.indexOf(rc), bs = best >= 0 ? sc[best] : -1e18;
   for (let i = 0; i < cands.length; i++) if (sc[i] > bs + 1e-9) { bs = sc[i]; best = i; }
   return cands[best];
