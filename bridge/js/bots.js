@@ -260,7 +260,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   if (lims) {
     const ld = lc ? { j: olj, s: SI[ol.card[0]], su: ol.card[0], pm: lpm, poolS: 0, card: ol.card, strain: c.strain, pen: lpen } : null;
     if (ld) for (const x of pool) if (x[0] === ld.su) ld.poolS |= 1 << rankOf(x);
-    const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, true, bpLx(play, hidden, pool, seat, c));
+    const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, true, bpLx(play, hidden, pool, seat, c, t));
     if (!r) return null;
     const ks = r.lays.length > K ? r.lays.slice(0, K) : r.lays;
     for (let i = 0; i < ks.length; i++) lays.push(r.hands(ks[i]));
@@ -411,8 +411,8 @@ function bpSwLx(play, hidden, pool, seat, decl) {
   const who = onDecl ? (mode.includes('o') ? SEATS.filter(s => !sameSide(s, decl)) : []) : (mode.includes('p') ? [partnerOf(seat)] : []);
   return who.length ? bpSwChecks(play, hidden, pool, who, pen) : null;
 }
-function bpLx(play, hidden, pool, seat, c) {
-  const a = bpSwLx(play, hidden, pool, seat, c.declarer), e = bpEqChecks(play, hidden, pool, seat, c);
+function bpLx(play, hidden, pool, seat, c, t) {
+  const a = bpSwLx(play, hidden, pool, seat, c.declarer), e = bpEqChecks(play, hidden, pool, seat, c, t);
   return a && e ? a.concat(e) : a || e;
 }
 function bpSwChecks(play, hidden, pool, who, pen) { // who: the seats whose leads are read
@@ -429,21 +429,32 @@ function bpSwChecks(play, hidden, pool, who, pen) { // who: the seats whose lead
   }
   return out.length ? out : null;
 }
-// (test knob ROLL_EQPEN, 0: off) a hidden hand that beat the trick's winning card following suit with card x held no
+// (ROLL_EQPEN 3 since round 63; 0: off) a hidden hand that beat the trick's winning card following suit with card x held no
 // card just below x that would also have won (robots play the lower of equals: 100% in robot play), and in fourth seat
 // no card between the winner and x (the cheapest winner). ROLL_EQSEEN: 'p' partner, 'd' declarer (defenders' view), 'o'
-// the defenders (declarer's view); default 'pd'. BOT_OFF eqchk: off. Defenders, ROLL_EQPEN 3 (r32-stim, SIDE=def): 'pd' +0.053 +- 0.024
+// the defenders (declarer's view); default 'pdo' since round 63 (was 'pd'). BOT_OFF eqchk: off. Defenders, ROLL_EQPEN 3 (r32-stim, SIDE=def): 'pd' +0.053 +- 0.024
 // (6,000 boards, seed a1s1), +0.035 +- 0.019 (8,000, a1s2), +0.063 +- 0.012 (20,000, a1c1), +0.024 +- 0.012 (20,000, a1c2); 'p' +0.040 +- 0.016 (a1s1),
 // +0.029 +- 0.012 (a1s2), +0.018 +- 0.009 (20,000, a1c1). Against double-dummy-sampling
 // declarers (r19-vsdd): 'pd' +0.007 +- 0.031 IMPs, +0.007 +- 0.007 tricks (2,500 boards, a1v1); 'p' -0.018 +- 0.024,
 // +0.003 +- 0.005 (2,100 boards, a1v2). Human declarers may win with
 // the higher of equals (a falsecard); 'p' reads only partner.
-const ROLL_EQPEN = 0;
-function bpEqChecks(play, hidden, pool, seat, c) {
+// Round 63 (solver 9441e3d): defenders 'pd' +0.062 +- 0.012 (20,000, r63d1a); vs DD-sampling declarers +0.031 +- 0.020 (4,000,
+// r63d1v). Declarer 'o' +0.019, +0.015, +0.035 +- 0.010 (20,000 each, r63d2a/b/e); vs DD-sampling defenders +0.049 +- 0.021,
+// +0.033 +- 0.018 (4,000 + 6,000, r63d2v/w). Declarer playing a random card among exact equals: +0.003 +- 0.017; the
+// higher of equals half the time: +0.004 +- 0.016 (12,000 each, r63d7ba; same boards with robot equals +0.013 +- 0.018).
+// Server CPU unchanged (r32-alarmcpu, 40 boards x 3, idle).
+// Reading only robot seats (robotSeat): declarer against one human defender picking at random among equals +0.006 +- 0.013
+// (10,000, r63d7ca), against -0.069 +- 0.026 (5,500, r63d7bc) when every hidden seat was read.
+const ROLL_EQPEN = 3;
+// only a robot's cards are read: robots win with the lowest of equals, people need not (round 63: declarer reading
+// defenders who pick at random among equals lost -0.073 +- 0.027 IMPs/board, r63d7bc). A table without seats (tests) is all
+// robots; a robot sitting in for an away player (t.subs) may hold cards that person chose, so it is not read.
+function robotSeat(t, w) { const o = t && t.seats && t.seats[w]; return !o || (o.kind === 'robot' && !(t.subs && t.subs[w])); }
+function bpEqChecks(play, hidden, pool, seat, c, t) {
   const pen = globalThis.ROLL_EQPEN != null ? +globalThis.ROLL_EQPEN : ROLL_EQPEN;
   if (!pen || OFF('eqchk')) return null;
-  const mode = String(globalThis.ROLL_EQSEEN || 'pd'), onDecl = sameSide(seat, c.declarer), trump = c.strain === 'N' ? null : c.strain, out = [];
-  const ok = w => onDecl ? mode.includes('o') : (w === partnerOf(seat) ? mode.includes('p') : mode.includes('d'));
+  const mode = String(globalThis.ROLL_EQSEEN || 'pdo'), onDecl = sameSide(seat, c.declarer), trump = c.strain === 'N' ? null : c.strain, out = [];
+  const ok = w => robotSeat(t, w) && (onDecl ? mode.includes('o') : (w === partnerOf(seat) ? mode.includes('p') : mode.includes('d')));
   for (let ti = 0; ti < play.tricks.length; ti++) {
     const cs = play.tricks[ti].cards, su = cs.length ? cs[0].card[0] : '';
     let w = cs[0];
@@ -598,7 +609,7 @@ function botEndgame(t, seat, rc) {
       for (const x of pool) if (x[0] === su) poolS |= 1 << rankOf(x);
       ld = { j: olj, s: si, su, pm, poolS, card: ol.card, strain: c.strain, pen: lpen };
     }
-    const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, false, bpLx(play, hidden, pool, seat, c));
+    const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, false, bpLx(play, hidden, pool, seat, c, t));
     if (!r) return null;
     lays = r.lays; LM = r.LM;
   }
