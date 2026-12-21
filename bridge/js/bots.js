@@ -1650,7 +1650,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   // the cards of every trick on the search path (index: 4 * trick + place in the trick), the moves tried there and
   // the keys kept for the search after the card that ends a trick: scratch tables shared by all solvers (a search
   // runs to its end before another starts; win() puts back the cards of the trick in progress)
-  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), kBuf: new Int32Array(56 * 14 * 4), kW: new Int8Array(56 * 14), kH: new Int32Array(56 * 14), kS0: new Int32Array(56 * 14), kS1: new Int32Array(56 * 14), tSg: new Int32Array(56), tWin: new Int8Array(56), tM: new Int32Array(56), tK: new Int32Array(56), tKA: new Int32Array(56 * 4), bqT: new Int8Array(4), W: new Int8Array(4), qL: new Int8Array(4), qP: new Int8Array(4), rL: new Int8Array(4), rP: new Int8Array(4), qT: new Int8Array(4), c2S: new Int8Array(8), c2R: new Int8Array(8), c2P: new Int8Array(4) };
+  if (!clBufs) clBufs = { tSeat: new Int8Array(56), tSuit: new Int8Array(56), tRank: new Int8Array(56), mvBuf: new Int32Array(56 * 14), kBuf: new Int32Array(56 * 14 * 4), kW: new Int8Array(56 * 14), kH: new Int32Array(56 * 14), kS0: new Int32Array(56 * 14), kS1: new Int32Array(56 * 14), tSg: new Int32Array(56), tWin: new Int8Array(56), tM: new Int32Array(56), tK: new Int32Array(56), tKA: new Int32Array(56 * 4), bqT: new Int8Array(4), W: new Int8Array(4), qL: new Int8Array(4), qP: new Int8Array(4), rL: new Int8Array(4), rP: new Int8Array(4), qT: new Int8Array(4), c2S: new Int8Array(8), c2R: new Int8Array(8), c2P: new Int8Array(4), kLead: new Int8Array(56), kDisc: new Int8Array(224), kLeadE: new Int8Array(56) };
   // tWin[b + k]: the place (index) of the card winning the trick so far after card k; tM[b + su]: the trick's cards
   // in suit su so far (b, the trick's first index, is a multiple of 4); tK[b + su]: suit su's key (suitKey) at the
   // start of the trick (speed)
@@ -1867,7 +1867,8 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
   // the suit of the last lead that settled a trick, by tricks left and seat (a killer move, round 62: 6% fewer nodes)
   // (round 63) and the suit of the last discard that settled a position, by tricks left, seat and suit led: tried first among
   // discards (7% fewer nodes)
-  const kLead = new Int8Array(56).fill(-1), kDisc = new Int8Array(224).fill(-1);
+  // (round 64) and the last lead that settled a trick's start, by tricks left and seat (as lastBest: suit, cards above it)
+  const { kLead, kDisc, kLeadE } = clBufs; kLead.fill(-1); kDisc.fill(-1); kLeadE.fill(-1); // (round 64, speed: kept in clBufs, reset by each solver: solvers run one at a time)
   // The cards worth trying at place i of the search path (one of each run of equals), likeliest best first, into
   // mvBuf[i * 14 ...] (the move in the low 8 bits); returns how many. Leads and cards out of the led suit only:
   // trick() makes the follow-suit list itself (round 32: the unused copy here dropped).
@@ -1887,15 +1888,27 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
         const all = others | m, top = clTop(others), pTop = clTop(h[(seat ^ 2) * 4 + su]);
         // (round 62) in a trump contract, a suit partner can ruff (void, with trumps) early, one an opponent can ruff
         // last, its winners too: 20% fewer nodes on r61 nodebench.js
+        // (round 64, same values, nodes -29% on rollDdbPick's 9-11 card positions, -15% at 7-8 cards, -13% at 5-6: weights
+        // tuned on the 9-11 card bench, ~/Projects/bridge-r64-work/f1/bench) early: a suit whose second-highest card is
+        // partner's (above mine) with the top card on my left (a finesse, +70; on my right +20), the last lead that settled
+        // a trick here (kLeadE: tricks left and seat, +120; its suit +50, was 150); late: trumps (-60; -140 when the
+        // opponents have none; their winners another -40), at no trumps a suit an opponent is out of (-40, its winners
+        // -200 as those of a suit an opponent can ruff, was -120). Winners 120 + length (was 100), partner's ruff 60 (was
+        // 120), partner's top card +80 (was 50), others +3 a card partner holds in the suit.
+        const mA = h[((seat + 1) & 3) * 4 + su], mP = h[(seat ^ 2) * 4 + su], mB = h[((seat + 3) & 3) * 4 + su];
         let rf = 0;
-        if (trump >= 0 && su !== trump) {
-          if (!h[(seat ^ 2) * 4 + su] && h[(seat ^ 2) * 4 + trump]) rf = 120;
-          if ((!h[((seat + 1) & 3) * 4 + su] && h[((seat + 1) & 3) * 4 + trump]) || (!h[((seat + 3) & 3) * 4 + su] && h[((seat + 3) & 3) * 4 + trump])) rf -= 150;
+        if (top >= 0 && pTop > clTop(m) && pTop === clTop(all ^ (1 << top))) rf = clTop(mA) === top ? 70 : clTop(mB) === top ? 20 : 0;
+        if (trump < 0) { if (!mA || !mB) rf -= 40; }
+        else if (su !== trump) {
+          if (!mP && h[(seat ^ 2) * 4 + trump]) rf = 60;
+          if ((!mA && h[((seat + 1) & 3) * 4 + trump]) || (!mB && h[((seat + 3) & 3) * 4 + trump])) rf -= 150;
         }
+        const tl = su !== trump ? 0 : (mA | mB) ? -60 : -140, kE = kLeadE[left * 4 + seat], pl = 3 * clPC[mP] + (pTop === top && top >= 0 ? 80 : 0) + rf;
         for (let x = m; x;) {
           const r = 31 - Math.clz32(x & -x); x ^= 1 << r;
           if (x && (others & ((x & -x) - (1 << (r + 1)))) === 0) continue; // equal to my next card up, which stands for both
-          const s = best >= 0 && best >> 4 === su && clPC[all >>> (r + 1)] === (best & 15) ? 1000 : (r > top ? 100 + clPC[m] - (rf < 0 ? 120 : 0) : (pTop === top && top >= 0 ? 50 : 0) + rf - r) + (kLead[left * 4 + seat] === su ? 150 : 0);
+          const up = clPC[all >>> (r + 1)];
+          const s = best >= 0 && best >> 4 === su && up === (best & 15) ? 1000 : (r > top ? 120 + clPC[m] - (rf < 0 ? 200 : 0) + (tl ? tl - 40 : 0) : pl - r + tl) + (kLead[left * 4 + seat] === su ? 50 : 0) + (kE === ((su << 4) | up) ? 120 : 0);
           // (one word per move: score, then 15 - its place in the generation order, so equal scores keep that order, then the move)
           const pk = ((s + 256) << 12) | ((15 - n) << 8) | (su << 4) | r;
           let i = n++;
@@ -1993,7 +2006,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       // clKeyDel counts only the cards below it)
       let s0 = 0, s1 = 0;
       const q3 = 4 * (b + 2), sk0 = tKA[q3], sk1 = tKA[q3 + 1], sk2 = tKA[q3 + 2], sk3 = tKA[q3 + 3];
-      if (left1 > 1) {
+      if (left1 > 2) {
         if (b || !k0) { s0 = tSg[b]; s1 = tSg[b + 1]; for (let c = b; c < b + 3; c++) { const cs = tSuit[c], sh = 16 * (cs & 1) + 4 * tSeat[c]; if (cs < 2) s0 = (s0 - (1 << sh)) | 0; else s1 = (s1 - (1 << sh)) | 0; } }
         else { sigOf(); s0 = sg0; s1 = sg1; }
       }
@@ -2001,7 +2014,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
         const mv = mvBuf[o0 + i] & 255, su = mv >> 4, r = mv & 15, bit = 1 << r;
         const w = kW[o0 + i], nd = need - ((w & 1) === side ? 1 : 0);
         let kq = -1;
-        if (left1 > 1 && nd > 0 && nd <= left1) {
+        if (left1 > 2 && nd > 0 && nd <= left1) {
           const M = h[su] | h[4 + su] | h[8 + su] | h[12 + su];
           if (su === 0) { key0 = clKeyDel(sk0, r, M); key1 = sk1; key2 = sk2; key3 = sk3; }
           else if (su === 1) { key0 = sk0; key1 = clKeyDel(sk1, r, M); key2 = sk2; key3 = sk3; }
@@ -2029,7 +2042,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
     for (let i = 0; i < n; i++) {
       const mv = mvBuf[o0 + i] & 255, su = mv >> 4, r = mv & 15, bit = 1 << r;
       h[seat * 4 + su] ^= bit; tSuit[b + k] = su; tRank[b + k] = r;
-      if (k < 3 && left > 2) { // the suits' keys after this card (only its own suit's changes; the 4th card's table look needs them with 2+ tricks left after it)
+      if (k < 3 && left > 3) { // the suits' keys after this card (only its own suit's changes; the 4th card's table look needs them with 3+ tricks left after it: with 2 search() needs no keys)
         const q = 4 * (b + k), p = k ? q - 4 : -1;
         if (k) { tKA[q] = tKA[p]; tKA[q + 1] = tKA[p + 1]; tKA[q + 2] = tKA[p + 2]; tKA[q + 3] = tKA[p + 3]; }
         else { tKA[q] = tK[b]; tKA[q + 1] = tK[b + 1]; tKA[q + 2] = tK[b + 2]; tKA[q + 3] = tK[b + 3]; }
@@ -2043,7 +2056,7 @@ function claimSolver(pos, side, maxNodes = CLAIM_NODES, share = null) { // share
       if (W[su] <= r) runAdj(su, r, h[seat * 4 + su], h[((seat + 1) & 3) * 4 + su] | h[((seat + 2) & 3) * 4 + su] | h[((seat + 3) & 3) * 4 + su] | tM[b + su]);
       if (res === isMax) {
         if (k && su !== tSuit[b] && !h[seat * 4 + tSuit[b]]) kDisc[(left * 4 + seat) * 4 + tSuit[b]] = su;
-        if (!k) { lastBest = (su << 4) | clPC[(h[su] | h[4 + su] | h[8 + su] | h[12 + su]) >>> (r + 1)]; kLead[left * 4 + seat] = su; }
+        if (!k) { lastBest = (su << 4) | clPC[(h[su] | h[4 + su] | h[8 + su] | h[12 + su]) >>> (r + 1)]; kLead[left * 4 + seat] = su; kLeadE[left * 4 + seat] = lastBest; }
         return res;
       }
       if (W[0] < a0) a0 = W[0]; if (W[1] < a1) a1 = W[1]; if (W[2] < a2) a2 = W[2]; if (W[3] < a3) a3 = W[3];
