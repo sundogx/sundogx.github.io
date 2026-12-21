@@ -95,6 +95,13 @@ const ROLL_DD = 5, ROLL_DDD = 6, ROLL_DDN = 4000, ROLL_DDC = 6, ROLL_DDT = 20000
 // (round 62) A decision's node total for the double-dummy finishes when they start at 6 cards (either side): ROLL_DDT6
 // (test knob; was a hard-coded 16000, so ROLL_DDT / ROLL_DDTD apply only to finishes from 5 or fewer cards).
 const ROLL_DDT6 = 16000;
+// (round 64 f4) ROLL_DEL: declarer's play-outs are solved from 6 cards (not ROLL_DD 5) at decisions with ROLL_DEL or fewer
+// cards left (was 9; BOT_OFF del11: 9). With the faster solver a 6-card solve costs ~100 us (~500 nodes), a 5-card one ~45 us.
+// Measured at 11 vs 9 (code 1c9da74): vs robots +0.032 +- 0.010 IMPs (48k), vs DD-sampling defenders -0.035 +- 0.027 (6.2k);
+// Round 65 (567a97e): vs robots +0.018 +- 0.016 (20k r65g3a); vs DD defenders +0.011 +- 0.024 (8k r65g3a), pooled with the
+// 6.2k above -0.009 +- 0.018. CPU about +0.6% total (r32-alarmcpu ac3).
+// 7-card finishes, ROLL_DDT6 10000 / 24000, ROLL_DEL 13 measured flat or worse.
+const ROLL_DEL = 11;
 // (round 30 play30, round 48) Second-hand follows at 8-12 cards: the heuristic's card, the lowest, the cheapest winner, the highest
 // (one card of each run of equals; ROLL_NF 3 in all): declarer ROLL_KF layouts within ROLL_CARDSF (margin ROLL_MF);
 // defenders ROLL_KFD layouts within ROLL_CARDSFD (margin ROLL_MFD, matching third-hand rollouts).
@@ -232,7 +239,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   const nw = globalThis.ROLL_WARM != null ? +globalThis.ROLL_WARM : ROLL_WARM, wu = !!globalThis.ROLL_WARMUP, tr = wu ? 1e9 : botRollStats.tries++, warm = tr < nw;
   const ramp = globalThis.ROLL_RAMP != null ? +globalThis.ROLL_RAMP : ROLL_RAMP, full = (vd && (+globalThis.ROLL_CARDSV || ROLL_CARDSV)) || (pos && left === 13 && (+globalThis.ROLL_CARDS1 || ROLL_CARDS1)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_CARDS3 || ROLL_CARDS3)) || (pos && (!onDecl ? (+globalThis.ROLL_CARDSFD || ROLL_CARDSFD) : (+globalThis.ROLL_CARDSF || ROLL_CARDSF))) || (!onDecl && (+globalThis.ROLL_CARDSD || ROLL_CARDSD)) || +globalThis.ROLL_CARDS || ROLL_CARDS;
   const budget = Math.round(full <= ROLL_COLD || tr - nw >= ramp ? full : ROLL_COLD + (full - ROLL_COLD) * Math.max(0, tr - nw) / ramp) - ROLL_FIXED;
-  const E = onDecl && left <= 9 && globalThis.ROLL_DD == null ? 6 : rollE(onDecl);
+  const E = onDecl && left <= (globalThis.ROLL_DEL != null ? +globalThis.ROLL_DEL : OFF('del11') ? 9 : ROLL_DEL) && globalThis.ROLL_DD == null ? 6 : rollE(onDecl);
   const ddc = E === 6 ? 12 : (+globalThis.ROLL_DDC || ROLL_DDC);
   let per = cands.length * (E > 0 && E < left ? 4 * (left - E) - 1 - pos + ddc : 4 * left - 1 - pos), lay = ROLL_LAY;
   let K = warm ? 1 : Math.min((vd && (+globalThis.ROLL_KV || ROLL_KV)) || (rollThird(onDecl, pos) && (+globalThis.ROLL_K3 || ROLL_K3)) || (pos && (!onDecl ? (+globalThis.ROLL_KFD || ROLL_KFD) : (+globalThis.ROLL_KF || ROLL_KF))) || (!onDecl && (+globalThis.ROLL_KD || ROLL_KD)) || +globalThis.ROLL_K || ROLL_K, Math.floor(budget / (per + lay)));
