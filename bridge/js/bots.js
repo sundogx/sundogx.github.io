@@ -554,7 +554,7 @@ function bpEqChecks(play, hidden, pool, seat, c, t) {
   }
   return out.length ? out : null;
 }
-// (round 64 f2, test knob ROLL_HXPEN, 0: off) the heuristic replay check: a hidden robot's earlier cards are played again by
+// (round 64 f2; on since round 65: ROLL_HXPEN 1, BOT_OFF hxchk or ROLL_HXPEN 0: off) the heuristic replay check: a hidden robot's earlier cards are played again by
 // botPlayH on each layout (its whole hand there: the cards it played plus the layout's); a card the heuristic would not
 // have played costs ROLL_HXPEN misfit points times the decision's weight (HX_W). Rollouts and the endgame make a robot's
 // real card differ from its heuristic's (tests/f2diag.js: 0% at the opening lead and fourth-hand follows, 2-8% at most
@@ -571,7 +571,10 @@ function bpEqChecks(play, hidden, pool, seat, c, t) {
 // +0.131 +- 0.023, +0.041 +- 0.005 (20,000, r64f2d). Cost: botPlay CPU x1.3-1.4 on the same positions (tests/f2cpu.js);
 // cheaper versions lose most of it (only the last 2 tricks, 24 layouts: def +0.016 +- 0.046; 24 layouts, END_HXN 4: +0.038 +-
 // 0.034; rollouts only, x1.08 CPU: +0.048 +- 0.031, against +0.100 +- 0.036 on the same 4,000 boards, r64f2a).
-const ROLL_HXPEN = 0, ROLL_HXCAP = 400, ROLL_HXLAYS = 64, END_HXN = 16;
+// Round 65 (current code, with g1's faster replay): def +0.058 +- 0.017, decl +0.088 +- 0.023 (20,000 each, r65g1b);
+// 8,000 r65g1a: def +0.074 +- 0.027, decl +0.046 +- 0.037. Server CPU on a quiet machine (r32-alarmcpu ac1/ac3, 8 runs each,
+// ABBA): total 2540 vs 2549 ms off, p95 5.32 vs 5.39: no measurable cost.
+const ROLL_HXPEN = 1, ROLL_HXCAP = 400, ROLL_HXLAYS = 64, END_HXN = 16;
 // (round 65 g1) ROLL_HXRED 1: a replayed follow (the decider, or declarer for dummy, follows suit) is cached by the
 // decider's cards of the led suit then, not its whole hand: botPlayH's follows read the hand almost only there
 // (tests/g1red.js: 0 of ~150,000 replays differ for third- and fourth-hand follows, 0.02-0.05% for second hand, where
