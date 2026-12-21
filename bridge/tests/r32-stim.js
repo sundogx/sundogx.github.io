@@ -54,6 +54,7 @@ if (isMainThread) {
       if (m.ready) return feed();
       done++;
       if (m.played) boards++;
+      if (process.env.BDUMP && m.played) fs.appendFileSync(process.env.BDUMP, JSON.stringify([m.g, (m.vals || []).filter(v => /Imp$|Tr$/.test(v[0]))]) + '\n'); // (g1) per-board results
       for (const [k, x] of m.vals || []) { if (k.startsWith('_base:')) { if (process.env.BASECACHE) fs.appendFileSync(process.env.BASECACHE, JSON.stringify([k.slice(6), x]) + '\n'); continue; } add(k, x); }
       for (const [k, x] of m.leaks || []) addLeak(k, x);
       if (done % 500 === 0) report();

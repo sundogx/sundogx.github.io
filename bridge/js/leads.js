@@ -211,6 +211,7 @@ function botLead(hand, auction, contract, seat, vul) {
 
 // (round 64) = botLead for many hands of one leader (js/bots.js's replay check, bpHx): leadContext's auction part (all but
 // myTr, trumpCtl and hcp, which read the hand) made once by botLeadCtx, then botLeadWith(hand, that): the same card (speed)
+const LEAD_HCPI = LEAD_FEATURES.indexOf('hcpOther');
 function botLeadCtx(auction, contract, seat, vul) { return leadContext([], auction, contract, seat, vul, true); }
 function botLeadWith(hand, A, auction, contract, seat) {
   const OFF = globalThis.BOT_OFF || [];
@@ -220,15 +221,52 @@ function botLeadWith(hand, A, auction, contract, seat) {
   const trump = contract.strain === 'N' ? null : contract.strain, myTr = trump ? hand.filter(c => c[0] === trump) : [];
   const trumpCtl = !!trump && myTr.length >= 1 && myTr.length <= 3 && myTr.some(c => c[1] === 'A' || (c[1] === 'K' && myTr.length >= 2));
   const ctx = { pLen: A.pLen, oLen: A.oLen, bidSuits: A.bidSuits, dummyPref: A.dummyPref, penPass: A.penPass, trumpCtl, hcp: leadHcp(hand), myTr: myTr.length, game: A.game };
+  // (round 65 g1) a suit's features read the hand only through the suit's cards, trumpCtl, myTr >= 4 and hcpOther (the
+  // hand's points less the suit's): the rest is kept on A by suit, holding and those two flags, and hcpOther made per
+  // hand (the same sum in the same order: the same card)
+  const fc = A._fc || (A._fc = new Map()), fl = (trumpCtl ? 4 : 0) | (myTr.length >= 4 ? 2 : 0);
   let best = null, bv = 0;
-  for (const s of SUITS) {
-    if (!hand.some(c => c[0] === s)) continue;
-    const f = leadFeatures(hand, s, auction, contract, seat, ctx);
-    let v = 0; for (let i = 0; i < f.length; i++) v += f[i] * (W[i] || 0);
+  for (let si = 0; si < 4; si++) {
+    const s = SUITS[si];
+    let hm = 0; for (let i = 0; i < hand.length; i++) if (hand[i][0] === s) hm |= 1 << rankOf(hand[i]);
+    if (!hm) continue;
+    const key = (si << 16) | (hm << 3) | fl;
+    let f = fc.get(key);
+    if (!f) { f = leadFeatures(hand, s, auction, contract, seat, ctx); f.hs = leadHcp(hand.filter(c => c[0] === s)); fc.set(key, f); }
+    let v = 0; for (let i = 0; i < f.length; i++) v += (i === LEAD_HCPI ? (ctx.hcp - f.hs) / 10 : f[i]) * (W[i] || 0);
     if (W === LEAD_WB.N && ctx.pLen[s] === 3) v += 0.8;
     if (best === null || v > bv) { best = s; bv = v; }
   }
   return leadCardOf(hand.filter(c => c[0] === best), contract.strain);
+}
+
+// (round 65 g1) = botLeadWith(the hand's cards) for a hand given as suit masks M (S, H, D, C; bit r = rank r), without
+// making the hand unless a suit's features are new (speed: bpHx's opening lead replays)
+const LEAD_HV13 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4];
+function botLeadWithM(M, A, auction, contract, seat) {
+  const OFF = globalThis.BOT_OFF || [];
+  const tsi = contract.strain === 'N' ? -1 : SUITS.indexOf(contract.strain), tm = tsi >= 0 ? M[tsi] : 0;
+  let W = contract.strain === 'N' ? LEAD_WB.N : OFF.includes('lw24') ? null : LEAD_WB.S;
+  if (W === LEAD_WB.S && !OFF.includes('lruffvoid') && !tm) W = LEAD_WB_NO_RUFF;
+  W = W || LEAD_W[contract.strain === 'N' ? 'N' : 'S'];
+  let nTr = 0; for (let m = tm; m; m &= m - 1) nTr++;
+  const trumpCtl = tsi >= 0 && nTr >= 1 && nTr <= 3 && (!!(tm & 4096) || (!!(tm & 2048) && nTr >= 2));
+  let hcp = 0; for (let su = 0; su < 4; su++) for (let r = 9; r < 13; r++) if (M[su] & (1 << r)) hcp += LEAD_HV13[r];
+  const fc = A._fc || (A._fc = new Map()), fl = (trumpCtl ? 4 : 0) | (nTr >= 4 ? 2 : 0);
+  const cardsOf = su => { const a = []; for (let r = 12; r >= 0; r--) if (M[su] & (1 << r)) a.push(SUITS[su] + RANKS[r]); return a; };
+  let best = -1, bv = 0;
+  for (let si = 0; si < 4; si++) {
+    const hm = M[si];
+    if (!hm) continue;
+    const key = (si << 16) | (hm << 3) | fl;
+    let f = fc.get(key);
+    if (!f) { const hand = [0, 1, 2, 3].flatMap(cardsOf), ctx = { pLen: A.pLen, oLen: A.oLen, bidSuits: A.bidSuits, dummyPref: A.dummyPref, penPass: A.penPass, trumpCtl, hcp, myTr: nTr, game: A.game };
+      f = leadFeatures(hand, SUITS[si], auction, contract, seat, ctx); f.hs = leadHcp(cardsOf(si)); fc.set(key, f); }
+    let v = 0; for (let i = 0; i < f.length; i++) v += (i === LEAD_HCPI ? (hcp - f.hs) / 10 : f[i]) * (W[i] || 0);
+    if (W === LEAD_WB.N && A.pLen[SUITS[si]] === 3) v += 0.8;
+    if (best < 0 || v > bv) { best = si; bv = v; }
+  }
+  return leadCardOf(cardsOf(best), contract.strain);
 }
 
 // ---- The double-dummy lead ----
@@ -303,4 +341,4 @@ function leadPick(view, cands, results, opts = {}) {
 // better on 1,330 boards (DBL=1 node tests/leadsim.js tunex): ~48 layouts estimate tricks more steadily than the score.
 const LEAD_METRIC = 'tricks', LEAD_PRIOR_W = 2;
 
-if (typeof module !== 'undefined') module.exports = { leadNatural, leadCardOf, leadCards, leadLimits, leadFeatures, leadContext, leadPrior, botLead, botLeadCtx, botLeadWith, leadValues, leadView, leadChoose, leadSample, leadPick, LEAD_FEATURES, LEAD_W, LEAD_WB };
+if (typeof module !== 'undefined') module.exports = { leadNatural, leadCardOf, leadCards, leadLimits, leadFeatures, leadContext, leadPrior, botLead, botLeadCtx, botLeadWith, botLeadWithM, leadValues, leadView, leadChoose, leadSample, leadPick, LEAD_FEATURES, LEAD_W, LEAD_WB };
