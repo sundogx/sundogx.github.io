@@ -63,3 +63,16 @@ Base 1c9da74. Work folders: ~/Projects/bridge-r64-work/{f1..f4}, status in STATU
   - DD check for defenders' 2nd/3rd hand follows (f3): +0.017 ± 0.006, vsdd +0.011 ± 0.011, CPU p95 +16%. Patch with default-off knobs at f3/patch.diff.
   - Exact finishes from 7 cards, `ROLL_DDT6` 10k/24k, `ROLL_DEL` 13: flat or worse.
 - Possible bug found by f2: the equal-card check (61eca83) reads robots at friends-mode tables, where robots' cards come from the browser's DD sampler, not the heuristic. HXPEN skips those tables; the equal-card check should probably skip them too.
+
+## Rounds 65-66 (Dec 21)
+Work folders: ~/Projects/bridge-r65-work/{g1..g4}, ~/Projects/bridge-r66-work/{h1,h2,lead}; status log in bridge-r65-work/STATUS.md.
+Shipped (perfsim p 20 hash at the end: 3c08f1d44c18):
+- f3e5f85 bpOwnPlay: robots' play is read only where it comes from the robots' own rules (server tables). Fixes the page worker reading the player's own cards (the worker table has no seats) and stops reads at friends-mode tables (DD sampler; it keeps low-of-equals 99.8%, so mostly a precaution). tests/eqowntest.js.
+- bd6051c ROLL_DEL 11: declarer vs robots +0.032 +- 0.010 (48k, older base), +0.018 +- 0.016 (20k current); vs DD defenders -0.009 +- 0.018 pooled (14k). CPU +0.6%.
+- 238c162 faster replay check (g1): mask-based replay, ROLL_HXRED, botLeadWithM. botPlay CPU with HXPEN x1.36 -> x1.10; 30/69 of 19,873 boards differ from the slower version.
+- 6906092 ROLL_HXPEN 1 (on): def +0.058 +- 0.017, decl +0.088 +- 0.023 (20k each, r65g1b); def +0.074, decl +0.046 (8k, r65g1a). vs DD declarers +0.065 +- 0.033 (4k, r66La), vs DD defenders +0.034 +- 0.050 (4k, r66Lb). Server CPU on a quiet machine: 2540 vs 2549 ms total, p95 5.32 vs 5.39 (r32-alarmcpu ac1/ac3, 8 runs each ABBA).
+- 4921d88 ROLL_LHUM 1: a person's opening lead is read leniently (bpLeadAny). With a person leading by another method: robot declarer +0.045 +- 0.024, robot partner +0.056 +- 0.017 (12k each) vs the exact-card read. Robot leaders at server tables unchanged; at the page and friends tables robot leaders now also get the lenient read.
+Not shipped (patches in the work folders):
+- g2: no CPU saving within -0.01 IMPs (END_RCSTOP 8/12, ROLL_ESTOP 3, END_NODES 30000 all lose 0.01-0.045). Profile: rollouts 39%, endgame 28%, DD checks 11%, server overhead ~15% (structuredClone/broadcast ~9%, untried).
+- h2: replaying hidden robots' own discards (ROLL_HXDISC; they were skipped by the forced-follow test) def +0.005, decl +0.016; defenders reading partner's lead -0.022; HX_W refit +0.007. All flat.
+Open: robotSeat treats empty seats and robots put in mid-board as robots for earlier cards (g4 audit item 6); botPlayH0 signals read people as robots (item 2).
