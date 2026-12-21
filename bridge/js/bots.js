@@ -261,11 +261,12 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
   // (round 30) a hidden opening leader whose layout would not lead that card by the robots' convention (js/leads.js
   // leadCards: top of a sequence, fourth best ...) costs ROLL_LPEN points of misfit (botEndgame: ROLL_ELPEN)
   const lpen = lims ? (globalThis.ROLL_LPEN != null ? +globalThis.ROLL_LPEN : ROLL_LPEN) : 0, ol = play.tricks[0].cards[0], olj = hidden.indexOf(ol.seat);
-  const lc = lpen && olj >= 0 ? leadCards : null;
+  const lhm = olj >= 0 ? bpLeadHum(t, ol.seat) : 0; // (round 66) a person's lead: ROLL_LHUM
+  const lc = lpen && olj >= 0 && lhm ? leadCards : null;
   let lpm = 0; if (lc) for (const x of playedBy[ol.seat]) if (x[0] === ol.card[0]) lpm |= 1 << rankOf(x); // (the opening leader's played cards of the led suit, a rank mask)
   // (round 41 cpu41) the pool as endPool's suit masks; only the best K layouts are dealt as card arrays (speed)
   if (lims) {
-    const ld = lc ? { j: olj, s: SI[ol.card[0]], su: ol.card[0], pm: lpm, poolS: 0, card: ol.card, strain: c.strain, pen: lpen } : null;
+    const ld = lc ? { j: olj, s: SI[ol.card[0]], su: ol.card[0], pm: lpm, poolS: 0, card: ol.card, strain: c.strain, pen: lpen, any: lhm === 1 } : null;
     if (ld) for (const x of pool) if (x[0] === ld.su) ld.poolS |= 1 << rankOf(x);
     const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, true, bpLx(play, hidden, pool, seat, c, t));
     if (!r) return null;
@@ -445,6 +446,43 @@ function bpLeadOk(m, strain, card) {
   let r = BP_LEADR[k];
   if (r === -2) { const h = []; for (let q = 12; q >= 0; q--) if (m & (1 << q)) h.push('S' + RANKS[q]); r = BP_LEADR[k] = rankOf(leadCardOf(h, strain)); }
   return r === rankOf(card);
+}
+// (round 66) The opening lead read (ROLL_LPEN / ROLL_ELPEN) assumes the robots' own card (leadCardOf). People lead by
+// other methods (3rd and 5th best, low from three small, K from AK, top of nothing ...), so for a leader who is not a
+// robot seat (robotSeat: a person, a robot sitting in for one, or any seat in the page or at a friends-mode table) the
+// read is ROLL_LHUM: 2 the robots' card, 1 bpLeadAny (any card a common method leads), 0 none. Robot leaders: always 2.
+// Measured (tests/h1lead.js HLEAD=var: a person leads a random one of botLead's two best suits, K from AK, 3rd / 5th best,
+// low from three small; 12,000 boards, r66h1a 8000 + r66h1b 4000), IMPs/board against 2: the robot declarer 1 +0.045
+// +- 0.024, 0 +0.033 +- 0.028; the person's robot partner 1 +0.056 +- 0.017, 0 +0.036 +- 0.021.
+const ROLL_LHUM = 1;
+function bpLeadHum(t, w) { return robotSeat(t, w) ? 2 : globalThis.ROLL_LHUM != null ? +globalThis.ROLL_LHUM : ROLL_LHUM; }
+// Is card a lead that some common method makes from the suit's cards m (a rank mask, as bpLeadOk)? The top of a
+// doubleton; against a suit from the ace only the A (or K from AK); else the robots' card, the top of touching honours
+// (K from AK too), the top of nothing, the 3rd, 4th, 5th best or lowest (but from three cards headed by touching honours
+// only the top). Kept per mask as a rank mask (speed).
+const BP_LEADA = new Int16Array(16384).fill(-1);
+function bpLeadAny(m, strain, card) {
+  if (!m) return false;
+  const k = (strain === 'N' ? 8192 : 0) | m;
+  let a = BP_LEADA[k];
+  if (a < 0) {
+    const r = []; for (let q = 12; q >= 0; q--) if (m & (1 << q)) r.push(q);
+    const n = r.length, nt = strain === 'N', h = r.map(q => 'S' + RANKS[q]);
+    a = 0;
+    if (n <= 2) a = 1 << r[0];
+    else {
+      const touch = r[0] >= 8 && r[0] - r[1] === 1;
+      if (r[0] === 12 && r[1] === 11) a |= 1 << r[1];
+      if (!nt && r[0] === 12) a |= 1 << r[0];
+      else {
+        a |= 1 << rankOf(leadCardOf(h, strain));
+        if (touch || r[0] < 8) a |= 1 << r[0];
+        if (!touch || n > 3) { a |= 1 << r[2] | 1 << r[n - 1]; if (n > 3) a |= 1 << r[3]; if (n > 4) a |= 1 << r[4]; }
+      }
+    }
+    BP_LEADA[k] = a;
+  }
+  return !!(a & (1 << rankOf(card)));
 }
 // endPool's hand penalty (see there): L = endPenLims(lim): hcpMin, hcpMax, bal (1/0), lenMin S H D C, lenMax S H D C
 function endPenLims(lim) { return Float64Array.of(lim.hcpMin, lim.hcpMax, lim.bal ? 1 : 0, ...SUITS.map(su => lim.lenMin[su]), ...SUITS.map(su => lim.lenMax[su])); }
@@ -763,7 +801,7 @@ function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, keep = fals
     pens[k] = endPen(L0, a0[4], a0) + endPen(L1, a1[4], a1);
     if (ld) {
       const m = ld.pm | (ld.j === 0 ? LM[4 * k + ld.s] : ld.poolS ^ LM[4 * k + ld.s]);
-      if (!bpLeadOk(m, ld.strain, ld.card)) pens[k] += ld.pen; // (= !leadCards(the cards of mask m, ld.strain).includes(ld.card))
+      if (!(ld.any ? bpLeadAny(m, ld.strain, ld.card) : bpLeadOk(m, ld.strain, ld.card))) pens[k] += ld.pen; // (= !leadCards(the cards of mask m, ld.strain).includes(ld.card); ld.any: a person's lead, bpLeadAny)
     }
     if (lx) for (let q = 0; q < lx.length; q++) { const e = lx[q], H = e.hm | (e.j === 0 ? LM[4 * k + e.s] : e.poolS ^ LM[4 * k + e.s]); if (e.t === 2) { if (H & e.D) pens[k] += e.pen; } else if (bpSwConv(H, e.G) !== e.r) pens[k] += e.pen; }
   }
@@ -854,12 +892,13 @@ function botEndgame(t, seat, rc) {
     for (const x of pool) { base[1][4] += HV[x[1]] || 0; base[1][SI[x[0]]]++; }
     let ld = null;
     const lpen = globalThis.ROLL_ELPEN != null ? +globalThis.ROLL_ELPEN : ROLL_ELPEN, ol = play.tricks[0].cards[0], olj = hidden.indexOf(ol.seat);
-    if (lpen && olj >= 0) {
+    const lhm = olj >= 0 ? bpLeadHum(t, ol.seat) : 0; // (round 66) a person's lead: ROLL_LHUM
+    if (lpen && olj >= 0 && lhm) {
       const su = ol.card[0], si = SI[su];
       let pm = 0, poolS = 0;
       for (const tr of play.tricks) for (const pc of tr.cards) if (pc.seat === ol.seat && pc.card[0] === su) pm |= 1 << rankOf(pc.card);
       for (const x of pool) if (x[0] === su) poolS |= 1 << rankOf(x);
-      ld = { j: olj, s: si, su, pm, poolS, card: ol.card, strain: c.strain, pen: lpen };
+      ld = { j: olj, s: si, su, pm, poolS, card: ol.card, strain: c.strain, pen: lpen, any: lhm === 1 };
     }
     const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, false, bpLx(play, hidden, pool, seat, c, t));
     if (!r) return null;
@@ -2595,4 +2634,4 @@ function simulateBoard(hands, dealer, vul) {
   const d = tricksWon(t.play, contract).decl;
   return { auction, contract, declTricks: d, scoreNS: scoreNS(contract, d, vul), tricks: t.play.tricks };
 }
-if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, bpEqChecks, bpOwnPlay, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botHxStats: () => botHxStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
+if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, bpEqChecks, bpOwnPlay, bpLeadAny, bpLeadHum, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botHxStats: () => botHxStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
