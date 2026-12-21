@@ -467,15 +467,15 @@ function bpSwConv(H, G) { // the card (rank) leadCardIn leads from rank mask H, 
   let n = 0, lo = -1; for (let r = 0; r < 13; r++) if (H & (1 << r)) { n++; if (lo < 0) lo = r; }
   return n === 2 ? r0 : lo;
 }
-function bpSwLx(play, hidden, pool, seat, decl) {
+function bpSwLx(play, hidden, pool, seat, decl, t) {
   const pen = globalThis.ROLL_SWPEN != null ? +globalThis.ROLL_SWPEN : ROLL_SWPEN;
-  if (!pen || OFF('swchk')) return null;
+  if (!pen || OFF('swchk') || !bpOwnPlay(t)) return null; // (round 65: robots' own play only, as bpEqChecks)
   const mode = String(globalThis.ROLL_SWSEEN || 'p'), onDecl = sameSide(seat, decl);
-  const who = onDecl ? (mode.includes('o') ? SEATS.filter(s => !sameSide(s, decl)) : []) : (mode.includes('p') ? [partnerOf(seat)] : []);
+  const who = (onDecl ? (mode.includes('o') ? SEATS.filter(s => !sameSide(s, decl)) : []) : (mode.includes('p') ? [partnerOf(seat)] : [])).filter(w => robotSeat(t, w));
   return who.length ? bpSwChecks(play, hidden, pool, who, pen) : null;
 }
 function bpLx(play, hidden, pool, seat, c, t) {
-  const a = bpSwLx(play, hidden, pool, seat, c.declarer), e = bpEqChecks(play, hidden, pool, seat, c, t);
+  const a = bpSwLx(play, hidden, pool, seat, c.declarer, t), e = bpEqChecks(play, hidden, pool, seat, c, t);
   return a && e ? a.concat(e) : a || e;
 }
 function bpSwChecks(play, hidden, pool, who, pen) { // who: the seats whose leads are read
@@ -511,11 +511,19 @@ function bpSwChecks(play, hidden, pool, who, pen) { // who: the seats whose lead
 const ROLL_EQPEN = 3;
 // only a robot's cards are read: robots win with the lowest of equals, people need not (round 63: declarer reading
 // defenders who pick at random among equals lost -0.073 +- 0.027 IMPs/board, r63d7bc). A table without seats (tests) is all
-// robots; a robot sitting in for an away player (t.subs) may hold cards that person chose, so it is not read.
-function robotSeat(t, w) { const o = t && t.seats && t.seats[w]; return !o || (o.kind === 'robot' && !(t.subs && t.subs[w])); }
+// robots; a robot sitting in for an away player (t.subs) may hold cards that person chose, so it is not read; and only
+// where robots play by botPlay (bpOwnPlay).
+function robotSeat(t, w) { const o = t && t.seats && t.seats[w]; return bpOwnPlay(t) && (!o || (o.kind === 'robot' && !(t.subs && t.subs[w]))); }
+// (round 65) Are the robots' cards at this table their own play (botPlay, here on the server)? Not in the page (t.local:
+// practice robots play by the browser's double-dummy sampler, or BEN; and the table js/analysis.js robotDDCardStd hands
+// the solver worker has no seats, so it would read as all robots, the player's seat too), nor at a friends-mode table
+// (js/table.js friendsMode: a player's browser works out the robots' cards, js/net.js 'think'; this server's botPlay
+// plays only when no answer comes in time). The checks that read robots' cards (bpEqChecks, bpHxDecs, bpSwLx) run only
+// where this holds.
+function bpOwnPlay(t) { return !t || !(t.local || (t.private && (t.friends ?? true))); }
 function bpEqChecks(play, hidden, pool, seat, c, t) {
   const pen = globalThis.ROLL_EQPEN != null ? +globalThis.ROLL_EQPEN : ROLL_EQPEN;
-  if (!pen || OFF('eqchk')) return null;
+  if (!pen || OFF('eqchk') || !bpOwnPlay(t)) return null;
   const mode = String(globalThis.ROLL_EQSEEN || 'pdo'), onDecl = sameSide(seat, c.declarer), trump = c.strain === 'N' ? null : c.strain, out = [];
   const ok = w => robotSeat(t, w) && (onDecl ? mode.includes('o') : (w === partnerOf(seat) ? mode.includes('p') : mode.includes('d')));
   for (let ti = 0; ti < play.tricks.length; ti++) {
@@ -545,7 +553,7 @@ function bpEqChecks(play, hidden, pool, seat, c, t) {
 // real card differ from its heuristic's (tests/f2diag.js: 0% at the opening lead and fourth-hand follows, 2-8% at most
 // follows and discards, 12-44% at leads after trick 1), so the weights come from how often the real layout's replay
 // misses against the pool's (tests/f2dbg.js). Only seats robots play are read (robotSeat), and not in the page or at a
-// friends-mode table (robot cards there come from a browser's double-dummy sampler). Dummy's cards are declarer's
+// friends-mode table (bpOwnPlay: robot cards there come from a browser's double-dummy sampler). Dummy's cards are declarer's
 // decisions (botPlayH(t, dummy) reads declarer's hand). The opening lead (botLeadWith = botLead, fast) is read by
 // declarer only (ROLL_HXLEAD 'd'; defenders reading partner's lead: flat). Lazy: the pool's layouts in their order (best
 // fit first) until `need` of them beat the next one's fit with their replay penalty, at most ROLL_HXLAYS layouts and
@@ -567,8 +575,8 @@ let botHxStats = { calls: 0, h: 0, lays: 0, ms: 0, hit: 0 };
 const HX_CACHE = new Map(); // per decision (its key: what botPlayH reads but the decider's hand), botPlayH's card by the decider's whole hand (the replay is deterministic)
 function bpHxDecs(t, seat, hidden) {
   const pen = globalThis.ROLL_HXPEN != null ? +globalThis.ROLL_HXPEN : ROLL_HXPEN;
-  // (not in the page, t.local, nor at a friends-mode table: there the robots' cards come from the double-dummy sampler)
-  if (!pen || OFF('hxchk') || t.local || (t.private && (t.friends ?? true))) return null;
+  // (bpOwnPlay: not in the page, t.local, nor at a friends-mode table: there the robots' cards come from the double-dummy sampler)
+  if (!pen || OFF('hxchk') || !bpOwnPlay(t)) return null;
   const play = t.play, c = t.contract, decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   const mode = String(globalThis.ROLL_HXSEEN || 'pdo'), T = globalThis.ROLL_HXT != null ? +globalThis.ROLL_HXT : 13, T0 = !OFF('hxlead') && String(globalThis.ROLL_HXLEAD != null ? globalThis.ROLL_HXLEAD : 'd').includes(sameSide(seat, t.contract.declarer) ? 'd' : 'f');
   const wmin = +globalThis.ROLL_HXMIN || 0;
@@ -2535,4 +2543,4 @@ function simulateBoard(hands, dealer, vul) {
   const d = tricksWon(t.play, contract).decl;
   return { auction, contract, declTricks: d, scoreNS: scoreNS(contract, d, vul), tricks: t.play.tricks };
 }
-if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botHxStats: () => botHxStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
+if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, bpEqChecks, bpOwnPlay, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botHxStats: () => botHxStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };

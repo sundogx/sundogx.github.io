@@ -10,6 +10,7 @@ const TESTS = [
   ['declunblocktest.js'],
   ['declovertaketest.js'],
   ['play-heuristic-regression.js'],
+  ['eqowntest.js'],
   ['leadrufftest.js'],
   ['lebfittest.js'],
   ['lebexplain-edge.js'],
