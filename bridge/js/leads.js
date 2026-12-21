@@ -209,6 +209,28 @@ function botLead(hand, auction, contract, seat, vul) {
   return leadCardOf(hand.filter(c => c[0] === best), contract.strain);
 }
 
+// (round 64) = botLead for many hands of one leader (js/bots.js's replay check, bpHx): leadContext's auction part (all but
+// myTr, trumpCtl and hcp, which read the hand) made once by botLeadCtx, then botLeadWith(hand, that): the same card (speed)
+function botLeadCtx(auction, contract, seat, vul) { return leadContext([], auction, contract, seat, vul, true); }
+function botLeadWith(hand, A, auction, contract, seat) {
+  const OFF = globalThis.BOT_OFF || [];
+  let W = contract.strain === 'N' ? LEAD_WB.N : OFF.includes('lw24') ? null : LEAD_WB.S;
+  if (W === LEAD_WB.S && !OFF.includes('lruffvoid') && !hand.some(c => c[0] === contract.strain)) W = LEAD_WB_NO_RUFF;
+  W = W || LEAD_W[contract.strain === 'N' ? 'N' : 'S'];
+  const trump = contract.strain === 'N' ? null : contract.strain, myTr = trump ? hand.filter(c => c[0] === trump) : [];
+  const trumpCtl = !!trump && myTr.length >= 1 && myTr.length <= 3 && myTr.some(c => c[1] === 'A' || (c[1] === 'K' && myTr.length >= 2));
+  const ctx = { pLen: A.pLen, oLen: A.oLen, bidSuits: A.bidSuits, dummyPref: A.dummyPref, penPass: A.penPass, trumpCtl, hcp: leadHcp(hand), myTr: myTr.length, game: A.game };
+  let best = null, bv = 0;
+  for (const s of SUITS) {
+    if (!hand.some(c => c[0] === s)) continue;
+    const f = leadFeatures(hand, s, auction, contract, seat, ctx);
+    let v = 0; for (let i = 0; i < f.length; i++) v += f[i] * (W[i] || 0);
+    if (W === LEAD_WB.N && ctx.pLen[s] === 3) v += 0.8;
+    if (best === null || v > bv) { best = s; bv = v; }
+  }
+  return leadCardOf(hand.filter(c => c[0] === best), contract.strain);
+}
+
 // ---- The double-dummy lead ----
 // results: one {card: defenders' tricks} per sampled layout; cands: candidate cards. Returns {card: average value} for
 // the defenders: tricks, or IMPs / points against the average candidate on the same layout.
@@ -281,4 +303,4 @@ function leadPick(view, cands, results, opts = {}) {
 // better on 1,330 boards (DBL=1 node tests/leadsim.js tunex): ~48 layouts estimate tricks more steadily than the score.
 const LEAD_METRIC = 'tricks', LEAD_PRIOR_W = 2;
 
-if (typeof module !== 'undefined') module.exports = { leadNatural, leadCardOf, leadCards, leadLimits, leadFeatures, leadContext, leadPrior, botLead, leadValues, leadView, leadChoose, leadSample, leadPick, LEAD_FEATURES, LEAD_W, LEAD_WB };
+if (typeof module !== 'undefined') module.exports = { leadNatural, leadCardOf, leadCards, leadLimits, leadFeatures, leadContext, leadPrior, botLead, botLeadCtx, botLeadWith, leadValues, leadView, leadChoose, leadSample, leadPick, LEAD_FEATURES, LEAD_W, LEAD_WB };

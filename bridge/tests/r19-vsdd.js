@@ -53,13 +53,15 @@ if (isMainThread) {
     if (!ct) return parentPort.postMessage({ g, played: false });
     const tested = s => sameSide(s, ct.declarer) === (side === 'decl');
     const t = { hands, auction, contract: ct, vul, play: { tricks: [] } };
+    // (round 64 f2) VSDD_SEATS=1: the double-dummy side marked as people (t.seats), the tested side as robots
+    if (process.env.VSDD_SEATS) { t.seats = {}; for (const s of SEATS) t.seats[s] = { kind: tested(s) ? 'robot' : 'human' }; }
     let fork = null, forkI = -1;
     for (let i = 0; i < 52; i++) {
       const s = playTurn(t.play, ct);
       let card;
       if (tested(s)) {
         card = heur(t, s, false);
-        if (!fork) { const nw = heur(t, s, true); if (nw !== card) { fork = { hands, auction, contract: ct, vul, play: JSON.parse(JSON.stringify(t.play)) }; forkI = i; applyPlay(fork.play, ct, s, nw); } }
+        if (!fork) { const nw = heur(t, s, true); if (nw !== card) { fork = { hands, auction, contract: ct, vul, seats: t.seats, play: JSON.parse(JSON.stringify(t.play)) }; forkI = i; applyPlay(fork.play, ct, s, nw); } }
       } else card = await sampler(t, s, i, g);
       applyPlay(t.play, ct, s, card);
     }

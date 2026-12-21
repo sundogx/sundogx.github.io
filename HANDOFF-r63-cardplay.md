@@ -53,3 +53,13 @@ At a defender's switch with 9-10 cards, the rollout's best two candidates are so
 ## Files
 
 `~/Projects/bridge-r63-work/` (outside the repo; survives reboots): BRIEF.md, bench/, per-agent folders with NOTES.md, patches and logs. Seeds are named r63<agent><letter>.
+
+## Round 64 (Dec 20, 15:50-22:00)
+Base 1c9da74. Work folders: ~/Projects/bridge-r64-work/{f1..f4}, status in STATUS.md there.
+- Shipped d431667: solver lead ordering, 24-29% fewer nodes at 9-11 cards, same values. Def +0.015 ± 0.008, decl +0.001 ± 0.007 (20k each).
+- Added, default off: `ROLL_HXPEN` heuristic replay check (f2). Hidden robots' earlier cards are replayed by botPlayH on each layout; misfits cost misfit points. With `ROLL_HXPEN=1`: def +0.095 ± 0.018, decl +0.131 ± 0.023 (20k each); vs DD opponents +0.047 ± 0.052, +0.067 ± 0.044 (def), +0.129 ± 0.071 (decl), all 1.5-2k boards. Cost about +20% server CPU total, p95 about +17% (botPlay x1.3-1.4). Off by default only for CPU. Merged by hand onto d431667 (the patch as made reverts the solver change); default play hash unchanged (487473ea27cb). An 80-board smoke test after the merge read -0.43 ± 0.24, which is noise at that size, but rerun a 20k r32-stim on the merged code before turning it on.
+- Not shipped:
+  - `ROLL_DEL` 11 (f4): vs robots +0.032 ± 0.010 (48k), but vs DD defenders -0.035 ± 0.027 (6.2k). Needs about 6k more vsdd boards. Patch at f4/patch.diff.
+  - DD check for defenders' 2nd/3rd hand follows (f3): +0.017 ± 0.006, vsdd +0.011 ± 0.011, CPU p95 +16%. Patch with default-off knobs at f3/patch.diff.
+  - Exact finishes from 7 cards, `ROLL_DDT6` 10k/24k, `ROLL_DEL` 13: flat or worse.
+- Possible bug found by f2: the equal-card check (61eca83) reads robots at friends-mode tables, where robots' cards come from the browser's DD sampler, not the heuristic. HXPEN skips those tables; the equal-card check should probably skip them too.
