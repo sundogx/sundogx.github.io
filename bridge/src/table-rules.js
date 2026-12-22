@@ -85,7 +85,7 @@ export const ACTIONS = {
     if (r !== false && human(o)) {
       markLeft(t, o.id, seat);
       // mid-board a robot takes over the seat: nobody new could sit there before the board ends (onlookers may have seen every hand)
-      if (live(t)) { t.seats[seat] = { kind: 'robot' }; G.sysMsg(t, `A robot takes ${G.SEAT_NAME[seat]}`); }
+      if (live(t)) { A.robot(t, seat); G.sysMsg(t, `A robot takes ${G.SEAT_NAME[seat]}`); }
     }
     return r;
   },

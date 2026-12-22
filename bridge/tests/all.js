@@ -11,6 +11,7 @@ const TESTS = [
   ['declovertaketest.js'],
   ['play-heuristic-regression.js'],
   ['eqowntest.js'],
+  ['seatsincetest.mjs'],
   ['leadhumtest.js'],
   ['leadrufftest.js'],
   ['lebfittest.js'],

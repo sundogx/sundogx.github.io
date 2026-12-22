@@ -68,6 +68,7 @@ knobs cleared).
 | `bid-cue-raise-regression.js` | A two-level cue-bid raise lets an overcaller count shortness for game in a major | `node tests/bid-cue-raise-regression.js` | <1 s | npm |
 | `play-heuristic-regression.js` | Positions for sure ruffs in the shorter hand, immediate ruffs, and ruffing high enough to beat dummy | `node tests/play-heuristic-regression.js` | <1 s | npm |
 | `eqowntest.js` | The equal-card and replay checks read robots' cards only where robots play by botPlay: not at friends-mode tables, not in the page, not people or stand-ins (js/bots.js bpOwnPlay, robotSeat) | `node tests/eqowntest.js [boards]` | 7 s | npm (from round 65) |
+| `seatsincetest.mjs` | A robot put in during a board is marked with the board (`since`), so the other robots do not read the seat's earlier cards as a robot's (js/table.js robotIn, js/bots.js robotSeat) |
 | `leadhumtest.js` | The opening lead read (ROLL_LPEN / ROLL_ELPEN) reads the card's details only for a robot leader (robotSeat); a person's lead: ROLL_LHUM (js/bots.js bpLeadHum, bpLeadAny) | `node tests/leadhumtest.js [boards]` | 10 s | npm (from round 66) |
 | `describe.js` | Every robot call has a sane explanation (describeCall); fixed auctions: illegal calls, a human's king ask or to-play call after a key-card answer | `node tests/describe.js 500` | 0.4 s | npm |
 | `rulesfuzz.js` | Rules vs independent reference implementations (scoring, rotation, legality, par, PBN) | `node tests/rulesfuzz.js 600` | 2.5 s | npm |

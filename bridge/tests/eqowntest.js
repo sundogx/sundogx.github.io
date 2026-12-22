@@ -33,6 +33,11 @@ assert.ok(!read({ local: true, seats: robots() }), 'the page (t.local): not read
 assert.ok(!read({ local: true }), 'the page\'s table handed to the solver worker (js/analysis.js robotDDCardStd: no seats): not read');
 assert.ok(!read({ seats: { ...robots(), E: { kind: 'human', id: 'x' } } }), 'a person\'s seat: not read');
 assert.ok(!read({ seats: { ...robots(), E: { kind: 'human', id: 'x' } }, subs: { E: true } }), 'a robot standing in for an away player: not read');
+// a person may have played the seat's earlier cards this board: an empty seat (its player just left), or a robot put in
+// during the board (js/table.js robotIn notes the board in since); the next board it is read again
+assert.ok(!read({ board: 3, seats: { ...robots(), E: null } }), 'an empty seat: not read');
+assert.ok(!read({ board: 3, seats: { ...robots(), E: { kind: 'robot', since: 3 } } }), 'a robot put in during this board: not read');
+assert.ok(read({ board: 4, seats: { ...robots(), E: { kind: 'robot', since: 3 } } }), 'the board after: read');
 assert.equal(B.bpOwnPlay({ seats: robots() }), true);
 assert.equal(B.bpOwnPlay({ private: true, seats: robots() }), false);
 assert.equal(B.bpOwnPlay({ local: true }), false);

@@ -92,6 +92,9 @@ function finishBoard(t, declTricks) {
   t.chat[t.chat.length - 1].res = t.board; // the result line (a team match holds it back from onlookers until both rooms have played the board)
 }
 
+// A robot for an empty seat. One put in during a board notes it (since): a person may have played the seat's earlier
+// cards, so the other robots do not read them as a robot's (js/bots.js robotSeat).
+const robotIn = t => t.phase === 'auction' || t.phase === 'play' ? { kind: 'robot', since: t.board } : { kind: 'robot' };
 // ---------- actions (each validated against the freshest state) ----------
 const A = {
   sit(t, seat) {
@@ -106,7 +109,7 @@ const A = {
   },
   robot(t, seat) {
     if (t.seats[seat]) return false;
-    t.seats[seat] = { kind: 'robot' };
+    t.seats[seat] = robotIn(t);
     if (allSeated(t) && t.board === 0) startBoard(t);
   },
   standUp(t) {

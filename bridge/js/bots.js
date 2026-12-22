@@ -556,9 +556,15 @@ function bpSwChecks(play, hidden, pool, who, pen) { // who: the seats whose lead
 const ROLL_EQPEN = 3;
 // only a robot's cards are read: robots win with the lowest of equals, people need not (round 63: declarer reading
 // defenders who pick at random among equals lost -0.073 +- 0.027 IMPs/board, r63d7bc). A table without seats (tests) is all
-// robots; a robot sitting in for an away player (t.subs) may hold cards that person chose, so it is not read; and only
-// where robots play by botPlay (bpOwnPlay).
-function robotSeat(t, w) { const o = t && t.seats && t.seats[w]; return bpOwnPlay(t) && (!o || (o.kind === 'robot' && !(t.subs && t.subs[w]))); }
+// robots; a seat whose earlier cards this board a person may have played is not read: a robot sitting in for an away
+// player (t.subs), an empty seat (its player just left) and a robot put in during this board (since: the board, js/table.js
+// robotIn); and only where robots play by botPlay (bpOwnPlay).
+function robotSeat(t, w) {
+  if (!bpOwnPlay(t)) return false;
+  if (!t || !t.seats) return true;
+  const o = t.seats[w];
+  return !!o && o.kind === 'robot' && !(t.subs && t.subs[w]) && !(o.since != null && o.since === t.board);
+}
 // (round 65) Are the robots' cards at this table their own play (botPlay, here on the server)? Not in the page (t.local:
 // practice robots play by the browser's double-dummy sampler, or BEN; and the table js/analysis.js robotDDCardStd hands
 // the solver worker has no seats, so it would read as all robots, the player's seat too), nor at a friends-mode table
