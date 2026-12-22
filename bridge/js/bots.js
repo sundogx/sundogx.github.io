@@ -337,6 +337,8 @@ function rollPick(t, seat, rc, cands, lays, visible, playedBy, M, prior = null, 
   let best = ri, bs = M * lays.length;
   for (let i = 0; i < cands.length; i++) if (val[i] > bs + 1e-9) { bs = val[i]; best = i; }
   if (!wu && !pos && left >= 9 && (onDecl ? left <= rollDdbD() && !OFF('ddbd') : left <= rollDdb() && !OFF('ddb'))) { const b2 = rollDdbPick(t, seat, cands, val, lays, visible, playedBy, left, onDecl ? null : resL, onDecl); if (b2 >= 0) best = b2; }
+  else if (!wu && pos && left >= 9 && left <= rollDdbF(onDecl) && String(globalThis.ROLL_DDBFP || '12').includes(String(pos)) && !OFF(onDecl ? 'ddbfd' : 'ddbf')
+    && (+(globalThis.ROLL_DDBFV || 0) || rc[0] === tr0.cards[0].card[0])) { const b2 = rollDdbPick(t, seat, cands, val, lays, visible, playedBy, left, null, onDecl, true); if (b2 >= 0) best = b2; }
   if (wu) return cands[best];
   if (best !== ri) botRollStats.changed++;
   { const dt = bpNow() - tm0; botRollStats.ms += dt; if (dt > botRollStats.max) botRollStats.max = dt; }
@@ -367,11 +369,19 @@ const rollDdb = () => globalThis.ROLL_DDB != null ? +globalThis.ROLL_DDB : ROLL_
 // 100000: +0.053 (8,000, r63e1a). Server CPU (r32-alarmcpu ac3, load ~7, alternated): total +11%, p95 +6%, p99 12.2 -> 13.4 ms.
 const ROLL_DDBD = 10, ROLL_DDBTD = 55000;
 const rollDdbD = () => globalThis.ROLL_DDBD != null ? +globalThis.ROLL_DDBD : ROLL_DDBD;
-function rollDdbPick(t, seat, cands, val, lays, visible, playedBy, left, resL, onDecl = false) {
+// (round 64 f3) ROLL_DDBF n / ROLL_DDBFD n: the same check for the defenders' / declarer's follows (2nd and 3rd hand, the
+// positions in ROLL_DDBFP, '12') with 9 to n cards left (0 off, BOT_OFF ddbf / ddbfd), within ROLL_DDBTF nodes (30000),
+// blend weight ROLL_DDBWF (default ROLL_DDBW). ROLL_DDBFV 1: declarer's discards and ruffs too.
+// Defenders' on since round 67 (52ad51e): 30000 nodes +0.021 +- 0.006 IMPs/board vs robots (20,000, r67a), +0.009 +- 0.009 vs
+// DD-sampling declarers (5,000, r67w); 55000 nodes +0.026 +- 0.007 on the same boards, -0.011 +- 0.013 (5,000, r67v). Server
+// CPU (r32-alarmcpu ac1/ac3, 12 runs each, idle): 30000 +4.2% total, p95 +1%; 55000 +6.6%, p95 +12%. Declarer's: flat (r64f3b).
+const ROLL_DDBF = 10, ROLL_DDBFD = 0, ROLL_DDBTF = 30000;
+const rollDdbF = onDecl => onDecl ? (globalThis.ROLL_DDBFD != null ? +globalThis.ROLL_DDBFD : ROLL_DDBFD) : (globalThis.ROLL_DDBF != null ? +globalThis.ROLL_DDBF : ROLL_DDBF);
+function rollDdbPick(t, seat, cands, val, lays, visible, playedBy, left, resL, onDecl = false, fol = false) {
   const play = t.play, c = t.contract, hands = t.hands, n = Math.min(cands.length, (onDecl && +globalThis.ROLL_DDBCD) || +globalThis.ROLL_DDBC || 2);
   const T = cands.map((x, i) => i).sort((a, b) => val[b] - val[a]).slice(0, n);
   if (T.length < 2 || val[T[0]] - val[T[1]] > (+globalThis.ROLL_DDBM || 99) * lays.length) return -1;
-  const tot = onDecl ? (+globalThis.ROLL_DDBTD || ROLL_DDBTD) : (+globalThis.ROLL_DDBT || ROLL_DDBT), w = onDecl && globalThis.ROLL_DDBWD != null ? +globalThis.ROLL_DDBWD : globalThis.ROLL_DDBW != null ? +globalThis.ROLL_DDBW : 0.5, wonly = !!+(globalThis.ROLL_DDBX || 0), K = +globalThis.ROLL_DDBK || 99;
+  const tot = fol ? (+globalThis.ROLL_DDBTF || ROLL_DDBTF) : onDecl ? (+globalThis.ROLL_DDBTD || ROLL_DDBTD) : (+globalThis.ROLL_DDBT || ROLL_DDBT), w = fol && globalThis.ROLL_DDBWF != null ? +globalThis.ROLL_DDBWF : onDecl && globalThis.ROLL_DDBWD != null ? +globalThis.ROLL_DDBWD : globalThis.ROLL_DDBW != null ? +globalThis.ROLL_DDBW : 0.5, wonly = !!+(globalThis.ROLL_DDBX || 0), K = +globalThis.ROLL_DDBK || 99;
   const dside = SEATS.indexOf(c.declarer) & 1, got0 = bpTricksWon(play, c).decl, need = c.level + 6 - got0, tts = {};
   if (wonly && (need < 1 || need > left)) return -1;
   const sc = d => (onDecl ? 1 : -1) * scoreContract(c, got0 + d, t.vul);
@@ -394,7 +404,7 @@ function rollDdbPick(t, seat, cands, val, lays, visible, playedBy, left, resL, o
     L++; for (let k = 0; k < T.length; k++) sum[k] += toImps(sc(dv[k]) - sc(dv[0])) - (resL ? toImps(resL[li][T[k]] - resL[li][T[0]]) : 0);
     if (tot - nd < 200) break;
   }
-  const px = onDecl ? 'ddbd' : 'ddb'; botRollStats[px + 'Nodes'] = (botRollStats[px + 'Nodes'] || 0) + nd; botRollStats[px + 'Calls'] = (botRollStats[px + 'Calls'] || 0) + 1; botRollStats[px + 'L'] = (botRollStats[px + 'L'] || 0) + L;
+  const px = (fol ? 'ddbf' : 'ddb') + (onDecl ? 'd' : ''); botRollStats[px + 'Nodes'] = (botRollStats[px + 'Nodes'] || 0) + nd; botRollStats[px + 'Calls'] = (botRollStats[px + 'Calls'] || 0) + 1; botRollStats[px + 'L'] = (botRollStats[px + 'L'] || 0) + L;
   if (L < (resL ? 1 : 2)) { botRollStats[px + 'Fb'] = (botRollStats[px + 'Fb'] || 0) + 1; return -1; }
   let best = -1, bs = -1e9;
   for (let k = 0; k < T.length; k++) { const v = resL ? val[T[k]] + w * sum[k] : (1 - w) * val[T[k]] / lays.length + w * sum[k] / L; if (v > bs + 1e-9) { bs = v; best = T[k]; } }
@@ -618,6 +628,7 @@ function bpEqChecks(play, hidden, pool, seat, c, t) {
 // Round 65 (current code, with g1's faster replay): def +0.058 +- 0.017, decl +0.088 +- 0.023 (20,000 each, r65g1b);
 // 8,000 r65g1a: def +0.074 +- 0.027, decl +0.046 +- 0.037. Server CPU on a quiet machine (r32-alarmcpu ac1/ac3, 8 runs each,
 // ABBA): total 2540 vs 2549 ms off, p95 5.32 vs 5.39: no measurable cost.
+// ROLL_HXPEN 2 against 1 (12,000 each, round 67): def -0.007 +- 0.009, decl -0.015 +- 0.005.
 const ROLL_HXPEN = 1, ROLL_HXCAP = 400, ROLL_HXLAYS = 64, END_HXN = 16;
 // (round 65 g1) ROLL_HXRED 1: a replayed follow (the decider, or declarer for dummy, follows suit) is cached by the
 // decider's cards of the led suit then, not its whole hand: botPlayH's follows read the hand almost only there
