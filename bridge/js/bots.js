@@ -271,6 +271,7 @@ function botRollout(t, seat, rc, fb) { // fb: the endgame search gave up on its 
     const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, true, bpLx(play, hidden, pool, seat, c, t));
     if (!r) return null;
     if (String(globalThis.ROLL_HXWHERE || 'er').includes('r')) bpHx(t, seat, hidden, r, r.hands, K);
+    if (globalThis.CX_PROBE) globalThis.CX_PROBE('r', t, seat, hidden, r, K);
     const ks = r.lays.length > K ? r.lays.slice(0, K) : r.lays;
     for (let i = 0; i < ks.length; i++) lays.push(r.hands(ks[i]));
   } else { const h = bpDealer(pool, out, hidden, n0, n1, rand)(); if (!h) return null; lays.push(h); } // (warm-up: one random layout)
@@ -644,9 +645,10 @@ const HX_W = {
 let botHxStats = { calls: 0, h: 0, lays: 0, ms: 0, hit: 0 };
 const HX_DEAL = new Map(); // per decision (its key: what botPlayH reads but the decider's hand), botPlayH's card by the decider's whole hand (the replay is deterministic)
 function bpHxDecs(t, seat, hidden) {
-  const pen = globalThis.ROLL_HXPEN != null ? +globalThis.ROLL_HXPEN : ROLL_HXPEN;
+  const pen = OFF('hxchk') ? 0 : globalThis.ROLL_HXPEN != null ? +globalThis.ROLL_HXPEN : ROLL_HXPEN;
+  const cpen = OFF('cxchk') ? 0 : globalThis.ROLL_CXPEN != null ? +globalThis.ROLL_CXPEN : ROLL_CXPEN;
   // (bpOwnPlay: not in the page, t.local, nor at a friends-mode table: there the robots' cards come from the double-dummy sampler)
-  if (!pen || OFF('hxchk') || !bpOwnPlay(t)) return null;
+  if (!(pen || cpen) || !bpOwnPlay(t)) return null;
   const play = t.play, c = t.contract, decl = c.declarer, dummy = partnerOf(decl), onDecl = sameSide(seat, decl);
   const mode = String(globalThis.ROLL_HXSEEN || 'pdo'), T = globalThis.ROLL_HXT != null ? +globalThis.ROLL_HXT : 13, T0 = !OFF('hxlead') && String(globalThis.ROLL_HXLEAD != null ? globalThis.ROLL_HXLEAD : 'd').includes(sameSide(seat, t.contract.declarer) ? 'd' : 'f');
   const wmin = +globalThis.ROLL_HXMIN || 0, red = !OFF('hxred') && !!(globalThis.ROLL_HXRED != null ? +globalThis.ROLL_HXRED : ROLL_HXRED);
@@ -661,7 +663,7 @@ function bpHxDecs(t, seat, hidden) {
   let pre = '';
   for (let ti = 0; ti < nT; ti++) {
     const cs = play.tricks[ti].cards;
-    if (!(ti && ti < nT - T)) { // (ROLL_HXT: the last T tricks, and the opening lead)
+    if (pen && !(ti && ti < nT - T)) { // (ROLL_HXT: the last T tricks, and the opening lead)
       let pq = '';
       for (let q = 0; q < cs.length; q++) {
         if (q) pq += cs[q - 1].card;
@@ -680,9 +682,63 @@ function bpHxDecs(t, seat, hidden) {
     }
     for (const pc of cs) { G[CL_SUIT[pc.card[0]]] |= 1 << rankOf(pc.card); pre += pc.card; }
   }
-  if (!out.length) return null;
+  out.cx = cpen ? cxSeats(t, hidden, ok, cpen) : null;
+  if (!out.length && !out.cx) return null;
   out.hk = hk; out.cur = pre; // (the deal's key and the play so far: bpHx's replay cache, HX_DEAL)
   return out;
+}
+// (round 68; ROLL_CXPEN 1: on, 0 or BOT_OFF cxchk: off) the auction replay check: a hidden robot's calls are made
+// again by its bidder (js/bidding.js botCallOn = botCall) with its whole hand in each layout; a call it would not have
+// made costs ROLL_CXPEN times the call's weight (CX_W) in misfit points. A robot's call depends only on its hand and the
+// auction, so the real layout always reproduces them (tests/i1probe.js, 300 boards: 0 misses), but the pool's best-fit
+// layouts missed at least one call 40-70% of the time at 8-13 cards left (endLimits is looser than the calls). Read in
+// bpHx, before the cards (the same lazy order and bound). Only robotSeat seats; as the cards, not at friends-mode tables
+// or in the page (the robots' calls there are botCall's too, but this botPlay is not what plays there). With it, bpHx
+// evaluates up to ROLL_CXLAYS layouts (ROLL_HXLAYS 64) and orders the endgame's first END_CXN (END_HXN 16): most layouts
+// fail a call and cost little. Hidden honours placed wrong in the layouts used (tests/i1cost.js): rollouts 38% -> 36%,
+// endgame 29% -> 24% (the card replay check: 41 -> 38, 33 -> 28).
+// On since round 69 (951b573): r32-stim 20,000 boards a side (r69s), def +0.112 +- 0.021 IMPs/board, +0.037 +- 0.005 tricks, decl
+// +0.095 +- 0.021, +0.023 +- 0.005; r19-vsdd 5,000 a side (r69v), vs DD-sampling declarers +0.039 +- 0.038, +0.022 +- 0.010 tricks,
+// vs DD-sampling defenders +0.047 +- 0.042, +0.026 +- 0.010. Server CPU (r32-alarmcpu ac1/ac3, 16 runs each, idle): total +1.6%,
+// p95 5.04 -> 5.27; with ROLL_DDBF, against both off: total +6.3%, p95 +6.1%.
+const ROLL_CXPEN = 1, ROLL_CXCAP = 1e9, ROLL_CXLAYS = 256, END_CXN = 24;
+// weights: ln[(1 - e) m / (e (1 - m))] with e (the real layout's miss rate, 0) taken as 1% and m the pool's (bids and
+// doubles 15-28%, a first pass 7-9%, passes after a bid 5%); pass3: a silent seat's later passes, 2-4%, not read (nearly
+// half the calls for 6% of the misses). Doubling them changed nothing.
+const CX_W = { open: 4, bid: 4, rebid: 4, X: 4, pass0: 3, pass1: 3, pass2: 2, pass3: 0 };
+// the hidden robots whose calls are read: per seat its calls (i: place in the auction, w: misfit points), heaviest first
+function cxSeats(t, hidden, ok, cpen) {
+  const a = t.auction || [], W = globalThis.ROLL_CXW ? JSON.parse(globalThis.ROLL_CXW) : CX_W, L = [[], []];
+  let opened = false; const bid = {}, sil = {};
+  for (let i = 0; i < a.length; i++) {
+    const w = a[i].by, c = a[i].call, j = hidden.indexOf(w), k = c === 'P' ? (bid[w] ? 'pass2' : opened ? (sil[w] ? 'pass3' : 'pass1') : 'pass0') : c === 'X' || c === 'XX' ? 'X' : bid[w] ? 'rebid' : opened ? 'bid' : 'open';
+    if (c !== 'P') { bid[w] = true; opened = true; } else if (opened) sil[w] = true;
+    if (j >= 0 && W[k] && i < 60 && ok(w)) L[j].push({ i, w: W[k] * cpen, call: c, n: 0, K: null });
+  }
+  const out = [];
+  for (let j = 0; j < 2; j++) if (L[j].length) { L[j].sort((x, y) => y.w - x.w || x.i - y.i); out.push({ j, seat: hidden[j], calls: L[j], memo: null }); }
+  return out.length ? out : null;
+}
+// seat s's misfit for its calls with the whole hand W (suit masks); stops once over bound. s.memo: per hand as the calls
+// read it (evKey), which calls were worked out (bit n) and which it would not have made (bit n + 15)
+let cxCalls = 0;
+const CX_H = [0, 0, 0, 0];
+function cxMiss(t, s, W, bound) {
+  for (let i = 0; i < 4; i++) CX_H[i] = EV_C[W[i]];
+  const key = evKey(CX_H), v0 = s.memo.get(key) || 0, cs = s.calls;
+  let v = v0, x = 0, h = null;
+  for (let q = 0; q < cs.length; q++) {
+    const c = cs[q], b = 1 << c.n;
+    if (!(v & b)) {
+      cxCalls++;
+      if (!h) h = evalMasks(CX_H);
+      const C = c.K[c.n] || (c.K[c.n] = botCallCtx(s.seat, t.auction[0].by, t.auction.slice(0, c.i), t.vul));
+      v |= botCallOn(C, h) === c.call ? b : b | b << 15;
+    }
+    if (v & b << 15) { x += c.w; if (q) { cs[q] = cs[q - 1]; cs[q - 1] = c; } if (x > bound) break; } // (a miss moves its call forward)
+  }
+  if (v !== v0) { if (s.memo.size >= 8192) s.memo.clear(); s.memo.set(key, v); }
+  return x;
 }
 // a replayed decision's play (the tricks before it and its trick's cards before it), made once
 function hxPlay(t, d) {
@@ -696,20 +752,24 @@ function hxPlay(t, d) {
 // hands: played | held); the replay cache keyed by the decider's whole hand as one number (its 52-bit mask); a forced
 // follow found by the mask; the hands as card arrays only when a replay calls botPlayH
 const HX_P13 = [1, 8192, 67108864, 549755813888], HX_MERGE = 128;
-function bpHx(t, seat, hidden, r, remOf, need) {
+function bpHx(t, seat, hidden, r, remOf, need) { // need 0: the endgame's (END_HXN, or END_CXN when calls are read)
   const decs = bpHxDecs(t, seat, hidden);
   if (!decs) return;
+  if (!need) need = +globalThis.END_HXN || (decs.cx ? END_CXN : END_HXN);
   if (globalThis.HX_SEEN) for (const d of decs) globalThis.HX_SEEN.push([seat, d.dec, t.seats ? t.seats[d.dec].kind : '']); // (test: tests/f2human.js)
+  if (globalThis.HX_SEEN && decs.cx) for (const s of decs.cx) globalThis.HX_SEEN.push([seat, s.seat, 'calls', t.seats ? t.seats[s.seat].kind : '']); // (test: tests/cxcalltest.js, f2human.js)
   // (round 65 g1) the replay caches by deal (HX_DEAL: what botPlayH reads but the hands and the play) and by the
   // decision's place in the play; a deal's caches past the first card where this play differs from its last are dropped
   let D = HX_DEAL.get(decs.hk);
-  if (!D) { if (HX_DEAL.size >= 64) HX_DEAL.clear(); HX_DEAL.set(decs.hk, D = { pre: '', maps: [] }); }
+  if (!D) { if (HX_DEAL.size >= 64) HX_DEAL.clear(); HX_DEAL.set(decs.hk, D = { pre: '', maps: [], cx: {} }); }
   const cur = decs.cur;
   if (!cur.startsWith(D.pre)) { if (!D.pre.startsWith(cur)) { let n = 0; while (n < cur.length && cur.charCodeAt(n) === D.pre.charCodeAt(n)) n++; if (D.maps.length > n >> 1) D.maps.length = n >> 1; D.pre = cur; } }
   else D.pre = cur;
   for (const d of decs) d.cache = D.maps[d.ix] || (D.maps[d.ix] = new Map());
-  const tm0 = bpNow(), why0 = botWhy, lays = r.lays, pens = r.pens, LM = r.LM, P = lays.length, cap = +globalThis.ROLL_HXCAP || ROLL_HXCAP, nlay = +globalThis.ROLL_HXLAYS || ROLL_HXLAYS;
-  botHxStats.calls++;
+  const cx = decs.cx;
+  if (cx) for (const s of cx) { const m = D.cx[s.seat] || (D.cx[s.seat] = { memo: new Map(), C: [] }); s.memo = m.memo; s.calls.forEach(c => { c.n = c.i >> 2; c.K = m.C; }); }
+  const tm0 = bpNow(), why0 = botWhy, lays = r.lays, pens = r.pens, LM = r.LM, P = lays.length, cap = +globalThis.ROLL_HXCAP || ROLL_HXCAP, nlay = +globalThis.ROLL_HXLAYS || (decs.cx ? ROLL_CXLAYS : ROLL_HXLAYS), ccap = +globalThis.ROLL_CXCAP || ROLL_CXCAP;
+  botHxStats.calls++; cxCalls = 0;
   const playedBy = {}; for (const w of hidden) playedBy[w] = [];
   for (const tr of t.play.tricks) for (const pc of tr.cards) if (playedBy[pc.seat]) playedBy[pc.seat].push(pc.card);
   // played (P0, P1) and pool (PL: the hidden hands' cards left) suit masks
@@ -725,16 +785,31 @@ function bpHx(t, seat, hidden, r, remOf, need) {
   const nomtf = OFF('hxmtf'), ev = []; let calls = 0, sumX = 0, i = 0, LA = null; // (LA: the opening lead's auction context, botLeadCtx)
   const top = []; // the `need` lowest new penalties so far (sorted)
   const cards = W => { const a = []; for (let su = 0; su < 4; su++) { const m = W[su]; for (let q = 12; q >= 0; q--) if (m & (1 << q)) a.push(BP_CARD[su * 13 + q]); } return a; }; // (= sortHand of the cards)
-  for (; i < P; i++) {
-    if (top.length >= need && top[need - 1] <= pens[lays[i]]) break;
-    if (calls >= cap || ev.length >= nlay) break;
-    const k = lays[i], b = 4 * k;
+  // (round 68) a layout that fails a call is put off (dq) at its first miss, and worked out only if too few layouts
+  // pass all the calls (most of the time enough do)
+  const dq = []; let di = -1;
+  for (;;) {
+    let o, x0 = 0;
+    if (di < 0) {
+      if (i >= P || (top.length >= need && top[need - 1] <= pens[lays[i]]) || calls >= cap || cxCalls >= ccap || ev.length + dq.length >= nlay) { di = 0; continue; }
+      o = i++;
+    } else {
+      if (di >= dq.length) break;
+      o = dq[di][0]; x0 = dq[di++][1];
+      if (calls >= cap || (top.length >= need && pens[lays[o]] + x0 >= top[need - 1])) { sumX += x0; ev.push([pens[lays[o]] + x0, o, lays[o]]); continue; }
+    }
+    const k = lays[o], b = 4 * k;
     let hs0 = 0, hs1 = 0, built = false;
     for (let su = 0; su < 4; su++) { const m = LM[b + su]; W0[su] = P0[su] | m; W1[su] = P1[su] | (PL[su] ^ m); }
     if (need0) hs0 = W0[0] + W0[1] * HX_P13[1] + W0[2] * HX_P13[2] + W0[3] * HX_P13[3];
     if (need1) hs1 = W1[0] + W1[1] * HX_P13[1] + W1[2] * HX_P13[2] + W1[3] * HX_P13[3];
     let x = 0; const bound = top.length >= need ? top[need - 1] - pens[k] : Infinity;
-    for (let q = 0; q < decs.length; q++) {
+    if (cx) {
+      const cb = di < 0 ? 0 : bound;
+      for (let q = 0; q < cx.length && x <= cb; q++) x += cxMiss(t, cx[q], cx[q].j ? W1 : W0, cb - x);
+      if (di < 0 && x > 0) { dq.push([o, x]); continue; }
+    }
+    if (x <= bound) for (let q = 0; q < decs.length; q++) {
       const d = decs[q];
       let hs;
       if (d.fol) { const m = (d.j ? W1 : W0)[d.ls] & ~d.gl; if (d.actor === d.dec && !(m & (m - 1))) continue; hs = -1 - m; } // (ROLL_HXRED) a follow: keyed by the led suit's cards then (one: forced, no botPlayH call)
@@ -750,7 +825,7 @@ function bpHx(t, seat, hidden, r, remOf, need) {
       } else botHxStats.hit++;
       if (h !== d.card) { x += d.w; if (q && !nomtf) { const z = decs[q - 1]; decs[q - 1] = d; decs[q] = z; } if (x > bound) break; } // (a miss moves its decision forward: the next layouts' likely misses come first, so the bound stops them sooner)
     }
-    sumX += x; ev.push([pens[k] + x, i, k]);
+    sumX += x; ev.push([pens[k] + x, o, k]);
     const v = pens[k] + x; let a = top.length; top.push(v); while (a > 0 && top[a - 1] > v) { top[a] = top[a - 1]; a--; } top[a] = v; if (top.length > need) top.length = need;
   }
   for (const s of SEATS) H[s] = t.hands[s];
@@ -781,7 +856,7 @@ function bpHx(t, seat, hidden, r, remOf, need) {
   if (b < P) { if (nl instanceof Int32Array) nl.set(lays.subarray(b), o); else for (; b < P; b++) nl[o++] = lays[b]; } // (the rest in their order: one copy, speed)
   r.lays = nl;
   botWhy = why0;
-  botHxStats.h += calls; botHxStats.lays += ev.length; botHxStats.ms += bpNow() - tm0;
+  botHxStats.h += calls; botHxStats.cx = (botHxStats.cx || 0) + cxCalls; botHxStats.lays += ev.length; botHxStats.ms += bpNow() - tm0;
 }
 function endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, keep = false, lx = null) { // ld: the opening lead check (botEndgame, ROLL_ELPEN); keep (botRollout): also each layout's shuffle, to deal its hands
   const HV = { A: 4, K: 3, Q: 2, J: 1 }, SI = CL_SUIT;
@@ -919,7 +994,8 @@ function botEndgame(t, seat, rc) {
     }
     const r = endPool(pool, out, hidden, n0, n1, rand, P, base, lims, ld, false, bpLx(play, hidden, pool, seat, c, t));
     if (!r) return null;
-    if (String(globalThis.ROLL_HXWHERE || 'er').includes('e')) bpHx(t, seat, hidden, r, k => { const o = {}; for (let j = 0; j < 2; j++) { const a = []; for (let su = 0; su < 4; su++) { const m = j ? poolM[su] ^ r.LM[4 * k + su] : r.LM[4 * k + su]; for (let q = 12; q >= 0; q--) if (m & (1 << q)) a.push(BP_CARD[su * 13 + q]); } o[hidden[j]] = a; } return o; }, +globalThis.END_HXN || END_HXN);
+    if (String(globalThis.ROLL_HXWHERE || 'er').includes('e')) bpHx(t, seat, hidden, r, k => { const o = {}; for (let j = 0; j < 2; j++) { const a = []; for (let su = 0; su < 4; su++) { const m = j ? poolM[su] ^ r.LM[4 * k + su] : r.LM[4 * k + su]; for (let q = 12; q >= 0; q--) if (m & (1 << q)) a.push(BP_CARD[su * 13 + q]); } o[hidden[j]] = a; } return o; }, 0);
+    if (globalThis.CX_PROBE) globalThis.CX_PROBE('e', t, seat, hidden, r, +globalThis.END_HXN || END_HXN);
     lays = r.lays; LM = r.LM;
   }
   // (round 11) the solves of this decision share one transposition table (the same side and trumps: a position's
@@ -2651,4 +2727,4 @@ function simulateBoard(hands, dealer, vul) {
   const d = tricksWon(t.play, contract).decl;
   return { auction, contract, declTricks: d, scoreNS: scoreNS(contract, d, vul), tricks: t.play.tricks };
 }
-if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, bpEqChecks, bpOwnPlay, bpLeadAny, bpLeadHum, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botHxStats: () => botHxStats, botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };
+if (typeof module !== 'undefined') module.exports = { simulateBoard, botCall, botPlay, bpEqChecks, bpOwnPlay, bpLeadAny, bpLeadHum, botWhyLast: () => botWhy, botEndStats: () => botEndStats, botRollStats: () => botRollStats, botHxStats: () => botHxStats, hxReset: () => HX_DEAL.clear(), botFeatures, botFeatureNames: k => k === "switch" ? BOT_SWITCH_NAMES : k === "lead" ? BOT_DLEAD_NAMES : k === "follow" ? BOT_FOLLOW_NAMES : BOT_DISCARD_NAMES, sureTricks, exactTricks, shown, claimSolver, claimPos, claimHolds, claimHoldsStep, CLAIM_STEPS, claimAccept, claimTopTricks, robotClaimCount, robotClaimKey };

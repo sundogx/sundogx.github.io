@@ -13,5 +13,6 @@ for (let g = 0; g < 24; g++) {
   for (const s of SEATS) t.seats[s] = { kind: human(s) ? 'human' : 'robot' };
   for (let i = 0; i < 52; i++) { const s = playTurn(t.play, ct); globalThis.BOT_EXP = ['end']; applyPlay(t.play, ct, s, B.botPlay(t, s)); }
 }
-for (const [v, d, k] of globalThis.HX_SEEN) { n++; if (k !== 'robot') bad++; }
-console.log('replayed decisions', n, 'of human seats', bad);
+let calls = 0; // (seats whose calls are read, the auction replay check: [viewer, seat, 'calls', kind])
+for (const [v, d, k, kc] of globalThis.HX_SEEN) { if (k === 'calls') calls++; else n++; if ((k === 'calls' ? kc : k) !== 'robot') bad++; }
+console.log('replayed decisions', n, 'and seats\' calls', calls, 'of human seats', bad);

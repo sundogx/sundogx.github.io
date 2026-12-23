@@ -59,9 +59,10 @@ const N = +process.argv[2] || 10;
 let pubDiff = 0, friendsDiff = 0, hxPub = 0, hxFriends = 0, boards = 0;
 for (let g = 0; g < N; g++) {
   const fr = { id: 'eqown', private: true, friends: true }, pub = { id: 'eqown', private: false };
-  const a = board(g, pub, { ROLL_EQPEN: 3 }); if (a == null) continue;
+  const a = board(g, pub, { ROLL_EQPEN: 3, ROLL_CXPEN: 0 }); // (the auction replay check off: with it these few boards play the same either way)
+  if (a == null) continue;
   boards++;
-  if (a !== board(g, pub, { ROLL_EQPEN: 0 })) pubDiff++;
+  if (a !== board(g, pub, { ROLL_EQPEN: 0, ROLL_CXPEN: 0 })) pubDiff++;
   if (board(g, fr, { ROLL_EQPEN: 3, ROLL_SWPEN: 3 }) !== board(g, fr, { ROLL_EQPEN: 0 })) friendsDiff++;
   globalThis.HX_SEEN = []; board(g, pub, { ROLL_HXPEN: 1 }); hxPub += globalThis.HX_SEEN.length;
   globalThis.HX_SEEN = []; board(g, fr, { ROLL_HXPEN: 1 }); hxFriends += globalThis.HX_SEEN.length;

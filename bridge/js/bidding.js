@@ -106,9 +106,9 @@ const SD = () => BID_K('sd') ?? 2; // how much lighter than the textbook point c
 //   k   pef       0.3                pExp                       r4 b2a2ea3 11-18: round 4 WIP: control bid shows slam values
 //   k   psd       1.5                penaltyGain                r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   k   ptl       0.45               defTricks                  r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
-//   k   pxb       2                  chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
-//   k   pxf       1.5                chooseCall                 r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
-//   k   pxl       2                  judgeX                     r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
+//   k   pxb       2                  chooseOn                   r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
+//   k   pxf       1.5                chooseOn                   r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
+//   k   pxl       2                  judgeX0                    r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   k   pxm       3.5                judgeX                     r6 14aea9f 11-18: Bridge: bidding round 6 (penalty doubles by judgement from a fitted de...
 //   k   pxm3      4.5                judgeX                     r30 comp30 12-03: judgement-double bar (IMPs) at the 3+ level and vs NT (pxm stays 3.5 for 2-level suits): cp vs 3.5 +2624/+2002 per 200k
 //   k   q5k       1                  rkcbTable                  r30 slam30 12-03: the queen ask after a 2 key card answer (5S hearts, 5H diamonds-4S): seven at once with the queen and the grand try's kings (DD +293 ± 147 / 1.2M; card play +36 ± 84)
@@ -225,7 +225,7 @@ function ownPts(h, tr) { // points as the hand with the long trumps: high cards,
 }
 function ltc(h) {
   let n = 0;
-  for (const s of SUITS) { const k = Math.min(3, h.L[s]); n += k; ['A', 'K', 'Q'].slice(0, k).forEach(r => { if (h.has[s].includes(r)) n--; }); }
+  for (const s of SUITS) { const k = Math.min(3, h.L[s]), x = h.has[s]; n += k; if (k > 0 && x.includes('A')) n--; if (k > 1 && x.includes('K')) n--; if (k > 2 && x.includes('Q')) n--; }
   return n;
 }
 const keycards = (h, tr) => [...'SHDC'].filter(s => h.has[s].includes('A')).length + (tr && tr !== 'N' && h.has[tr].includes('K') ? 1 : 0);
@@ -318,7 +318,7 @@ function mkCtx(prefix, seat, metas, vul) { // (speed) one pass over the prefix; 
   if (!agree) for (const s of ['S', 'H', 'D', 'C']) if (Me.mn[s] + P.mn[s] >= 8 && Me.mn[s] >= 3 && P.mn[s] >= 3) { agree = s; break; }
   const seq = [];
   for (const x of ours) seq.push(x.call);
-  return {
+  return { jx0: null, tb: null, tset: null,
     prefix, seat, p, lho, rho, items, ours, theirs, first, lb,
     opener: first ? first.by : null, weOpened: !!first && sameSide(first.by, seat),
     mine, pards, Me, P, O, L, R, iPH, pPH, quiet, rhoCall,
@@ -2577,12 +2577,16 @@ function defFit(ctx, h, D) {
   const trH = [...'AKQJT'].filter(r => h.has[st].includes(r)).length;
   return D - 0.14 + 0.044 * qS + 0.071 * qO + 0.336 * voids + 0.083 * Math.max(0, h.L[st] - 3) + 0.049 * trH + 0.442 * (ctx.P.mn[st] || 0);
 }
-function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty (extra: how much more the double must gain)
+function judgeX0(ctx) { // (speed) judgeX's tests that don't read the hand, once a ctx (ctx.jx0)
   const lb = ctx.lb; if (!lb || sameSide(lb.by, ctx.seat) || !ctx.ok('X') || (lb.m && lb.m.art)) return false;
   const lnp = lastNonPass(ctx.prefix); if (!lnp || lnp.call !== lb.call || lnp.by !== lb.by) return false;
-  const lv = +lb.call[0], st = lb.call[1];
-  if (lv < (BID_K('pxl') ?? 2)) return false; // (speed) before dblMeaning: both tests are pure
-  if (dblMeaning(ctx).tag !== 'xpen') return false;
+  if (+lb.call[0] < (BID_K('pxl') ?? 2)) return false; // (speed) before dblMeaning: both tests are pure
+  return dblMeaning(ctx).tag === 'xpen';
+}
+function judgeX(ctx, h, extra = 0) { // true: double their contract for penalty (extra: how much more the double must gain)
+  if (ctx.jx0 == null) ctx.jx0 = judgeX0(ctx);
+  if (!ctx.jx0) return false;
+  const lb = ctx.lb, lv = +lb.call[0], st = lb.call[1];
   if (!BID_OFF('xfln') && st === 'N' && h.H < (BID_K('xfln') ?? 6)) return false; // round 17: no penalty double of notrump with 0-5 HCP (card play +0.0011 ± 0.0004 a board over 1.1M trials; double dummy -0.002: perfect defence rewards these doubles)
   const [pPts] = pointShares(ctx, h);
   let D = defTricks(ctx, h, pPts);
@@ -2687,13 +2691,28 @@ const botCallSrc = () => callSrc;
 function chooseCall(hand, seat, auction, vul) {
   const metas = auctionMetas(auction, vul);
   const ctx = mkCtx(auction.slice(), seat, metas, vul), h = evalHand(hand); // (speed: a copy, since tables memoized by tablesFor keep their ctx)
-  const T = tablesFor(ctx);
+  const T = tablesFor(ctx), call = chooseOn(ctx, T, h), why = chooseWhy;
+  if (why) return { call, alert: why };
+  // (speed) the chosen call's meaning, read from the same ctx and table: as explainCall would rebuild them (neither
+  // depends on the hand, and nothing above changes them)
+  let m;
+  try { m = meaningIn(ctx, T, call); } catch (e) { if (globalThis.BID_DEBUG) throw e; m = ANY(); }
+  metasAdd(auction, vul, metas, seat, call, m); // (speed) the next auctionMetas finds this call's meaning
+  return { call, alert: m.alert };
+}
+// (round 68) chooseCall's choice for hand h (evalHand) in the situation ctx, whose table is T; chooseWhy: a judgement
+// double's reason
+let chooseWhy = null;
+function chooseOn(ctx, T, h) {
+  const seat = ctx.seat;
   let call = null;
   if (T) {
-    for (const d of T) { if (d.nat) break; if (d.c && ctx.ok(d.c) && d.w(h)) { call = d.c; break; } }
+    // (speed) ctx.tb: the rows whose call is legal, up to the first natural row; ctx.tset: the table's calls (neither depends on the hand)
+    if (!ctx.tb) { ctx.tb = []; for (const d of T) { if (d.nat) break; if (d.c && ctx.ok(d.c)) ctx.tb.push(d); } }
+    const tb = ctx.tb; for (let i = 0; i < tb.length; i++) if (tb[i].w(h)) { call = tb[i].c; break; }
   }
   callSrc = call ? 'table' : T ? 'natural' : 'none';
-  if (!call) call = natural(ctx, h, new Set(T ? T.filter(d => d.c).map(d => d.c) : []));
+  if (!call) call = natural(ctx, h, ctx.tset || (ctx.tset = new Set(T ? T.filter(d => d.c).map(d => d.c) : [])));
   call = slamAsk(ctx, h, T, call) || slamCtl(ctx, h, T, call) || natRescue(ctx, h, T, call) || call;
   call = kcAsk(ctx, h, T, call) || call;
   call = kbAsk(ctx, h, T, call) || call;
@@ -2714,14 +2733,8 @@ function chooseCall(hand, seat, auction, vul) {
       call = forcedBid(ctx, h, ctx.ok, fit);
     }
   }
-  if (call !== 'X') why = null;
-  if (why) return { call, alert: why };
-  // (speed) the chosen call's meaning, read from the same ctx and table: as explainCall would rebuild them (neither
-  // depends on the hand, and nothing above changes them)
-  let m;
-  try { m = meaningIn(ctx, T, call); } catch (e) { if (globalThis.BID_DEBUG) throw e; m = ANY(); }
-  metasAdd(auction, vul, metas, seat, call, m); // (speed) the next auctionMetas finds this call's meaning
-  return { call, alert: m.alert };
+  chooseWhy = call === 'X' ? why : null;
+  return call;
 }
 // "Penalty: expects to beat 4♥ (about 2 down)": the robot's own reason for a judgement double, kept with the call
 // (its alert), since the auction alone can't say it
@@ -2742,6 +2755,40 @@ function botCall(hand, seat, dealer, auction, vul) {
   if (!legalIs(r.call, lb ? bidValue(lb.call) : -1, xOK && bidValue(lnp.call) >= 0, xOK && lnp.call === 'X')) return { call: 'P' };
   return r.alert ? { call: r.call, alert: r.alert } : { call: r.call };
 }
+// (round 68) botCall(hand, seat, dealer, auction, vul).call for many hands at one point of the auction (js/bots.js, the
+// auction replay check): botCallCtx once, then botCallOn for each hand. auction: the calls before this one (kept)
+function botCallCtx(seat, dealer, auction, vul) {
+  const ctx = mkCtx(auction, seat, auctionMetas(auction, vul), vul), T = tablesFor(ctx);
+  const lb = lastBid(auction), lnp = lastNonPass(auction), xOK = !!lnp && !sameSide(lnp.by, auctionTurn(dealer, auction));
+  return { ctx, T, lbv: lb ? bidValue(lb.call) : -1, canX: xOK && bidValue(lnp.call) >= 0, canXX: xOK && lnp.call === 'X' };
+}
+function botCallOn(k, h) { // h: evalHand(hand) or evalMasks
+  let call = null;
+  try { call = chooseOn(k.ctx, k.T, h); } catch (e) { return 'P'; }
+  return call && legalIs(call, k.lbv, k.canX, k.canXX) ? call : 'P';
+}
+// evalHand of a hand given as four rank masks (S H D C; bit r: rank r of RANKS), without its card list (no call reads it)
+const EV_L = new Int8Array(8192), EV_P = new Int8Array(8192), EV_H = new Array(8192).fill(null);
+for (let m = 1; m < 8192; m++) { const b = 31 - Math.clz32(m); EV_L[m] = EV_L[m ^ (1 << b)] + 1; EV_P[m] = EV_P[m ^ (1 << b)] + (HONV[RANKS[b]] || 0); }
+const evHas = m => { let x = ''; for (let r = 12; r >= 0; r--) if (m & (1 << r)) x += RANKS[r]; return (EV_H[m] = x); };
+// (round 68) EV_C: a suit mask -> the same length and points on the fewest honours (4: the ace, not KJ), lowest spots, no ten: the
+// auction replay check asks for the calls of such hands, so hands that differ only there share their answers (a quarter
+// fewer calls; the layouts it picks are as close to the real hands, tests/i1cost.js)
+const EV_C = new Int16Array(8192), EV_CH = [0, 0x200, 0x400, 0x800, 0x1000, 0xc00, 0x1400, 0x1800, 0x1a00, 0x1c00, 0x1e00];
+for (let m = 0; m < 8192; m++) { let c = EV_CH[EV_P[m]], k = EV_L[m] - EV_L[c]; for (let r = 0; k > 0; r++, k--) c |= 1 << r; EV_C[m] = c; }
+function evalMasks(W) {
+  const S = W[0], H = W[1], D = W[2], C = W[3];
+  const L = { S: EV_L[S], H: EV_L[H], D: EV_L[D], C: EV_L[C] }, sp = { S: EV_P[S], H: EV_P[H], D: EV_P[D], C: EV_P[C] };
+  const has = { S: EV_H[S] ?? evHas(S), H: EV_H[H] ?? evHas(H), D: EV_H[D] ?? evHas(D), C: EV_H[C] ?? evHas(C) };
+  let a = L.S, b = L.H, c = L.D, d = L.C, t;
+  if (a < b) { t = a; a = b; b = t; } if (c < d) { t = c; c = d; d = t; }
+  if (a < c) { t = a; a = c; c = t; } if (b < d) { t = b; b = d; d = t; }
+  if (b < c) { t = b; b = c; c = t; }
+  const sh = [a, b, c, d], bal = sh[3] >= 2 && sh[2] >= 3, semi = sh[3] >= 2 && sh[1] <= 4 && sh[0] <= 6;
+  return { hand: null, H: sp.S + sp.H + sp.D + sp.C, L, sp, has, sh, bal, semi, lp: Math.max(0, L.S - 4) + Math.max(0, L.H - 4) + Math.max(0, L.D - 4) + Math.max(0, L.C - 4) };
+}
+// what the robots' calls read of a hand: each suit's length and its honours A K Q J T (tests/i1same.js), as one number
+const evKey = W => ((W[0] >> 8) << 27 | (W[1] >> 8) << 22 | (W[2] >> 8) << 17 | (W[3] >> 8) << 12 | EV_L[W[0]] << 8 | EV_L[W[1]] << 4 | EV_L[W[2]]) | 0;
 // What a seat has shown so far (points and suit lengths), read by the system from the whole auction.
 function shown(auction, seat, vul) {
   const metas = auctionMetas(auction, vul);
@@ -2888,4 +2935,4 @@ function debugTable(hand, seat, auction, vul) { // for tests/bidwhy.js: the tabl
   return T ? T.map(d => d.nat ? 'natural' : `${d.c}${ctx.ok(d.c) ? '' : '(illegal)'}${d.w(h) ? '+' : '-'}`).join(' ') : 'no table: natural';
 }
 
-if (typeof module !== 'undefined') module.exports = { botCall, botCallSrc, shown, evalHand, _metas: auctionMetas, _tableName: debugTable, _describe: describeCall };
+if (typeof module !== 'undefined') module.exports = { botCall, botCallCtx, botCallOn, evalMasks, evKey, EV_C, botCallSrc, shown, evalHand, _metas: auctionMetas, _tableName: debugTable, _describe: describeCall };
