@@ -76,3 +76,29 @@ Not shipped (patches in the work folders):
 - g2: no CPU saving within -0.01 IMPs (END_RCSTOP 8/12, ROLL_ESTOP 3, END_NODES 30000 all lose 0.01-0.045). Profile: rollouts 39%, endgame 28%, DD checks 11%, server overhead ~15% (structuredClone/broadcast ~9%, untried).
 - h2: replaying hidden robots' own discards (ROLL_HXDISC; they were skipped by the forced-follow test) def +0.005, decl +0.016; defenders reading partner's lead -0.022; HX_W refit +0.007. All flat.
 Open: robotSeat treats empty seats and robots put in mid-board as robots for earlier cards (g4 audit item 6); botPlayH0 signals read people as robots (item 2).
+
+## Rounds 67-68 (Dec 22)
+
+Committed after 52ad51e (deployed Dec 21), not pushed or deployed when this was written:
+
+- **e51a67b** (v253): a robot put in a seat mid-board carries `since`; its earlier cards (a person's) are not read as a robot's.
+- **951b573** (v254): `ROLL_DDBF 10`, `ROLL_DDBTF 30000`, defenders' follows in 2nd and 3rd hand checked double dummy at 9-10 cards. def +0.021 +- 0.006 (20,000, r67a); against DD-sampling declarers +0.009 +- 0.009 (5,000, r67w). Server CPU +4.2%, p95 +1% (idle machine). perfsim p 20 hash 6d3bd4624c04.
+
+**Next to ship: the auction replay check** (`ROLL_CXPEN`, patch in `~/Projects/bridge-r68-work/i1/patch.diff`, applies to 951b573, off by default). A hidden robot's calls are made again with its whole hand in each layout; a call it would not have made costs misfit points. The real layout always reproduces the calls (300 boards); the pool's best-fit layouts missed at least one 40-73% of the time at 8-13 cards.
+
+| seed (boards a side) | code | def IMPs/board | decl IMPs/board |
+|---|---|---|---|
+| r68i1a (4,000) | earlier version | +0.045 +- 0.047 | +0.001 +- 0.047 |
+| r68i1b (8,000) | before the last speed-up | +0.152 +- 0.034 | +0.097 +- 0.034 |
+| r68i1c (3,500) | final | +0.076 +- 0.051 | +0.097 +- 0.053 |
+
+Server CPU +5.3% total, p95 8.41 -> 8.72 (loaded machine). Still to do before turning it on:
+1. `r19-vsdd.js` both sides, 4,000+ boards, `ROLL_CXPEN=1` (only about 100 boards a side were run).
+2. A longer run of the final code on top of 951b573 (20,000 a side; the two checks have not been measured together), and server CPU of both on an idle machine.
+3. A read of the `js/bidding.js` changes: `botCall` is split so many hands can be asked at one point of the auction (0 of 299,420 calls differ).
+4. The full test suite with it on: `eqowntest.js` failed once (its boards no longer change with the equal-card check) and now pins `ROLL_CXPEN 0`; the suite was not rerun after that.
+
+Tried, no change made:
+- `ROLL_HXPEN 2` against 1: def -0.007 +- 0.009, decl -0.015 +- 0.005 (12,000 each).
+- `ROLL_HXLAYS 160`, `ROLL_HXCAP 1000` against 64, 400: def +0.006 +- 0.009, decl +0.018 +- 0.015 (12,000 each).
+- Reading a person's small cards as signals, or not: all within +-0.012 (12,130 boards for each of four habits, and with a robot partner). Harness and patch in `~/Projects/bridge-r68-work/i2`.
