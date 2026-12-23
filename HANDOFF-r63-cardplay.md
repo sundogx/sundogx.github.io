@@ -84,21 +84,39 @@ Committed after 52ad51e (deployed Dec 21), not pushed or deployed when this was 
 - **e51a67b** (v253): a robot put in a seat mid-board carries `since`; its earlier cards (a person's) are not read as a robot's.
 - **951b573** (v254): `ROLL_DDBF 10`, `ROLL_DDBTF 30000`, defenders' follows in 2nd and 3rd hand checked double dummy at 9-10 cards. def +0.021 +- 0.006 (20,000, r67a); against DD-sampling declarers +0.009 +- 0.009 (5,000, r67w). Server CPU +4.2%, p95 +1% (idle machine). perfsim p 20 hash 6d3bd4624c04.
 
-**Next to ship: the auction replay check** (`ROLL_CXPEN`, patch in `~/Projects/bridge-r68-work/i1/patch.diff`, applies to 951b573, off by default). A hidden robot's calls are made again with its whole hand in each layout; a call it would not have made costs misfit points. The real layout always reproduces the calls (300 boards); the pool's best-fit layouts missed at least one 40-73% of the time at 8-13 cards.
-
-| seed (boards a side) | code | def IMPs/board | decl IMPs/board |
-|---|---|---|---|
-| r68i1a (4,000) | earlier version | +0.045 +- 0.047 | +0.001 +- 0.047 |
-| r68i1b (8,000) | before the last speed-up | +0.152 +- 0.034 | +0.097 +- 0.034 |
-| r68i1c (3,500) | final | +0.076 +- 0.051 | +0.097 +- 0.053 |
-
-Server CPU +5.3% total, p95 8.41 -> 8.72 (loaded machine). Still to do before turning it on:
-1. `r19-vsdd.js` both sides, 4,000+ boards, `ROLL_CXPEN=1` (only about 100 boards a side were run).
-2. A longer run of the final code on top of 951b573 (20,000 a side; the two checks have not been measured together), and server CPU of both on an idle machine.
-3. A read of the `js/bidding.js` changes: `botCall` is split so many hands can be asked at one point of the auction (0 of 299,420 calls differ).
-4. The full test suite with it on: `eqowntest.js` failed once (its boards no longer change with the equal-card check) and now pins `ROLL_CXPEN 0`; the suite was not rerun after that.
+The auction replay check (`ROLL_CXPEN`) was built in this round and shipped in round 69, below.
 
 Tried, no change made:
 - `ROLL_HXPEN 2` against 1: def -0.007 +- 0.009, decl -0.015 +- 0.005 (12,000 each).
 - `ROLL_HXLAYS 160`, `ROLL_HXCAP 1000` against 64, 400: def +0.006 +- 0.009, decl +0.018 +- 0.015 (12,000 each).
 - Reading a person's small cards as signals, or not: all within +-0.012 (12,130 boards for each of four habits, and with a robot partner). Harness and patch in `~/Projects/bridge-r68-work/i2`.
+
+## Round 69 (Dec 22-23)
+
+Committed, not pushed or deployed when this was written:
+
+- **c0a74a9** (v255): `ROLL_CXPEN 1`, the auction replay check. A hidden robot's calls are made again with its whole hand in each layout; a call it would not have made costs misfit points. The real layout always reproduces the calls; the pool's best-fit layouts missed at least one 40-73% of the time at 8-13 cards. People's calls are not read. On top of 951b573:
+
+| test | boards a side | def IMPs/board | decl IMPs/board |
+|---|---|---|---|
+| against robots (r69s) | 20,000 | +0.112 +- 0.021 | +0.095 +- 0.021 |
+| against DD-sampling opponents (r69v) | 5,000 | +0.039 +- 0.038 | +0.047 +- 0.042 |
+
+  Server CPU on an idle machine (16 runs each): +1.6% total, p95 5.04 -> 5.27 ms; together with `ROLL_DDBF`, against both off, +6.3% and +6.1%. perfsim p 20 hash e77bd1847c11. `tests/f2human.js` now counts the seats whose calls are read too (0 of them people's).
+- **ab9f452** (v256): the browser's robots (practice, friends tables). `RobotDD` pool 96 -> 192 and `wAU 0.5`: the hidden robots' calls are read in undoubled contracts too, not people's (`view.people`) and not with BEN robots. `tests/ddacc.js`, IMPs a decision:
+
+| seed (boards) | declarer | defenders |
+|---|---|---|
+| r69p (1,500) | +0.0088 +- 0.0044 | +0.0061 +- 0.0050 |
+| r69q (3,500) | +0.0073 +- 0.0034 | +0.0021 +- 0.0027 |
+| r69r (4,000) | | +0.0087 +- 0.0026 |
+| pool 192 alone (r69q; r69r) | +0.0013 +- 0.0023 | +0.0047 +- 0.0020; +0.0063 +- 0.0019 |
+
+  Those runs play every card by botPlay, which the play check assumes exactly, so they flatter a larger pool. With every card chosen by the page's own engine (`PLAYDD=1 LEADDD=1`, every=1; 900 boards r69x and 250 of r69y), old settings against new, undoubled contracts, a decision: declarer -0.0001 +- 0.0042 IMPs, +0.0020 +- 0.0009 tricks; defenders +0.0046 +- 0.0038 IMPs, +0.0042 +- 0.0010 tricks. So more tricks on both sides, no measurable change in IMPs. Doubled contracts, too few to read: 75 of 3,069 choices changed in r69x, about -0.025 +- 0.010 IMPs, opposite in sign to r69q (+0.011 +- 0.008). Next: a longer `PLAYDD=1` run.
+
+Tried, no change made:
+- Retunes with the calls read (12,000 a side, r69k; def / decl): `ROLL_PMIN 1024` with 512 layouts +0.017 +- 0.019 / -0.007 +- 0.017; `ROLL_EQPEN 1.5` -0.004 +- 0.007 / -0.007 +- 0.005; `ROLL_LPEN`, `ROLL_ELPEN` 1.5 -0.002 +- 0.008 / +0.003 +- 0.006; reading a silent seat's later passes +0.004 +- 0.005 / +0.010 +- 0.009.
+- Page: `wAU 0.25` or `0.3`, pool 288: no better.
+- Page opening leads from the layouts that fit the robots' calls (only 10% of the lead sampler's do): -0.012 +- 0.019 IMPs/board (3,000 boards, r69l). Harness: `~/Projects/bridge-r69-work/lead/bridge/tests/leadcalls.js`.
+
+Open: a stronger reading of the cards played on the page (`wOpp`, `wPart` 0.4 against 0.8): declarer +0.0023 +- 0.0018, defenders +0.0051 +- 0.0020 (3,000 boards, r69u). Not shipped: that test plays every card by botPlay, which is exactly what the reading assumes, so it flatters the change. Measure it with `PLAYDD=1` first.

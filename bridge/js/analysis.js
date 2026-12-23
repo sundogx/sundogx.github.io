@@ -439,6 +439,8 @@ function downloadText(name, text, type = 'text/plain') {
 // r69p), +0.0073 +- 0.0034 (3,500, r69q); defenders +0.0061 +- 0.0050, +0.0021 +- 0.0027, +0.0087 +- 0.0026 (4,000, r69r). Pool 192
 // alone: declarer +0.0013 +- 0.0023, defenders +0.0047 +- 0.0020, +0.0063 +- 0.0019. Pool 288 or x0.3: no better. On a 4x slower
 // device (tests/r26-ddtime.js SLOW=4, 826 decisions): mean 176 -> 194 ms, p99 about the same.
+// Those runs play each card by botPlay, as the play check assumes; with the page's own engine in all seats (PLAYDD=1, 1,150
+// boards, r69x and r69y): declarer -0.0001 +- 0.0042 IMPs, +0.0020 +- 0.0009 tricks; defenders +0.0046 +- 0.0038 IMPs, +0.0042 +- 0.0010 tricks.
 const RobotDD = { w: null, n: 0, wait: new Map(), fails: 0, K: 24, MIN_K: 8, BUDGET_MS: 1500, LEADS: true, LEAD_TOL: 30, SPLIT_TRICKS: 2,
   DECL: { pool: 192, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1, wX: 0.25, wA: 0.7, wAU: 0.5 }, DEF: { pool: 192, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1, wAU: 0.5 } };
 function robotDDWorker() {

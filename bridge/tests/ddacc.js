@@ -10,6 +10,8 @@
 //   FROM=n: skip the first n cards (FROM=1 leaves the opening lead out, for options that can't change it).
 //   SIDE=decl|def: only the declaring side's or the defenders' decisions (default both, reported apart).
 //   TO=n: stop after card n. LEADDD=1: the opening lead played is the solver's (the page robot's), not botLead.
+//   PLAYDD=1 (with every=1, LEADDD=1): each card played is the current options' choice, so all four seats play like the page's robots
+//   (else botPlay's, which the sampler's play check assumes exactly: options that trust it more look better than they are).
 //   AOFF=a,b: BID_OFF keys (js/bidding.js) for the current options' choices only, e.g. AOFF=xpsh compares shown() with and
 //   without that feature (the new options' choices use js/bidding.js as it is).
 //   BY=trick: also report by stage (trick 1, 2-3, 4-6, 7-9, 10-13) and whether the player leads (L) or follows (F).
@@ -59,7 +61,7 @@ if (isMainThread) {
   const merge = (base, X) => ({ ...base, ...X, declarer: { ...base.declarer, ...X, ...X.declarer }, defender: { ...base.defender, ...X, ...X.defender } });
   let solve = null, realSolve = null;
   const cache = require('./simcache.js').openCache('ddacc', [__filename]);
-  const env = JSON.stringify([process.env.ODD || '', process.env.DBL || '', process.env.LEADDD || ''].concat(process.env.AOFF ? [process.env.AOFF] : []));
+  const env = JSON.stringify([process.env.ODD || '', process.env.DBL || '', process.env.LEADDD || ''].concat(process.env.PLAYDD ? ['playdd'] : []).concat(process.env.AOFF ? [process.env.AOFF] : []));
   const AOFF = (process.env.AOFF || '').split(',').filter(Boolean), withOff = async (off, f) => { const o = globalThis.BID_OFF; globalThis.BID_OFF = off; try { return await f(); } finally { globalThis.BID_OFF = o; } };
   const choose = async (key, view, o) => { // ddChoose, through the cache: { card, ms } (or the full result with DUMP)
     if (process.env.DUMP) return D.ddChoose(view, solve, o);
@@ -78,7 +80,7 @@ if (isMainThread) {
       if (process.env.DBL && !ct.doubled) ct.doubled = +process.env.DBL;
       const t = { hands, auction, contract: ct, vul, play: { tricks: [] } };
       for (let i = 0; i < 52; i++) {
-        const s = playTurn(t.play, ct), prefer = B.botPlay(t, s);
+        const s = playTurn(t.play, ct), prefer = B.botPlay(t, s); let played = prefer;
         const side = sameSide(s, ct.declarer) ? 'decl' : 'def';
         if (process.env.TO && i >= +process.env.TO) break;
         if (i === 0 && process.env.LEADDD) {
@@ -90,6 +92,7 @@ if (isMainThread) {
           if (D.ddWorthIt(v0)) {
             const o0 = { ...CUR, prefer, rand: seededRand(seed + ':c:' + g + ':' + i) }, o1 = { ...merge(CUR, NEW), prefer, rand: seededRand(seed + ':c:' + g + ':' + i) };
             const a = AOFF.length ? await withOff(AOFF, () => choose(['a', g, i, CUR], D.ddView(t, s, CUR), o0)) : await choose(['a', g, i, CUR], v0, o0), b = process.env.NEW ? (NEW.heur ? { card: prefer, ms: 0 } : await choose(['b', g, i, CUR, NEW], D.ddView(t, s, o1), o1)) : a; // NEW='{"heur":1}': the heuristic card (Beginner, js/learn.js)
+            if (process.env.PLAYDD && a) played = a.card;
             if (a && b) {
               // the real deal, solved for the player to move: tricks for its side from here with each card
               const real = {}; for (const x of SEATS) real[x] = remainingHand(hands, t.play, x);
@@ -115,7 +118,7 @@ if (isMainThread) {
             }
           }
         }
-        applyPlay(t.play, ct, s, prefer);
+        applyPlay(t.play, ct, s, played);
       }
     }
     parentPort.postMessage({ g, res, hits: cache.hits }); cache.hits = 0;
