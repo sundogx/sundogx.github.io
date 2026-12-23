@@ -55,7 +55,7 @@ if (isMainThread) {
   const { seed, every } = workerData;
   const NEW = JSON.parse(process.env.NEW || '{}');
   const CUR = JSON.parse(process.env.CUR_JSON || 'null') || { k: 20, lead: 'conv', leadTol: 30, minK: 8,
-    declarer: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1 }, defender: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
+    declarer: { pool: 192, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1, wAU: 0.5 }, defender: { pool: 192, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1, wAU: 0.5 } };
   const merge = (base, X) => ({ ...base, ...X, declarer: { ...base.declarer, ...X, ...X.declarer }, defender: { ...base.defender, ...X, ...X.defender } });
   let solve = null, realSolve = null;
   const cache = require('./simcache.js').openCache('ddacc', [__filename]);

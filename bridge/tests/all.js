@@ -12,6 +12,7 @@ const TESTS = [
   ['play-heuristic-regression.js'],
   ['eqowntest.js'],
   ['cxcalltest.js'],
+  ['ddpeopletest.js'],
   ['seatsincetest.mjs'],
   ['leadhumtest.js'],
   ['leadrufftest.js'],

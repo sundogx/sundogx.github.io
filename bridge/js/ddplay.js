@@ -82,6 +82,11 @@ function ddMetas(auction, vul) { // every call's meaning by the system (auctionM
 
 // The robot's view of the table: only what it is allowed to see.
 // opts.limits 'min': the earlier, looser auction limits (minimums only), for comparisons in tests.
+// seat s's calls or cards may be a person's: not a robot, a stand-in, or a robot put in during this board (js/bots.js robotSeat)
+function ddPerson(t, s) {
+  const o = t.seats && t.seats[s];
+  return !!t.seats && (!o || o.kind !== 'robot' || !!(t.subs && t.subs[s]) || (o.since != null && o.since === t.board));
+}
 function ddView(t, seat, opts = {}) {
   const c = t.contract, play = t.play, decl = c.declarer, dummy = partnerOf(decl);
   const onDecl = sameSide(seat, decl);
@@ -96,6 +101,7 @@ function ddView(t, seat, opts = {}) {
     tricks: play.tricks.map(tr => ({ leader: tr.leader, cards: tr.cards.map(pc => ({ seat: pc.seat, card: pc.card })) })),
     auction: (t.auction || []).map(a => ({ call: a.call, by: a.by })), // public; the play model reads partner's suits for leads
     known, limits,
+    people: SEATS.filter(s => !visible.includes(s) && ddPerson(t, s)), // hidden players whose calls may be a person's (ddXcheck, opts.wAU)
   };
   if (!play.tricks.length && typeof leadView === 'function') leadView(view, t, opts); // opening lead: js/leads.js
   const xp = opts.xpen != null ? opts.xpen : DD_XPEN;
@@ -618,7 +624,7 @@ function ddDeals(view, opts, t0 = ddNow()) {
 // layouts the sampler deals would have doubled. Returns h -> factor, or null when there is nothing to check.
 const DD_WX = 1;
 // opts.wA (default DD_WA; 1 = off): the same for every other call of every hidden player, in doubled contracts;
-// opts.wAU: the same in undoubled contracts (test knob, default off).
+// opts.wAU: the same in undoubled contracts, only for robots' calls (not view.people's; default off, on in js/analysis.js RobotDD).
 const DD_WA = 1;
 function ddXcheck(view, opts, pool = null) {
   const dbl = !!view.contract.doubled, a = view.auction;
@@ -629,7 +635,7 @@ function ddXcheck(view, opts, pool = null) {
   const checks = [], fac = {};
   for (let i = 0; i < a.length; i++) {
     if (view.known[a[i].by]) continue;
-    const x = i > lb && (a[i].call === 'X' || a[i].call === 'XX') ? wx : wa;
+    const x = i > lb && (a[i].call === 'X' || a[i].call === 'XX') ? wx : !dbl && view.people && view.people.includes(a[i].by) ? 1 : wa;
     if (x < 1) { checks.push(i); fac[i] = x; }
   }
   if (!checks.length) return null;

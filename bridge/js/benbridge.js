@@ -173,5 +173,5 @@ const BenBridge = (() => {
         : S.state === 'failed' && on() ? '<p class="note">BEN robots couldn\'t be loaded here; the usual robots are playing.</p>' : '';
     }
   }
-  return { active, call, applyCall, card, optionsHTML, wireOptions, start, stop, state: () => S.state };
+  return { on, active, call, applyCall, card, optionsHTML, wireOptions, start, stop, state: () => S.state };
 })();

@@ -74,7 +74,7 @@ if (isMainThread) {
   const NEW = JSON.parse(process.env.NEW || '{}');
   // what the page uses (js/analysis.js RobotDD and robotDDSolve). CUR_JSON overrides it, e.g. to test a new baseline.
   const CUR = JSON.parse(process.env.CUR_JSON || 'null') || { lead: 'conv', leadTol: 30, minK: 8,
-    declarer: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1 }, defender: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
+    declarer: { pool: 192, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1, wAU: 0.5 }, defender: { pool: 192, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1, wAU: 0.5 } };
   // options for one decision: the variant's options X override the base's, also its declarer/defender settings
   const merge = (base, X) => X ? { ...base, ...X, declarer: { ...base.declarer, ...X, ...X.declarer }, defender: { ...base.defender, ...X, ...X.defender } } : base;
   async function playOut(hands, auction, ct, vul, useDD, rand, extra = {}) { // useDD(seat, cardIndex) -> bool, or the options for that card

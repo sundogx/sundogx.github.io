@@ -428,13 +428,19 @@ function downloadText(name, text, type = 'text/plain') {
 // in which case the robot plays its heuristic card. Only ddView(t, seat), what the robot may see, is sent.
 // Opening leads go to robotDDLead below (js/leads.js), several workers at once.
 // After the opening lead the robots also read the cards played so far (BEN-style play-consistency weighting,
-// js/ddplay.js ddConsistency): 96 layouts are dealt and the K that best fit the play so far are solved, weighted by fit.
+// js/ddplay.js ddConsistency): 192 layouts are dealt and the K that best fit the play so far are solved, weighted by fit.
 // relax/stop (ddSample): a player whose auction limits almost no layout meets (a human's odd bid) has them dropped, and
 // dealing stops early when few layouts fit.
 // wX/wA (declarer only, doubled contracts; js/ddplay.js ddXcheck, round 26): a layout in which a defender would not have
 // made its calls by the robots' own bidding (botCall) weighs less: x0.1 for the double of the final contract, x0.5 for each other call.
+// wAU (round 69, undoubled contracts; both sides): the same reading of the hidden robots' calls (x0.5 each), never a person's
+// (view.people) and not with BEN robots, whose calls are not botCall's. Three in four of the sampler's layouts miss a call, so
+// the pool grew from 96 to 192. IMPs a decision against pool 96 (tests/ddacc.js FROM=1): declarer +0.0088 +- 0.0044 (1,500 boards,
+// r69p), +0.0073 +- 0.0034 (3,500, r69q); defenders +0.0061 +- 0.0050, +0.0021 +- 0.0027, +0.0087 +- 0.0026 (4,000, r69r). Pool 192
+// alone: declarer +0.0013 +- 0.0023, defenders +0.0047 +- 0.0020, +0.0063 +- 0.0019. Pool 288 or x0.3: no better. On a 4x slower
+// device (tests/r26-ddtime.js SLOW=4, 826 decisions): mean 176 -> 194 ms, p99 about the same.
 const RobotDD = { w: null, n: 0, wait: new Map(), fails: 0, K: 24, MIN_K: 8, BUDGET_MS: 1500, LEADS: true, LEAD_TOL: 30, SPLIT_TRICKS: 2,
-  DECL: { pool: 96, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1, wX: 0.25, wA: 0.7 }, DEF: { pool: 96, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1 } };
+  DECL: { pool: 192, weigh: 1, wOpp: 0.8, relax: 0.05, stop: 1, wX: 0.25, wA: 0.7, wAU: 0.5 }, DEF: { pool: 192, weigh: 1, wOpp: 0.8, wPart: 0.8, relax: 0.05, stop: 1, wAU: 0.5 } };
 function robotDDWorker() {
   if (RobotDD.w) return RobotDD.w;
   const w = RobotDD.w = ddNewWorker();
@@ -486,6 +492,7 @@ function robotDDCardStd(t, seat) {
     if (lv && lv.heuristic) return Promise.resolve(null); // Beginner: the heuristic card (botPlay, botLead)
     if (typeof ddView !== 'function') return Promise.resolve(null);
     view = ddView(t, seat);
+    if (t.local && typeof BenBridge !== 'undefined' && BenBridge.on()) view.people = SEATS.slice(); // the calls may be BEN's: not read (wAU)
   } catch (e) { console.error(e); return Promise.resolve(null); }
   // prefer, the heuristic's card (it wins ties: sequence leads, signals), is worked out only where it is used, and
   // for the one-worker decisions (the endgame search makes it several milliseconds, more on a phone) in the worker;
